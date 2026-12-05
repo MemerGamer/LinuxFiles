@@ -93,11 +93,18 @@
     </ItemGroup>
 
     <!--  Desktop rendering backend: X11 on Linux, AppKit on macOS  -->
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
+        <!--  The Skia composition backend is a separate package since Uno 7 (implicit Uno packages are disabled here)  -->
+        <PackageReference Include="Uno.WinUI.Composition.Skia" />
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.X11" />
+        <PackageReference Include="Uno.WinUI.Runtime.X11" />
+        <!--  No runtime package pulls the HarfBuzz natives since Uno 7; text shaping needs them  -->
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.MacOS" />
+        <PackageReference Include="Uno.WinUI.Runtime.MacOS" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" />
     </ItemGroup>
 
     <!--  Native Wayland host (default for the Linux desktop target, see Directory.Build.props); X11 stays the fallback  -->
@@ -106,7 +113,7 @@
         <DefineConstants Condition="'$(FilesUnoX11NativeDrag)' == 'true'">$(DefineConstants);UNO_X11_NATIVE_DRAG</DefineConstants>
     </PropertyGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesUseUnoWayland)' == 'true'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.Wayland" />
+        <PackageReference Include="Uno.WinUI.Runtime.Wayland" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">

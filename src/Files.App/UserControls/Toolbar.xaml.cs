@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Extensions;
 using Files.App.Controls;
 using Uno.UI.Xaml;
 using Microsoft.UI.Xaml;
@@ -494,8 +495,30 @@ namespace Files.App.UserControls
 			var button = (FrameworkElement)sender;
 			button.Loaded -= CollapseIconViewbox;
 
-			if (button.FindDescendant("ContentViewbox") is Viewbox vb)
+			if (button.FindDescendantByName("ContentViewbox") is Viewbox vb)
 				vb.Visibility = Visibility.Collapsed;
+		}
+
+		/// <summary>
+		/// Finds the first descendant element with the given name (depth-first). The CommunityToolkit 8.x
+		/// builds still target the pre-7.0 Uno assemblies, so their name-based finder is not used.
+		/// </summary>
+		private static FrameworkElement? FindDescendantByName(this FrameworkElement element, string name)
+		{
+			for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+			{
+				if (VisualTreeHelper.GetChild(element, i) is not FrameworkElement child)
+					continue;
+
+				if (child.Name == name)
+					return child;
+
+				var found = child.FindDescendantByName(name);
+				if (found is not null)
+					return found;
+			}
+
+			return null;
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(AppBarSeparator))]

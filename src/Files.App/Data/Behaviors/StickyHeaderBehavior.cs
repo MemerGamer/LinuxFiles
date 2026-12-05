@@ -3,11 +3,11 @@
 
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Animations.Expressions;
-using CommunityToolkit.WinUI.Behaviors;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.Xaml.Interactivity;
 using Windows.Foundation.Metadata;
 using WinRT;
 
@@ -19,7 +19,7 @@ namespace Files.App.Data.Behaviors
 	/// <remarks>
 	/// See also, <see cref="Microsoft.Xaml.Interactivity.Behavior{Microsoft.UI.Xaml.UIElement}"/>
 	/// </remarks>
-	public sealed class StickyHeaderBehavior : BehaviorBase<FrameworkElement>
+	public sealed class StickyHeaderBehavior : Behavior<FrameworkElement>
 	{
 		private static readonly bool IsXamlRootAvailable =
 			ApiInformation.IsPropertyPresent("Microsoft.UI.Xaml.UIElement", "XamlRoot");

@@ -32,6 +32,10 @@
         <!--  Precompile (ReadyToRun) published Linux builds to reduce startup JIT work. Composite stays off (self-contained Uno assemblies)  -->
         <PublishReadyToRun Condition="'$(Configuration)' != 'Debug' and '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
         <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+        <!--  Uno 7's BindableTypeProviders generator still emits references to the removed 'Uno'
+             assembly when stale CommunityToolkit packages are in the graph (unoplatform/uno#24297);
+             Files uses compiled x:Bind, so the reflection providers are not needed.  -->
+        <UnoDisableBindableTypeProvidersGeneration>true</UnoDisableBindableTypeProvidersGeneration>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">

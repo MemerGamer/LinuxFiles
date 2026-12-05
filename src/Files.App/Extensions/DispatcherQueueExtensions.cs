@@ -88,5 +88,29 @@ namespace Files.App.Extensions
 			}, App.Logger, typeof(COMException));
 		}
 
+		/// <summary>
+		/// Runs <paramref name="callback"/> once, <paramref name="interval"/> after the last call.
+		/// Replaces CommunityToolkit.WinUI.Extensions' Debounce, whose 8.x builds are still compiled
+		/// against the pre-7.0 Uno assemblies (upstream unoplatform/uno#24297).
+		/// </summary>
+		public static void Debounce(this DispatcherQueueTimer timer, Action callback, TimeSpan interval, bool reschedule = true)
+		{
+			if (timer.IsRunning && !reschedule)
+				return;
+
+			timer.Stop();
+
+			void Handler(DispatcherQueueTimer sender, object? args)
+			{
+				sender.Tick -= Handler;
+				sender.Stop();
+				callback();
+			}
+
+			timer.Tick += Handler;
+			timer.Interval = interval;
+			timer.Start();
+		}
+
 	}
 }

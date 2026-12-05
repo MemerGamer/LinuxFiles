@@ -88,7 +88,7 @@
         <PackageReference Include="Markdig" />
         <PackageReference Include="ColorCode.Core" />
         <PackageReference Include="Uno.WinUI" />
-        <PackageReference Include="Uno.Microsoft.Xaml.Behaviors.WinUI.Managed" />
+        <PackageReference Include="Uno.Microsoft.Xaml.Behaviors.Interactivity.WinUI" />
         <ProjectReference Include="..\Files.App.UnoVirtualization\Files.App.UnoVirtualization.csproj" />
     </ItemGroup>
 

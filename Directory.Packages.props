@@ -6,15 +6,15 @@
   <ItemGroup>
     <PackageVersion Include="ByteSize" Version="2.1.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Behaviors" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Extensions" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Helpers" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Triggers" Version="8.2.251219" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Extensions" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Helpers" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Triggers" Version="8.3.261203" />
     <PackageVersion Include="DiscUtils.Udf" Version="0.16.13" />
     <PackageVersion Include="FluentFTP" Version="55.0.0" />
     <PackageVersion Include="LibGit2Sharp" Version="0.999.32" />
@@ -42,7 +42,7 @@
     <PackageVersion Include="Uno.WinUI.Composition.Skia" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI.Runtime.X11" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI.Runtime.MacOS" Version="7.2.0-dev.4" />
-    <PackageVersion Include="Uno.Microsoft.Xaml.Behaviors.WinUI.Managed" Version="2.4.2" />
+    <PackageVersion Include="Uno.Microsoft.Xaml.Behaviors.Interactivity.WinUI" Version="3.0.3" />
     <PackageVersion Include="UTF.Unknown" Version="2.7.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />

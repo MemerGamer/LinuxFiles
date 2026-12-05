@@ -122,7 +122,10 @@ jobs:
 
   publish-nightly:
 
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.dry_run == true)
+    # macOS is experimental: a failed macOS build drops only the macOS zip, the Linux nightly still publishes.
+    if: >-
+      always() && needs.build-linux-x64.result == 'success' &&
+      github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.dry_run == true)
     needs: [build-linux-x64, build-macos]
     runs-on: ubuntu-24.04
     permissions:
@@ -142,6 +145,7 @@ jobs:
         path: dist
 
     - name: Download packages (macOS)
+      if: needs.build-macos.result == 'success'
       uses: actions/download-artifact@v4
       with:
         name: linuxfiles-nightly-macos-arm64
@@ -150,7 +154,7 @@ jobs:
     - name: Checksums
       run: |
         cd dist
-        sha256sum LinuxFiles-nightly-linux-x64.tar.gz LinuxFiles-nightly-x86_64.AppImage LinuxFiles-nightly-macos-arm64.zip > SHA256SUMS
+        sha256sum LinuxFiles-nightly-* > SHA256SUMS
 
     - name: Replace the nightly release
       env:
@@ -182,6 +186,8 @@ jobs:
           echo
           echo "Run the Linux AppImage: \`chmod +x LinuxFiles-nightly-x86_64.AppImage && ./LinuxFiles-nightly-x86_64.AppImage\`"
           echo
+          [ -f dist/LinuxFiles-nightly-macos-arm64.zip ] || echo "**The macOS build failed for this commit, so there is no macOS zip in this nightly.**"
+          echo
           echo "macOS (arm64, experimental, **unsigned / not notarized**): unzip, then right-click \`LinuxFiles.app\` → Open. Gatekeeper warns because the bundle has no Developer ID signature. \`SHA256SUMS\` lists checksums for all assets."
           echo
           echo "### Changes since the previous nightly"
@@ -192,4 +198,4 @@ jobs:
         gh release delete "$release" -R "$REPO" --cleanup-tag --yes 2>/dev/null || true
         gh release create "$release" -R "$REPO" --target "$SHA" --prerelease \
           --title "Nightly (main @ $short)" --notes-file notes.md \
-          dist/LinuxFiles-nightly-linux-x64.tar.gz dist/LinuxFiles-nightly-x86_64.AppImage dist/LinuxFiles-nightly-macos-arm64.zip dist/SHA256SUMS
+          dist/LinuxFiles-nightly-* dist/SHA256SUMS

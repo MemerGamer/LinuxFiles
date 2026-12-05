@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Controls;
-using CommunityToolkit.WinUI;
+using Uno.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;

@@ -71,29 +71,27 @@ namespace Files.App.Data.Behaviors
 		}
 
 		/// <summary>
-		/// Attaches the behavior to the associated object.
+		/// Attaches the animation to the associated object.
 		/// </summary>
-		/// <returns>
-		/// <c>true</c> if attaching succeeded; otherwise <c>false</c>.
-		/// </returns>
-		protected override bool Initialize()
+		/// <remarks>
+		/// When the header is not realized yet, <see cref="AssignAnimation"/> reports false and the
+		/// property-change paths retry it later; attaching itself always succeeds.
+		/// </remarks>
+		protected override void OnAttached()
 		{
-			var result = AssignAnimation();
+			base.OnAttached();
 
-			return result;
+			AssignAnimation();
 		}
 
 		/// <summary>
-		/// Detaches the behavior from the associated object.
+		/// Detaches the animation from the associated object.
 		/// </summary>
-		/// <returns>
-		/// <c>true</c> if detaching succeeded; otherwise <c>false</c>.
-		/// </returns>
-		protected override bool Uninitialize()
+		protected override void OnDetaching()
 		{
 			RemoveAnimation();
 
-			return true;
+			base.OnDetaching();
 		}
 
 		/// <summary>

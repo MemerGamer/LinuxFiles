@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using CommunityToolkit.WinUI;
 using Files.App.Extensions;
 using Files.App.Controls;
 using Uno.UI.Xaml;

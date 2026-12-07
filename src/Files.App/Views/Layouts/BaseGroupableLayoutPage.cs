@@ -287,6 +287,9 @@ namespace Files.App.Views.Layouts
 					// one. On the desktop grouped path the range also passes over the synthesized headers,
 					// which are never selected, so they cannot change.
 					ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
+					// DeselectRange only reaches items still in Items; drop anything left over.
+					if (ListViewBase.SelectedItems.Count > 0)
+						ListViewBase.SelectedItems.Clear();
 				}
 				finally
 				{

@@ -695,6 +695,9 @@ namespace Files.App.Views.Layouts
 			shellViewModel.UpdateGroupOptions();
 
 			UpdateCollectionViewSource();
+			// A cached page keeps its source, so the setter (and the HasItem hook in it) does not run again;
+			// OnNavigatingFrom unhooked it, so hook it here.
+			UpdateItemsSourceHasItemHook();
 			// Layout switches reuse enumerated items; refresh after the new layout has its source.
 			if (OperatingSystem.IsLinux())
 				UpdateSelectionSize();
@@ -1681,6 +1684,7 @@ namespace Files.App.Views.Layouts
 			UnhookScrollDeferTracking();
 			StatusBarViewModel.Dispose();
 			DisposeDesktopGroupedItemsSource();
+			UnhookItemsSourceHasItem();
 			dragOverItem = null;
 			hoveredItem = null;
 			preRenamingItem = null;
@@ -1806,7 +1810,10 @@ namespace Files.App.Views.Layouts
 		{
 			var source = LayoutItemsSource;
 			if (ReferenceEquals(hasItemItemsSource, source))
+			{
+				RefreshToolbarHasItem();
 				return;
+			}
 
 			if (hasItemItemsSource is not null)
 				hasItemItemsSource.CollectionChanged -= HasItemItemsSource_CollectionChanged;
@@ -1833,8 +1840,16 @@ namespace Files.App.Views.Layouts
 
 		private void RefreshToolbarHasItem()
 		{
+			// Watcher updates can raise CollectionChanged off the UI thread; read the source and write
+			// HasItem on the UI thread only, so a queued update never applies a stale count.
+			if (!DispatcherQueue.HasThreadAccess)
+			{
+				DispatcherQueue.TryEnqueue(RefreshToolbarHasItem);
+				return;
+			}
+
 			var parentShellPage = ParentShellPageInstance;
-			if (parentShellPage is null)
+			if (isDisposed || parentShellPage is null)
 				return;
 
 			// Bulk sources implement ICollection; enumeration is only a fallback for exotic sources.
@@ -1846,11 +1861,7 @@ namespace Files.App.Views.Layouts
 				_ => false,
 			};
 
-			// Watcher updates can raise CollectionChanged off the UI thread.
-			if (DispatcherQueue.HasThreadAccess)
-				parentShellPage.ToolbarViewModel.HasItem = hasItem;
-			else
-				DispatcherQueue.TryEnqueue(() => parentShellPage.ToolbarViewModel.HasItem = hasItem);
+			parentShellPage.ToolbarViewModel.HasItem = hasItem;
 		}
 
 		virtual public void StartRenameItem()

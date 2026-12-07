@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using System.Collections.Specialized;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Windows.ApplicationModel.DataTransfer;
@@ -204,6 +205,7 @@ namespace Files.App.Views.Layouts
 
 				collectionViewSource = value;
 				UpdateDesktopGroupedItemsSource();
+				UpdateItemsSourceHasItemHook();
 
 				NotifyPropertyChanged(nameof(CollectionViewSource));
 				NotifyPropertyChanged(nameof(LayoutItemsSource));
@@ -1016,6 +1018,7 @@ namespace Files.App.Views.Layouts
 			CharacterReceived -= Page_CharacterReceived;
 			UnhookScrollDeferTracking();
 			DisposeDesktopGroupedItemsSource();
+			UnhookItemsSourceHasItem();
 			var folderSettings = FolderSettings
 				?? throw new InvalidOperationException("The layout does not have folder settings.");
 			folderSettings.LayoutModeChangeRequested -= BaseFolderSettings_LayoutModeChangeRequested;
@@ -1788,6 +1791,66 @@ namespace Files.App.Views.Layouts
 		{
 			if (ParentShellPageInstance is not null)
 				ParentShellPageInstance.ToolbarViewModel.HasItem = CollectionViewSource.View.Any();
+		}
+
+		private INotifyCollectionChanged? hasItemItemsSource;
+
+		/// <summary>
+		/// Uno's CollectionView never observes the bulk-updated source (the lists bind it directly through
+		/// <see cref="LayoutItemsSource"/>), so <see cref="View_VectorChanged"/> never fires and the toolbar's
+		/// HasItem would stay false, disabling select/invert/clear commands. The bound source's own
+		/// CollectionChanged keeps the flag current instead; View_VectorChanged remains as the fallback for
+		/// sources whose view does report changes.
+		/// </summary>
+		private void UpdateItemsSourceHasItemHook()
+		{
+			var source = LayoutItemsSource;
+			if (ReferenceEquals(hasItemItemsSource, source))
+				return;
+
+			if (hasItemItemsSource is not null)
+				hasItemItemsSource.CollectionChanged -= HasItemItemsSource_CollectionChanged;
+
+			hasItemItemsSource = source as INotifyCollectionChanged;
+
+			if (hasItemItemsSource is not null)
+				hasItemItemsSource.CollectionChanged += HasItemItemsSource_CollectionChanged;
+
+			RefreshToolbarHasItem();
+		}
+
+		private void UnhookItemsSourceHasItem()
+		{
+			if (hasItemItemsSource is null)
+				return;
+
+			hasItemItemsSource.CollectionChanged -= HasItemItemsSource_CollectionChanged;
+			hasItemItemsSource = null;
+		}
+
+		private void HasItemItemsSource_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+			=> RefreshToolbarHasItem();
+
+		private void RefreshToolbarHasItem()
+		{
+			var parentShellPage = ParentShellPageInstance;
+			if (parentShellPage is null)
+				return;
+
+			// Bulk sources implement ICollection; enumeration is only a fallback for exotic sources.
+			var source = LayoutItemsSource;
+			var hasItem = source switch
+			{
+				ICollection collection => collection.Count > 0,
+				IEnumerable enumerable => enumerable.Cast<object>().Any(),
+				_ => false,
+			};
+
+			// Watcher updates can raise CollectionChanged off the UI thread.
+			if (DispatcherQueue.HasThreadAccess)
+				parentShellPage.ToolbarViewModel.HasItem = hasItem;
+			else
+				DispatcherQueue.TryEnqueue(() => parentShellPage.ToolbarViewModel.HasItem = hasItem);
 		}
 
 		virtual public void StartRenameItem()

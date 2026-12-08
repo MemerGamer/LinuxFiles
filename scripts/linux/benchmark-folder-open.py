@@ -12,6 +12,10 @@ Benchmarks (see docs/linux-port/investigations/folder-open-benchmarks.md):
                                       listing and the folder-enumeration trace records.
   sort-change-10k                     click the Details column headers and report the settled
                                       repaint plus the traced sort-change scope.
+  filter-10k                          type a filter into the filter header that narrows 10k →
+                                      ~1k → ~10 items and clear it; each debounced apply is
+                                      measured to the settled repaint plus the traced
+                                      filter-change scope.
   startup                             launch, report first window paint, Home UI visible and the
                                       settled frame, all via frame hashing from a fixed baseline.
 
@@ -32,13 +36,18 @@ import sys
 import time
 
 
-COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000}
-FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k"}
-RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3}
+COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000, "filter-10k": 10000}
+FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k", "filter-10k": "bench10k"}
+RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3}
 CYCLES = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 1}
-LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1}
-TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120}
-NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120}
+LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1, "filter-10k": 12}
+TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 240}
+NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120, "filter-10k": 120}
+
+# filter-10k: Ctrl+Shift+F opens the filter header and its AutoSuggestBox keeps the keyboard focus,
+# so stages are typed with no clicking. Names are file-00000…file-09999, each stem once with one of
+# four extensions, so `file-00` matches ~1,000 items, `file-0000` ~10 and clearing restores 10,000.
+FILTER_STAGES = (("file-00", 1000), ("00", 10), ("", 10000))
 
 SCREEN = "1600x1000"
 SETTLE_SECONDS = 0.7
@@ -51,6 +60,11 @@ COUNT_CROP = (255, 755, 480, 795)
 HOME_CROP = (0, 80, 420, 420)
 NAME_HEADER = (320, 170)
 DATE_MODIFIED_HEADER = (740, 170)
+
+# The visible filter header shifts the shell down by its own height (~48px), so the filter
+# benchmark reads the name column and the status-bar count from its own, shifted crops.
+FILTER_NAME_CROP = (280, 200, 560, 800)
+FILTER_COUNT_CROP = (255, 800, 480, 860)
 
 
 def grab_frame():
@@ -187,6 +201,42 @@ def measure_folder_open(jsonl, target, empty, count, cycles, deadline, run):
 							  "settled_s": watch.settled, "count_ok": count_ok})
 
 
+def measure_filter(jsonl, target, run):
+	if not wait_for_window():
+		append_record(jsonl, {"error": "Files window did not appear"})
+		return
+	navigate(target)
+	xdotool("key", "Return")
+	watch = FrameWatch(deadline=NAV_DEADLINE["filter-10k"], confirm=5)
+	watch.run(time.monotonic(), grab_frame()[2])
+	if not watch.ok:
+		append_record(jsonl, {"error": "initial load never settled"})
+		return
+	time.sleep(2)
+	# Shows the filter header and focuses its text box in one step; no mouse click needed
+	xdotool("key", "ctrl+shift+f")
+	time.sleep(1)
+	for index, (text, count) in enumerate(FILTER_STAGES):
+		_, _, baseline = grab_frame()
+		start = time.monotonic()
+		if text:
+			# Chars land inside the 250 ms filter debounce, so one stage is one apply
+			xdotool("type", "--clearmodifiers", "--delay", "30", text)
+		else:
+			xdotool("key", "ctrl+a")
+			xdotool("key", "Delete")
+		watch = FrameWatch(deadline=90, confirm=3)
+		watch.run(start, baseline)
+		count_ok = None
+		if watch.settled_frame is not None:
+			count_ok = verify_count(watch.settled_frame, count, FILTER_COUNT_CROP)
+			watch.settled_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-stage{index:02d}-settled.png"))
+		append_record(jsonl, {"run": int(run), "stage": index, "filter": text or "(clear)",
+							  "first_paint_s": watch.first_paint, "settled_s": watch.settled,
+							  "count_ok": count_ok})
+		time.sleep(1)
+
+
 def measure_sort(jsonl, target, run):
 	if not wait_for_window():
 		append_record(jsonl, {"error": "Files window did not appear"})
@@ -237,8 +287,8 @@ def measure_startup(jsonl, run):
 						  "settled_s": watch.settled, "home_ocr_ok": watch.checked_frame is not None})
 
 
-def verify_count(image, count):
-	digits = re.sub(r"\D", "", ocr_text(image, COUNT_CROP))
+def verify_count(image, count, crop=COUNT_CROP):
+	digits = re.sub(r"\D", "", ocr_text(image, crop))
 	return str(count) in digits if digits else None
 
 
@@ -287,6 +337,8 @@ def run_benchmark(benchmark, output, runs):
 		target = rundir / "home" / "Documents" / folder
 		if benchmark == "startup":
 			helper = ["measure", "startup", str(jsonl), str(run)]
+		elif benchmark == "filter-10k":
+			helper = ["measure", "filter", str(jsonl), str(target), str(run)]
 		elif benchmark.startswith("folder-open"):
 			helper = ["measure", "folder-open", str(jsonl), str(target),
 					  str(rundir / "home" / "Documents" / "empty"), str(COUNTS[benchmark]),
@@ -383,6 +435,16 @@ def summarize(output, benchmark):
 			lines.append(row(f"{kind} — first paint (s)", seconds(subset, "first_paint_s"), 2))
 			lines.append(row(f"{kind} — settled (s)", seconds(subset, "settled_s"), 2))
 		operations = ("sort-change",)
+	elif benchmark == "filter-10k":
+		stages = [r for r in records if "stage" in r]
+		for stage in dict.fromkeys(r["stage"] for r in stages):
+			subset = [r for r in stages if r["stage"] == stage]
+			label = f"stage {stage} ({subset[0].get('filter', '?')})" if subset else f"stage {stage}"
+			lines.append(row(f"{label} — first paint (s)", seconds(subset, "first_paint_s"), 2))
+			lines.append(row(f"{label} — settled (s)", seconds(subset, "settled_s"), 2))
+		counts = [r for r in records if r.get("count_ok") is not None]
+		lines.append(f"\nStatus-bar count OCR matched the filtered count in {sum(1 for r in counts if r['count_ok'])} of {len(counts)} settled stages.")
+		operations = ("filter-change",)
 	else:
 		lines.append(row("first window paint (s)", seconds(records, "first_paint_s"), 2))
 		lines.append(row("Home UI visible (s)", seconds(records, "home_visible_s"), 2))
@@ -413,6 +475,12 @@ METHOD_NOTES = {
 					   "measured to the settled repaint (700 ms stillness, held 3 s): sort option → Date modified, "
 					   "option → Name, then a direction toggle on Name. The traced `sort-change` scope covers "
 					   "`OrderFilesAndFoldersAsync` plus applying the result.",
+	"filter-10k": "10,000 seeded files, Details view. Ctrl+Shift+F shows and focuses the filter header's text box; "
+				  "three debounced filter applies are measured to the settled repaint (700 ms stillness, held 3 s): "
+				  "typing `file-00` (10,000 → ~1,000 items), appending `00` (`file-0000`, ~10 items), then clearing "
+				  "the box (back to 10,000). The visible filter header shifts the shell down, so the benchmark uses "
+				  "its own name and count crops; the traced `filter-change` scope covers one debounced apply "
+				  "(the diff computation plus the UI publish).",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",
@@ -430,6 +498,8 @@ def main():
 			measure_folder_open(*argv[2:])
 		elif mode == "sort":
 			measure_sort(*argv[2:])
+		elif mode == "filter":
+			measure_filter(*argv[2:])
 		elif mode == "startup":
 			measure_startup(*argv[2:])
 		else:

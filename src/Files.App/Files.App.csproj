@@ -64,14 +64,19 @@
     <ItemGroup>
         <PackageReference Include="ByteSize" />
         <PackageReference Include="CommunityToolkit.Mvvm" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.ColorPicker" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" />
-        <PackageReference Include="CommunityToolkit.WinUI.Converters" />
-        <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
-        <PackageReference Include="CommunityToolkit.WinUI.Helpers" />
-        <PackageReference Include="CommunityToolkit.WinUI.Triggers" />
+        <!--  The toolkit's Uno packages use the CommunityToolkit.Uno.* ids since the per-framework pack
+             split; assembly names stay CommunityToolkit.WinUI.*, so code and XAML namespaces are unchanged.  -->
+        <PackageReference Include="CommunityToolkit.Uno.Controls.ColorPicker" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.Primitives" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.SettingsControls" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.Sizers" />
+        <PackageReference Include="CommunityToolkit.Uno.Converters" />
+        <PackageReference Include="CommunityToolkit.Uno.Extensions" />
+        <PackageReference Include="CommunityToolkit.Uno.Helpers" />
+        <PackageReference Include="CommunityToolkit.Uno.Triggers" />
+        <!--  Carried transitively by the old toolkit packages; the Uno family dropped it and the icon font
+             (SymbolThemeFontFamily) resolves from its assets.  -->
+        <PackageReference Include="Uno.Fonts.Fluent" />
         <PackageReference Include="DiscUtils.Udf" />
         <PackageReference Include="FluentFTP" />
         <PackageReference Include="LibGit2Sharp" />

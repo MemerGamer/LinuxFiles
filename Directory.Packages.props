@@ -6,14 +6,23 @@
   <ItemGroup>
     <PackageVersion Include="ByteSize" Version="2.1.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Extensions" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Helpers" Version="8.3.261203" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Triggers" Version="8.3.261203" />
+    <!--  Toolkit trial on official Uno 7.2 (issue #227): from build 261204 on the toolkit splits per UI
+         framework — "CommunityToolkit.WinUI.*" became WindowsAppSDK-only, the Uno packages moved to the
+         "CommunityToolkit.Uno.*" ids on the CommunityToolkit-MainLatest feed (mapped in nuget.config).
+         8.3.261208-build.1986 is the newest main nightly built against Uno 7 (CommunityToolkit/Windows#916,
+         merged 2026-12-07; earliest Uno-7 build is 261207-build.1975, the merge commit itself). Its nuspec
+         targets net10.0 with Uno.WinUI 7.0.65 and the assemblies no longer reference Uno.UI.Toolkit, which
+         Uno 7 removed without a type-forwarder — the old 8.3.261203 stable's net9.0 asset still did, and its
+         GlobalStaticResources.Initialize() is what crashed the app on startup. Assembly names and namespaces
+         are unchanged (CommunityToolkit.WinUI.*.dll), so app code and XAML need no edits.  -->
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.ColorPicker" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.Primitives" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.SettingsControls" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.Sizers" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Converters" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Extensions" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Helpers" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Triggers" Version="8.3.261208-build.1986" />
     <PackageVersion Include="DiscUtils.Udf" Version="0.16.13" />
     <PackageVersion Include="FluentFTP" Version="55.0.0" />
     <PackageVersion Include="LeXtudio.DevFlow.Agent.Uno" Version="0.3.0" />
@@ -37,6 +46,10 @@
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="TagLibSharp" Version="2.3.0" />
     <PackageVersion Include="Krafs.Publicizer" Version="2.3.0" />
+    <!--  The Uno toolkit packages used to pull Uno.Fonts.Fluent transitively; the CommunityToolkit.Uno.*
+         split does not. The app needs it: SymbolThemeFontFamily and the macOS font preload resolve
+         ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf (see Styles/DesktopResources.xaml).  -->
+    <PackageVersion Include="Uno.Fonts.Fluent" Version="2.4.5" />
     <PackageVersion Include="Uno.WinRT" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI.Composition.Skia" Version="7.2.0-dev.4" />

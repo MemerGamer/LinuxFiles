@@ -266,7 +266,7 @@ namespace Files.Platform.Posix.Native
 			{
 				var source = sourceOffset;
 				var destination = destinationOffset;
-				var copied = copy_file_range(sourceFd, &source, destinationFd, &destination, (nuint)Math.Min(count, CopyFileRangeMaxCount), 0);
+				var copied = (long)copy_file_range(sourceFd, &source, destinationFd, &destination, (nuint)Math.Min(count, CopyFileRangeMaxCount), 0);
 				if (copied < 0)
 				{
 					errno = Marshal.GetLastPInvokeError();
@@ -288,8 +288,9 @@ namespace Files.Platform.Posix.Native
 		[LibraryImport("libc", SetLastError = true)]
 		private static partial int ioctl(int fd, ulong request, int arg);
 
+		// ssize_t: pointer-sized signed, like readlinkat in PosixNative.cs.
 		[LibraryImport("libc", SetLastError = true)]
-		private static unsafe partial long copy_file_range(int fdIn, long* offsetIn, int fdOut, long* offsetOut, nuint count, uint flags);
+		private static unsafe partial nint copy_file_range(int fdIn, long* offsetIn, int fdOut, long* offsetOut, nuint count, uint flags);
 
 		[LibraryImport("libc", EntryPoint = "linkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
 		private static partial int linkat(int sourceFd, string source, int destinationFd, string destination, int flags);

@@ -24,6 +24,7 @@ namespace Files.Platform.Tests.FileOperations
 		// Simulated errnos for the kernel fast-copy injection hooks.
 		private const int Eopnotsupp = 95;
 		private const int Enosys = 38;
+		private const int Eintr = 4;
 
 		[TestMethod]
 		public async Task Copy_File_CopiesContentTimeAndMode()
@@ -613,6 +614,76 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual("managed loop", File.ReadAllText(destination));
 			Assert.AreEqual(time, File.GetLastWriteTimeUtc(destination));
 			Assert.AreEqual(File.GetUnixFileMode(source), File.GetUnixFileMode(destination));
+		}
+
+		[TestMethod]
+		public async Task Copy_CopyFileRangeFailsAfterFirstChunk_FallsBackWithIdenticalContentAndTotals()
+		{
+			var source = Path.Combine(Src, "multi.bin");
+			var payload = new byte[17 * 1024 * 1024]; // Three 8 MiB copy_file_range chunks plus a remainder, so the failure lands mid-file.
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			var calls = 0;
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				// The hook runs per chunk: the first call lets libc copy chunk 1, the second one fails as unsupported.
+				CopyFileRangeError = _ => ++calls == 2 ? Enosys : (int?)null,
+			});
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded);
+			Assert.IsGreaterThan(1, calls, "the hook runs per chunk, so the failure can land after a successful chunk");
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(Path.Combine(Dst, "multi.bin")));
+			var last = progress.Reports[^1];
+			Assert.AreEqual(payload.Length, last.BytesTotal);
+			Assert.AreEqual(payload.Length, last.BytesProcessed);
+			Assert.IsTrue(progress.Reports.All(r => r.BytesProcessed <= r.BytesTotal), "rolling back the kernel progress must keep the reported totals exact");
+		}
+
+		[TestMethod]
+		public async Task Copy_CopyFileRangeInterruptedRepeatedly_BoundedRetriesThenManagedFallback()
+		{
+			var source = Path.Combine(Src, "eintr.bin");
+			var payload = new byte[17 * 1024 * 1024];
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			var calls = 0;
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				// A persistent EINTR storm: the kernel path must give up after a bounded number of retries.
+				CopyFileRangeError = _ => { calls++; return Eintr; },
+			});
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded, "a bounded interruption storm falls back instead of spinning forever");
+			Assert.IsGreaterThan(1, calls);
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(Path.Combine(Dst, "eintr.bin")));
+			var last = progress.Reports[^1];
+			Assert.AreEqual(payload.Length, last.BytesTotal);
+			Assert.AreEqual(payload.Length, last.BytesProcessed);
+		}
+
+		[TestMethod]
+		public async Task Copy_ZeroSizeButReadableSource_CopiesToEofInsteadOfPublishingEmpty()
+		{
+			// /proc files report statx Size 0 but are readable; the kernel path must not publish an empty copy.
+			const string procFile = "/proc/cpuinfo";
+			if (!File.Exists(procFile))
+				Assert.Inconclusive("No procfs on this machine; the zero-size-but-readable case is untested here.");
+
+			var expected = File.ReadAllBytes(procFile);
+			Assert.IsGreaterThan(0, expected.Length, "/proc/cpuinfo unexpectedly empty; the case needs a readable zero-size file.");
+
+			var results = await _service.CopyAsync([procFile], Dst);
+
+			Assert.IsTrue(results[0].Succeeded);
+			CollectionAssert.AreEqual(expected, File.ReadAllBytes(Path.Combine(Dst, "cpuinfo")));
 		}
 
 		[TestMethod]

@@ -19,6 +19,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>copy_file_range chunks: large enough to amortise syscalls, small enough to report progress and check cancellation.</summary>
 		private const long KernelCopyChunkSize = 8 * 1024 * 1024;
 
+		/// <summary>copy_file_range retries for a chunk interrupted (EINTR) before anything was transferred; past this, the managed loop takes over.</summary>
+		private const int MaxKernelCopyEintrRetries = 16;
+
 		// Errnos of the kernel fast-copy primitives that only mean "not supported here"; anything else is a real error.
 		private const int Eintr = 4;
 		private const int Eperm = 1;
@@ -348,8 +351,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// Copies the content with kernel-assisted primitives when available: a whole-file reflink clone (FICLONE,
 		/// instant on btrfs/XFS), then a copy_file_range loop (in-kernel copy within and across filesystems on modern
 		/// kernels). Returns false — with the destination truncated back to empty and <paramref name="copied"/> reset
-		/// to zero — when neither is supported, and the caller falls back to the managed loop. Progress is reported
-		/// per chunk (once for a clone), cancellation is honored between chunks, and real I/O errors still throw;
+		/// to zero — when neither is supported, and the caller falls back to the managed loop. Progress reported for
+		/// kernel-copied bytes is rolled back on that fallback, so the managed loop can report the full size again
+		/// without inflating the totals. Cancellation is honored between chunks, real I/O errors still throw, and
 		/// unsupported errnos only pick the next stage of the chain.
 		/// </summary>
 		private static bool TryKernelCopy(FileStream input, FileStream output, PosixStat sourceStat, string source, FileOperationContext context, out long copied)
@@ -368,34 +372,53 @@ namespace Files.Platform.Posix.FileOperations
 				return true;
 			}
 
+			// statx reports Size 0 for /proc and /sys files and for files that grew after the stat, yet they are
+			// readable: the loop below would run zero iterations and publish an empty output that passes the size
+			// check. Let the managed loop read to EOF instead.
+			if (length == 0)
+				return false;
+
 			// 2) copy_file_range: per-chunk in-kernel copy, cancellable like the managed loop below.
-			var injectedError = hooks?.CopyFileRangeError?.Invoke(source);
+			var reported = 0L;
+			var interrupted = 0;
 			long sourceOffset = 0;
 			long destinationOffset = 0;
 			while (copied < length)
 			{
 				context.CancellationToken.ThrowIfCancellationRequested();
-				var copiedNow = PosixNative.TryCopyFileRange(inputFd, ref sourceOffset, outputFd, ref destinationOffset, Math.Min(KernelCopyChunkSize, length - copied), injectedError, out var errno);
+				var copiedNow = PosixNative.TryCopyFileRange(inputFd, ref sourceOffset, outputFd, ref destinationOffset, Math.Min(KernelCopyChunkSize, length - copied), hooks?.CopyFileRangeError?.Invoke(source), out var errno);
 				if (copiedNow < 0)
 				{
 					if (errno == Eintr)
-						continue;
+					{
+						// Nothing was transferred; retry the same chunk. A persistent interruption storm must not spin
+						// forever, so give up on the kernel path after a bounded number of interrupted retries.
+						if (++interrupted <= MaxKernelCopyEintrRetries)
+							continue;
+						break;
+					}
 					if (!IsKernelCopyUnsupported(errno))
 						throw PosixNative.CreateException(errno, source);
 					break;
 				}
 				if (copiedNow == 0)
-					break; // The source ended early; the existing size verification reports the mismatch.
+					break; // The source ended early; the managed fallback re-reads whatever is left at the source.
 
 				copied += copiedNow;
+				reported += copiedNow;
 				context.AddBytes(copiedNow, source);
 			}
 
 			if (copied >= length)
 				return true;
 
-			// Unsupported here: reset the destination so the managed loop writes from the start.
+			// Unsupported or short: reset the destination so the managed loop writes from the start, and take the
+			// kernel-copied bytes back out of the progress, so re-copying from zero cannot double-count them.
+			if (reported > 0)
+				context.AddBytes(-reported, source);
 			output.SetLength(0);
+			input.Position = 0;
+			output.Position = 0;
 			copied = 0;
 			return false;
 		}

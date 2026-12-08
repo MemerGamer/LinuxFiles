@@ -39,7 +39,8 @@ jobs:
 
     steps:
 
-    - name: Pick the benchmarks to run
+    - id: pick
+      name: Pick the benchmarks to run
       env:
         BENCHMARKS_INPUT: ${{ inputs.benchmarks }}
       run: |

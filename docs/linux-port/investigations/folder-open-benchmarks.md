@@ -30,19 +30,19 @@ min/median/max in the job summary.
   after each of three Details header clicks (option → Date modified, option → Name, direction
   toggle on Name).
 - Filter: `Ctrl+Shift+F` shows the filter header and focuses its text box, so no mouse input is
-  needed; three debounced filter applies on the 10k folder are measured to the settled repaint —
-  typing `file-00` (10,000 → ~1,000 items), appending `00` (`file-0000`, ~10 items) and clearing
-  the box (back to 10,000) — each stage's keystrokes land inside the 250 ms filter debounce, so a
-  stage is exactly one apply. The traced `filter-change` scope (around
-  `ShellViewModel.ApplyDebouncedFilterChangesAsync`, zero-cost when `FILES_TRACE` is off) covers
-  the diff computation plus the UI publish. The visible header shifts the shell down, so the
-  benchmark OCRs the name column and status-bar count from its own shifted crops; the count check
-  verifies the filtered item count after each stage.
+  needed; four debounced filter applies on the 10k folder are measured to the settled repaint —
+  typing `file-00` (10,000 → ~1,000 items), appending `0` twice (`file-000`, ~100 items, then
+  `file-0000`, ~10 items) and clearing the box (back to 10,000) — each stage's keystrokes land
+  inside the 250 ms filter debounce, so a stage is exactly one apply. The traced `filter-change`
+  scope (around `ShellViewModel.ApplyDebouncedFilterChangesAsync`, zero-cost when `FILES_TRACE` is
+  off) covers the diff computation plus the UI publish. The visible header shifts the shell down,
+  so the benchmark OCRs the name column and status-bar count from its own shifted crops; the count
+  check verifies the filtered item count after each stage.
 - Trace records: `FILES_TRACE=1` `app.log`, summarised per operation like the select-all workflow
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 
 Runs per benchmark: folder-open-10k 3 runs × 3 navigations, folder-open-100k 2 runs × 2, sort
-2 runs × 3 clicks, filter-10k 3 runs × 3 stages, startup 3 runs. Runner hardware (ubuntu-24.04,
+2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs. Runner hardware (ubuntu-24.04,
 software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts in `ui-slowness.md`;
 compare runs against each other, not against local numbers.
 

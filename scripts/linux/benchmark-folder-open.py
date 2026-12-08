@@ -46,8 +46,9 @@ NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10
 
 # filter-10k: Ctrl+Shift+F opens the filter header and its AutoSuggestBox keeps the keyboard focus,
 # so stages are typed with no clicking. Names are file-00000…file-09999, each stem once with one of
-# four extensions, so `file-00` matches ~1,000 items, `file-0000` ~10 and clearing restores 10,000.
-FILTER_STAGES = (("file-00", 1000), ("00", 10), ("", 10000))
+# four extensions, so `file-00` matches ~1,000 items, `file-000` ~100, `file-0000` ~10 and clearing
+# restores 10,000.
+FILTER_STAGES = (("file-00", 1000), ("0", 100), ("0", 10), ("", 10000))
 
 SCREEN = "1600x1000"
 SETTLE_SECONDS = 0.7
@@ -476,11 +477,12 @@ METHOD_NOTES = {
 					   "option → Name, then a direction toggle on Name. The traced `sort-change` scope covers "
 					   "`OrderFilesAndFoldersAsync` plus applying the result.",
 	"filter-10k": "10,000 seeded files, Details view. Ctrl+Shift+F shows and focuses the filter header's text box; "
-				  "three debounced filter applies are measured to the settled repaint (700 ms stillness, held 3 s): "
-				  "typing `file-00` (10,000 → ~1,000 items), appending `00` (`file-0000`, ~10 items), then clearing "
-				  "the box (back to 10,000). The visible filter header shifts the shell down, so the benchmark uses "
-				  "its own name and count crops; the traced `filter-change` scope covers one debounced apply "
-				  "(the diff computation plus the UI publish).",
+				  "four debounced filter applies are measured to the settled repaint (700 ms stillness, held 3 s): "
+				  "typing `file-00` (10,000 → ~1,000 items), appending `0` twice (`file-000`, ~100 items, then "
+				  "`file-0000`, ~10 items), then clearing the box (back to 10,000). Each stage's keystrokes land "
+				  "inside the 250 ms filter debounce, so a stage is exactly one apply. The visible filter header "
+				  "shifts the shell down, so the benchmark uses its own name and count crops; the traced "
+				  "`filter-change` scope covers one debounced apply (the diff computation plus the UI publish).",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",

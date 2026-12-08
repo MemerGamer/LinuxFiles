@@ -267,17 +267,19 @@ def run_benchmark(benchmark, output, runs):
 	repo = Path(__file__).resolve().parents[2]
 	script = Path(__file__).resolve()
 	output.mkdir(parents=True, exist_ok=True)
+	count = str(COUNTS.get(benchmark, 0))
+	folder = FOLDERS.get(benchmark, "bench10k")
 	fixture = output / "seed.sh"
 	fixture.write_text("#!/usr/bin/env python3\nimport os,sys\nos.execv(" + repr(sys.executable) +
 					   ", [" + repr(sys.executable) + ", " + repr(str(script)) + ", 'seed', sys.argv[1], " +
-					   repr(str(COUNTS[benchmark])) + ", " + repr(FOLDERS[benchmark]) + "])\n")
+					   repr(count) + ", " + repr(folder) + "])\n")
 	fixture.chmod(0o755)
 	failures = 0
 	for run in range(1, runs + 1):
 		rundir = output / f"run-{run:02d}"
 		rundir.mkdir(parents=True, exist_ok=True)
 		jsonl = rundir / "timing.jsonl"
-		target = rundir / "home" / "Documents" / FOLDERS[benchmark]
+		target = rundir / "home" / "Documents" / folder
 		if benchmark == "startup":
 			helper = ["measure", "startup", str(jsonl), str(run)]
 		elif benchmark.startswith("folder-open"):

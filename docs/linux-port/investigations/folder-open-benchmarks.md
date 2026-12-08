@@ -39,13 +39,21 @@ min/median/max in the job summary.
   filter header (the focused text box's caret blinks forever, so a whole-frame hash never
   settles); the status bar sits at the window bottom in both layouts, so the count check reuses
   the unshifted crop and verifies the filtered item count after each stage.
+- Fresh-files idle: `fresh-files-idle` seeds 1,000 files with mtime = now (the opposite of the other
+  fixtures, on purpose) and opens the folder in Details view. It then hashes frames over two 30 s
+  idle windows — churn right after the listing settles (relative labels seconds-granular, rows
+  legitimately repaint each second) and quiet after 80 s from seeding (labels minute-granular,
+  steady state) — sampling the app process's own CPU (utime+stime from `/proc/<pid>/stat`) at the
+  frame-poll cadence in both. This measures the per-second relative-date refresh: legitimate label
+  changes still repaint, so the discriminating signals are the changed-frame cadence in the quiet
+  window and the app CPU the refresh burns while nothing needs redrawing.
 - Trace records: `FILES_TRACE=1` `app.log`, summarised per operation like the select-all workflow
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 
 Runs per benchmark: folder-open-10k 3 runs × 3 navigations, folder-open-100k 2 runs × 2, sort
-2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs. Runner hardware (ubuntu-24.04,
-software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts in `ui-slowness.md`;
-compare runs against each other, not against local numbers.
+2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs, fresh-files-idle 2 runs. Runner
+hardware (ubuntu-24.04, software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts
+in `ui-slowness.md`; compare runs against each other, not against local numbers.
 
 ## Run locally
 

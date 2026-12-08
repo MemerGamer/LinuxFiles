@@ -182,7 +182,7 @@ def measure_folder_open(jsonl, target, empty, count, cycles, deadline, run):
 			watch.settled_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-cycle{cycle:02d}-settled.png"))
 		if watch.checked_frame is not None:
 			watch.checked_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-cycle{cycle:02d}-first-correct.png"))
-		append_record(jsonl, {"benchmark": BENCHMARK, "run": int(run), "cycle": cycle,
+		append_record(jsonl, {"run": int(run), "cycle": cycle,
 							  "first_paint_s": watch.first_paint, "first_correct_s": watch.checked_at,
 							  "settled_s": watch.settled, "count_ok": count_ok})
 
@@ -214,7 +214,7 @@ def measure_sort(jsonl, target, run):
 		xdotool("mousemove", "8", "8")  # park the cursor so no header tooltip renders
 		watch = FrameWatch(deadline=90, confirm=3)
 		watch.run(start, baseline)
-		append_record(jsonl, {"benchmark": BENCHMARK, "run": int(run), "click": index, "kind": kind,
+		append_record(jsonl, {"run": int(run), "click": index, "kind": kind,
 							  "first_paint_s": watch.first_paint, "settled_s": watch.settled,
 							  "ok": watch.ok})
 		time.sleep(1.5)
@@ -232,7 +232,7 @@ def measure_startup(jsonl, run):
 		watch.checked_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-home.png"))
 	if watch.settled_frame is not None:
 		watch.settled_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-settled.png"))
-	append_record(jsonl, {"benchmark": BENCHMARK, "run": int(run),
+	append_record(jsonl, {"run": int(run),
 						  "first_paint_s": watch.first_paint, "home_visible_s": watch.checked_at,
 						  "settled_s": watch.settled, "home_ocr_ok": watch.checked_frame is not None})
 
@@ -415,7 +415,6 @@ METHOD_NOTES = {
 
 
 def main():
-	global BENCHMARK
 	argv = sys.argv[1:]
 	if len(argv) >= 2 and argv[0] == "seed":
 		seed(argv[1], int(argv[2]), argv[3])

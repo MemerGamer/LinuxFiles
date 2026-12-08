@@ -214,7 +214,7 @@ namespace Files.App.ViewModels
 						async (key, _) =>
 						{
 							var sample = unseen[key];
-							try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.FileExtension, key.IsFolder, iconSize); }
+							try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
 							catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
 						});
 

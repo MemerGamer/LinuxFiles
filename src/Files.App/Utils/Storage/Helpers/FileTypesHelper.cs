@@ -3,6 +3,7 @@
 
 using Files.Platform.Abstractions.Mime;
 using System.Collections.Concurrent;
+using System.IO;
 
 namespace Files.App.Utils.Storage
 {

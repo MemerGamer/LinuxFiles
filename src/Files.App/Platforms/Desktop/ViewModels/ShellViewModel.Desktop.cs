@@ -42,8 +42,10 @@ namespace Files.App.ViewModels
 		private const int MaxIncrementalChanges = 64;
 
 		// Per-item insert notifications stay cheaper than the full republish — a Reset tears down and re-realizes the
-		// viewport — up to a few thousand events; a folder-open flush batch larger than this falls back to the Reset
-		private const int FlushIncrementalMaxChanges = 4096;
+		// viewport — but every insert into a large listing moves the list tail and fires a UI event, so a big batch
+		// applied per-item on a big listing measured slower than the Reset it replaced; 1024 keeps the flushes of
+		// the first 10k items incremental while pushing larger batches to the Reset
+		private const int FlushIncrementalMaxChanges = 1024;
 
 		// The listed location as a storable; set for archive folders, which have no WinRT equivalent
 		private StorableWithPath? currentStorable;

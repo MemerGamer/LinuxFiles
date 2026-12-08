@@ -83,6 +83,22 @@ namespace Files.Platform.Tests.Listing
 			=> AssertNewOrderMatchesLegacy(SortOption.DateDeleted);
 
 		[TestMethod]
+		public void Order_MatchesLegacyChain_LargeParallelListing()
+		{
+			var items = GenerateItems(seed: 7, count: 10_000);
+
+			foreach (var option in new[] { SortOption.Name, SortOption.DateModified, SortOption.Size, SortOption.FileType })
+			{
+				foreach (var direction in new[] { SortDirection.Ascending, SortDirection.Descending })
+				{
+					var expected = LegacyOrderFileList(items, option, direction, sortDirectoriesAlongsideFiles: false, sortFilesFirst: false).ToList();
+					var actual = SortingHelper.OrderFileList(items, option, direction, sortDirectoriesAlongsideFiles: false, sortFilesFirst: false).ToList();
+					CollectionAssert.AreEqual(expected, actual, $"Parallel order mismatch for {option} {direction}");
+				}
+			}
+		}
+
+		[TestMethod]
 		public void Order_IsStable_ForTiedKeys()
 		{
 			// Items that tie on every key of a chain must come out in the input order, like the lazy OrderBy chain

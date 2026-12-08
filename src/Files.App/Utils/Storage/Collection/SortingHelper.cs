@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Files.App.Data.Enums;
 using Files.App.Helpers;
 using Windows.Storage;
@@ -34,7 +35,7 @@ namespace Files.App.Utils.Storage
 		public static IEnumerable<ListedItem> OrderFileList(IList<ListedItem> filesAndFolders, SortOption directorySortOption, SortDirection directorySortDirection,
 			bool sortDirectoriesAlongsideFiles, bool sortFilesFirst)
 		{
-			return OrderFileListIterator(filesAndFolders, directorySortOption, directorySortDirection, sortDirectoriesAlongsideFiles, sortFilesFirst);
+			return OrderFileListCore(filesAndFolders, directorySortOption, directorySortDirection, sortDirectoriesAlongsideFiles, sortFilesFirst);
 		}
 
 		/// <summary>
@@ -51,14 +52,15 @@ namespace Files.App.Utils.Storage
 		/// comparer below, which is character for character the algorithm of <see cref="NaturalStringComparer"/>.
 		/// The sort itself is a bottom-up merge sort over one contiguous entry array: the comparison runs as a plain
 		/// call against typed fields (no delegate, no boxed keys, no interface dispatch) and the index field makes the
-		/// result identical to the stable OrderBy chain.
+		/// result identical to the stable OrderBy chain. Returning an array eagerly avoids re-running the sort when
+		/// callers probe with Any() before copying.
 		/// </remarks>
-		private static IEnumerable<ListedItem> OrderFileListIterator(IList<ListedItem> filesAndFolders, SortOption directorySortOption, SortDirection directorySortDirection,
+		private static ListedItem[] OrderFileListCore(IList<ListedItem> filesAndFolders, SortOption directorySortOption, SortDirection directorySortDirection,
 			bool sortDirectoriesAlongsideFiles, bool sortFilesFirst)
 		{
 			var count = filesAndFolders.Count;
 			if (count == 0)
-				yield break;
+				return Array.Empty<ListedItem>();
 
 			var descending = directorySortDirection == SortDirection.Descending;
 			var usePriority = !sortDirectoriesAlongsideFiles;
@@ -72,7 +74,6 @@ namespace Files.App.Utils.Storage
 				_ => true,
 			};
 
-			var natural = new FastNaturalStringComparer();
 			var compareInfo = CultureInfo.CurrentCulture.CompareInfo;
 
 			// One entry per item, computed once; the sort only ever touches this array and its merge buffer
@@ -136,11 +137,11 @@ namespace Files.App.Utils.Storage
 					nullKey);
 			}
 
-			var plan = new SortPlan(natural, directorySortOption, descending, usePriority, useEmptyTag, isNameOption);
-			var sorted = plan.MergeSort(entries);
-
-			foreach (var entry in sorted)
-				yield return entry.Item;
+			var sorted = SortPlan.Sort(entries, compareInfo, directorySortOption, descending, usePriority, useEmptyTag, isNameOption);
+			var result = new ListedItem[count];
+			for (var i = 0; i < count; i++)
+				result[i] = sorted[i].Item;
+			return result;
 		}
 
 		/// <summary>
@@ -183,6 +184,8 @@ namespace Files.App.Utils.Storage
 		/// </summary>
 		private sealed class SortPlan
 		{
+			private const int ParallelSortThreshold = 4096;
+
 			private readonly FastNaturalStringComparer _natural;
 			private readonly SortOption _option;
 			private readonly bool _descending;
@@ -190,7 +193,7 @@ namespace Files.App.Utils.Storage
 			private readonly bool _useEmptyTag;
 			private readonly bool _isNameOption;
 
-			public SortPlan(FastNaturalStringComparer natural, SortOption option, bool descending, bool usePriority, bool useEmptyTag, bool isNameOption)
+			private SortPlan(FastNaturalStringComparer natural, SortOption option, bool descending, bool usePriority, bool useEmptyTag, bool isNameOption)
 			{
 				_natural = natural;
 				_option = option;
@@ -200,44 +203,88 @@ namespace Files.App.Utils.Storage
 				_isNameOption = isNameOption;
 			}
 
-			public SortEntry[] MergeSort(SortEntry[] entries)
+			public static SortEntry[] Sort(SortEntry[] entries, CompareInfo compareInfo, SortOption option, bool descending,
+				bool usePriority, bool useEmptyTag, bool isNameOption)
 			{
 				var count = entries.Length;
 				if (count < 2)
 					return entries;
 
 				var buffer = new SortEntry[count];
+				if (count < ParallelSortThreshold || Environment.ProcessorCount <= 1)
+				{
+					var plan = new SortPlan(new FastNaturalStringComparer(compareInfo), option, descending, usePriority, useEmptyTag, isNameOption);
+					return plan.MergeSortRange(entries, buffer, 0, count) ? entries : buffer;
+				}
+
+				var m2 = count / 2;
+				var m1 = m2 / 2;
+				var m3 = m2 + (count - m2) / 2;
+				int[] starts = [0, m1, m2, m3];
+				int[] ends = [m1, m2, m3, count];
+
+				// Each slice sorts with its own FastNaturalStringComparer (whose char-pair memo is not thread-safe)
+				Parallel.For(0, 4, slice =>
+				{
+					var start = starts[slice];
+					var end = ends[slice];
+					var slicePlan = new SortPlan(new FastNaturalStringComparer(compareInfo), option, descending, usePriority, useEmptyTag, isNameOption);
+					if (!slicePlan.MergeSortRange(entries, buffer, start, end))
+						Array.Copy(buffer, start, entries, start, end - start);
+				});
+
+				Parallel.Invoke(
+					() => new SortPlan(new FastNaturalStringComparer(compareInfo), option, descending, usePriority, useEmptyTag, isNameOption)
+						.Merge(entries, buffer, 0, m1, m2),
+					() => new SortPlan(new FastNaturalStringComparer(compareInfo), option, descending, usePriority, useEmptyTag, isNameOption)
+						.Merge(entries, buffer, m2, m3, count));
+
+				var finalPlan = new SortPlan(new FastNaturalStringComparer(compareInfo), option, descending, usePriority, useEmptyTag, isNameOption);
+				finalPlan.Merge(buffer, entries, 0, m2, count);
+				return entries;
+			}
+
+			private bool MergeSortRange(SortEntry[] entries, SortEntry[] buffer, int rangeStart, int rangeEnd)
+			{
+				var count = rangeEnd - rangeStart;
+				if (count < 2)
+					return true;
+
 				var source = entries;
 				var target = buffer;
 
 				for (var width = 1; width < count; width *= 2)
 				{
-					for (var start = 0; start < count; start += width * 2)
+					for (var start = rangeStart; start < rangeEnd; start += width * 2)
 					{
-						var middle = Math.Min(start + width, count);
-						var end = Math.Min(start + width * 2, count);
-						var left = start;
-						var right = middle;
-						var write = start;
-
-						while (left < middle && right < end)
-						{
-							if (Compare(in source[left], in source[right]) <= 0)
-								target[write++] = source[left++];
-							else
-								target[write++] = source[right++];
-						}
-						while (left < middle)
-							target[write++] = source[left++];
-						while (right < end)
-							target[write++] = source[right++];
+						var middle = Math.Min(start + width, rangeEnd);
+						var end = Math.Min(start + width * 2, rangeEnd);
+						Merge(source, target, start, middle, end);
 					}
 
 					(source, target) = (target, source);
 				}
 
-				// After an even number of passes the sorted array is back in the original one
-				return source;
+				return ReferenceEquals(source, entries);
+			}
+
+			private void Merge(SortEntry[] source, SortEntry[] target, int start, int middle, int end)
+			{
+				var left = start;
+				var right = middle;
+				var write = start;
+
+				while (left < middle && right < end)
+				{
+					if (Compare(in source[left], in source[right]) <= 0)
+						target[write++] = source[left++];
+					else
+						target[write++] = source[right++];
+				}
+				while (left < middle)
+					target[write++] = source[left++];
+				while (right < end)
+					target[write++] = source[right++];
 			}
 
 			private int Compare(in SortEntry x, in SortEntry y)
@@ -446,8 +493,13 @@ namespace Files.App.Utils.Storage
 			private readonly Dictionary<ulong, int> _charSigns;
 
 			public FastNaturalStringComparer()
+				: this(CultureInfo.CurrentCulture.CompareInfo)
 			{
-				_compareInfo = CultureInfo.CurrentCulture.CompareInfo;
+			}
+
+			public FastNaturalStringComparer(CompareInfo compareInfo)
+			{
+				_compareInfo = compareInfo;
 				_charSigns = new Dictionary<ulong, int>(128);
 			}
 
@@ -499,12 +551,15 @@ namespace Files.App.Utils.Storage
 
 				for (var i = 0; i < length; i++)
 				{
-					while (i < x.Length && i < y.Length && IsIgnorableSeparator(x, i) && IsIgnorableSeparator(y, i))
+					while (i < x.Length && i < y.Length &&
+						(x[i] == '-' || x[i] == '_') && (y[i] == '-' || y[i] == '_') &&
+						IsIgnorableSeparator(x, i) && IsIgnorableSeparator(y, i))
 						i++;
 
 					if (i >= x.Length || i >= y.Length) break;
 
-					if (char.IsDigit(x[i]) && char.IsDigit(y[i]))
+					if (((uint)(x[i] - '0') <= 9 || (x[i] > 127 && char.IsDigit(x[i]))) &&
+						((uint)(y[i] - '0') <= 9 || (y[i] > 127 && char.IsDigit(y[i]))))
 					{
 						var xOut = GetNumber(x.Slice(i), out var xNumAsSpan);
 						var yOut = GetNumber(y.Slice(i), out var yNumAsSpan);

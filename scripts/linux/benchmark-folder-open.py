@@ -34,7 +34,7 @@ import time
 
 COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000}
 FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k"}
-RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 2, "startup": 3}
+RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3}
 CYCLES = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 1}
 LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1}
 TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120}
@@ -252,8 +252,13 @@ def seed(home, count, folder):
 	empty.mkdir(parents=True)
 	target.mkdir()
 	extensions = ("txt", "csv", "md", "bin")
+	# Month-old mtimes: fresh files make the Details rows render ticking "N seconds ago"
+	# labels, which keeps frames changing for a minute and would corrupt the settled metric.
+	mtime = time.time() - 30 * 86400
 	for index in range(count):
-		os.close(os.open(str(target / f"file-{index:05d}.{extensions[index % 4]}"), os.O_CREAT | os.O_WRONLY, 0o644))
+		path = str(target / f"file-{index:05d}.{extensions[index % 4]}")
+		os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o644))
+		os.utime(path, (mtime, mtime))
 	entries = [
 		{"FilePath": str(target), "Preferences": {"LayoutMode": 0, "IsAdaptiveLayoutOverridden": True}},
 		{"FilePath": str(empty), "Preferences": {"LayoutMode": 0, "IsAdaptiveLayoutOverridden": True}},

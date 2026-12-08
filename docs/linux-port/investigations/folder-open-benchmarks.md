@@ -10,7 +10,8 @@ benchmark, min/median/max in the job summary.
 ## Method
 
 - Fixtures: `Documents/bench10k` or `bench100k` with N empty files (`file-00000.txt`…, four
-  extensions), seeded through `FILES_SANDBOX_SEED` into the sandbox home; both folders are pinned
+  extensions, mtimes set one month back so the Details rows cannot render ticking relative
+  timestamps), seeded through `FILES_SANDBOX_SEED` into the sandbox home; both folders are pinned
   to the Details layout through `layoutpreferences.json`, so navigation lands in Details with
   default columns on a fresh sandbox (default 1280×800 window on the 1600×1000 Xvfb screen).
 - Frames: `ffmpeg x11grab` grabs of the private display, hashed per pixel buffer. From a baseline

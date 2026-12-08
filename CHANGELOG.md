@@ -10,7 +10,7 @@ Eleventh public alpha, focused on folder-open, sort, filter and file-copy perfor
 
 ### Highlights
 
-- Faster folders: a 10,000-item folder shows its first correct listing in about 0.57 s instead of 1.39 s, and changing the sort takes 76 ms instead of 146 ms (GitHub CI benchmarks). Icons load in parallel, loading, sorting and filtering no longer rebuild the whole list, relative dates refresh only for visible rows, and the status bar no longer relayouts the window.
+- Faster folders: a 10,000-item folder shows its first correct listing in under a second instead of about 1.4 s, and re-sorting it takes about half as long (GitHub CI benchmarks). Icons load in parallel, loading, sorting and filtering no longer rebuild the whole list, relative dates refresh only for visible rows, and the status bar no longer relayouts the window.
 - Linux file copies use reflink or `copy_file_range` when the file system supports them.
 - Select all, invert selection and clear selection work in one step through the Uno fork's bulk range APIs (Uno 6.7.135-wayland.11), and **Invert selection** is enabled on Linux.
 - Cherry-picked fixes from upstream Files: rename boxes no longer autocorrect, `.jfif` and `.tif` previews render at full resolution, Columns scrolls horizontally with a horizontal wheel, and double-clicking empty space in an inactive split pane navigates up in that pane.

@@ -43,3 +43,9 @@ other, not against local machines.
 
 | Benchmark | Copy path | Runs | Min (s) | Median (s) | Max (s) | MiB/s (median) |
 |---|---|---|---|---|---|---|
+| copy-2k-small | before: 1 MiB managed loop (merge-base) | 3 | 0.399 | 0.406 | 0.425 | 21.7 |
+| copy-2k-small | after: reflink → copy_file_range → loop | 3 | 0.343 | 0.365 | 0.420 | 24.1 |
+| copy-1g | before: 1 MiB managed loop (merge-base) | 3 | 5.178 | 5.227 | 5.455 | 195.9 |
+| copy-1g | after: reflink → copy_file_range → loop | 3 | 4.725 | 4.753 | 4.783 | 215.4 |
+
+Run [48025560879](https://github.com/MemerGamer/LinuxFiles/actions/runs/48025560879), 2026-12-08, `perf/fast-copy` at 759dbb3c1. The runner's ext4 supports `copy_file_range` but not FICLONE, and the copy is disk-bound (~215 MiB/s), so the kernel path saves the user-space round trips but not the I/O: ~9–10% on both workload shapes. The step change is the FICLONE stage on btrfs/XFS, which the runner cannot demonstrate; there the whole-content copy becomes free.

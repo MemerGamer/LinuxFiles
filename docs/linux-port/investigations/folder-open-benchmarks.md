@@ -35,9 +35,10 @@ min/median/max in the job summary.
   `file-0000`, ~10 items) and clearing the box (back to 10,000) — each stage's keystrokes land
   inside the 250 ms filter debounce, so a stage is exactly one apply. The traced `filter-change`
   scope (around `ShellViewModel.ApplyDebouncedFilterChangesAsync`, zero-cost when `FILES_TRACE` is
-  off) covers the diff computation plus the UI publish. The visible header shifts the shell down,
-  so the benchmark OCRs the name column and status-bar count from its own shifted crops; the count
-  check verifies the filtered item count after each stage.
+  off) covers the diff computation plus the UI publish. The stage frames are hashed below the
+  filter header (the focused text box's caret blinks forever, so a whole-frame hash never
+  settles); the status bar sits at the window bottom in both layouts, so the count check reuses
+  the unshifted crop and verifies the filtered item count after each stage.
 - Trace records: `FILES_TRACE=1` `app.log`, summarised per operation like the select-all workflow
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 

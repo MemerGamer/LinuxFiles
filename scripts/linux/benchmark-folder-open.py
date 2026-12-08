@@ -41,7 +41,7 @@ FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort
 RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3}
 CYCLES = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 1}
 LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1, "filter-10k": 12}
-TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 240}
+TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 300}
 NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120, "filter-10k": 120}
 
 # filter-10k: Ctrl+Shift+F opens the filter header and its AutoSuggestBox keeps the keyboard focus,
@@ -49,6 +49,14 @@ NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10
 # four extensions, so `file-00` matches ~1,000 items, `file-000` ~100, `file-0000` ~10 and clearing
 # restores 10,000.
 FILTER_STAGES = (("file-00", 1000), ("0", 100), ("0", 10), ("", 10000))
+
+# The focused filter text box's caret blinks forever, so a whole-frame hash never stands still
+# after Ctrl+Shift+F and the stage watches would burn their deadline. The filter stages therefore
+# hash only the region below the header and the column headers (~y 240 with the header visible):
+# it excludes the caret but keeps the Details rows and the status bar, which still change on every
+# apply. The status bar sits at the window bottom in both layouts, so the count check reuses the
+# unshifted COUNT_CROP (the header shifts the shell content, not the window frame).
+LIST_REGION = (0, 240, 1280, 800)
 
 SCREEN = "1600x1000"
 SETTLE_SECONDS = 0.7
@@ -62,14 +70,10 @@ HOME_CROP = (0, 80, 420, 420)
 NAME_HEADER = (320, 170)
 DATE_MODIFIED_HEADER = (740, 170)
 
-# The visible filter header shifts the shell down by its own height (~48px), so the filter
-# benchmark reads the name column and the status-bar count from its own, shifted crops.
-FILTER_NAME_CROP = (280, 200, 560, 800)
-FILTER_COUNT_CROP = (255, 800, 480, 860)
 
-
-def grab_frame():
-	"""One frame of the private display as a PIL image plus (captured, content hash)."""
+def grab_frame(box=None):
+	"""One frame of the private display as a PIL image plus (captured, content hash). With
+	`box`, only that region is hashed (see LIST_REGION for why the filter stages need this)."""
 	raw = subprocess.run(
 		["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "x11grab", "-video_size", SCREEN,
 		 "-i", os.environ["DISPLAY"], "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"],
@@ -77,7 +81,8 @@ def grab_frame():
 	from PIL import Image
 	image = Image.open(io.BytesIO(raw))
 	image.load()
-	return image, time.monotonic(), hashlib.blake2b(image.tobytes(), digest_size=16).hexdigest()
+	region = image.crop(box) if box else image
+	return image, time.monotonic(), hashlib.blake2b(region.tobytes(), digest_size=16).hexdigest()
 
 
 def ocr_text(image, box, scale=3):
@@ -124,10 +129,11 @@ class FrameWatch:
 	settled the last frame change before SETTLE_SECONDS of stillness, reported only once the
 	stillness held for `confirm` seconds."""
 
-	def __init__(self, deadline, confirm, check=None):
+	def __init__(self, deadline, confirm, check=None, box=None):
 		self.deadline = deadline
 		self.confirm = confirm
 		self.check = check
+		self.box = box
 		self.first_paint = None
 		self.checked_at = None
 		self.checked_frame = None
@@ -144,7 +150,7 @@ class FrameWatch:
 		last_change = None
 		still_since = None
 		while time.monotonic() < deadline:
-			image, captured, digest = grab_frame()
+			image, captured, digest = grab_frame(self.box)
 			if digest == last_hash:
 				if last_change is not None and captured - last_change >= SETTLE_SECONDS:
 					if still_since is None:
@@ -218,7 +224,8 @@ def measure_filter(jsonl, target, run):
 	xdotool("key", "ctrl+shift+f")
 	time.sleep(1)
 	for index, (text, count) in enumerate(FILTER_STAGES):
-		_, _, baseline = grab_frame()
+		# Hash only the list region: the text box caret blinks forever and would never settle
+		_, _, baseline = grab_frame(LIST_REGION)
 		start = time.monotonic()
 		if text:
 			# Chars land inside the 250 ms filter debounce, so one stage is one apply
@@ -226,11 +233,11 @@ def measure_filter(jsonl, target, run):
 		else:
 			xdotool("key", "ctrl+a")
 			xdotool("key", "Delete")
-		watch = FrameWatch(deadline=90, confirm=3)
+		watch = FrameWatch(deadline=90, confirm=3, box=LIST_REGION)
 		watch.run(start, baseline)
 		count_ok = None
 		if watch.settled_frame is not None:
-			count_ok = verify_count(watch.settled_frame, count, FILTER_COUNT_CROP)
+			count_ok = verify_count(watch.settled_frame, count, COUNT_CROP)
 			watch.settled_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-stage{index:02d}-settled.png"))
 		append_record(jsonl, {"run": int(run), "stage": index, "filter": text or "(clear)",
 							  "first_paint_s": watch.first_paint, "settled_s": watch.settled,
@@ -480,9 +487,10 @@ METHOD_NOTES = {
 				  "four debounced filter applies are measured to the settled repaint (700 ms stillness, held 3 s): "
 				  "typing `file-00` (10,000 → ~1,000 items), appending `0` twice (`file-000`, ~100 items, then "
 				  "`file-0000`, ~10 items), then clearing the box (back to 10,000). Each stage's keystrokes land "
-				  "inside the 250 ms filter debounce, so a stage is exactly one apply. The visible filter header "
-				  "shifts the shell down, so the benchmark uses its own name and count crops; the traced "
-				  "`filter-change` scope covers one debounced apply (the diff computation plus the UI publish).",
+				  "inside the 250 ms filter debounce, so a stage is exactly one apply. The stage frames are "
+				  "hashed below the filter header (the focused text box's caret blinks forever, so the whole "
+				  "frame never settles); the traced `filter-change` scope covers one debounced apply (the "
+				  "diff computation plus the UI publish).",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",

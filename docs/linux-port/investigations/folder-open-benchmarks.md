@@ -44,11 +44,13 @@ min/median/max in the job summary.
   listing cannot reach the settled metric's stillness until after the minute boundary; the job waits
   only for the first OCR-verified frame showing seeded filenames, then hashes frames over two 30 s
   idle windows — churn starting at mtime+25 s at the earliest (relative labels seconds-granular,
-  rows legitimately repaint each second) and quiet after 80 s from seeding (labels minute-granular,
-  steady state) — sampling the app process's own CPU (utime+stime from `/proc/<pid>/stat`) at the
-  frame-poll cadence in both. This measures the per-second relative-date refresh: legitimate label
-  changes still repaint, so the discriminating signals are the changed-frame cadence in the quiet
-  window and the app CPU the refresh burns while nothing needs redrawing.
+  rows legitimately repaint each second) and quiet from mtime+95 s, crossing the mtime+120 s minute
+  boundary (steady state: nothing but the one legitimate minute flip should repaint) — sampling the
+  app process's own CPU (utime+stime from `/proc/<pid>/stat`, matched by anchored cmdline so the
+  `dbus-run-session` wrapper is not sampled) at the frame-poll cadence in both. This measures the
+  per-second relative-date refresh: legitimate label changes still repaint, so the discriminating
+  signals are the changed-frame cadence in the quiet window and the app CPU the refresh burns while
+  nothing needs redrawing.
 - Trace records: `FILES_TRACE=1` `app.log`, summarised per operation like the select-all workflow
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 

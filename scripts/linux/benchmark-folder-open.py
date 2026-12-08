@@ -49,7 +49,7 @@ NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10
 IDLE_WINDOW_SECONDS = 30
 # The quiet window starts once the relative labels have crossed into minute granularity (60 s after
 # the fresh mtimes) plus slack, so per-second ticking has stopped and the steady state is measured.
-QUIET_WINDOW_AFTER_SECONDS = 80
+QUIET_WINDOW_AFTER_SECONDS = 95
 
 # filter-10k: Ctrl+Shift+F opens the filter header and its AutoSuggestBox keeps the keyboard focus,
 # so stages are typed with no clicking. Names are file-00000…file-09999, each stem once with one of
@@ -109,8 +109,10 @@ def xdotool(*args):
 
 
 def find_app_pid():
-	"""The headless app runs as `dotnet Files.dll`; None when it cannot be found (CPU metric skipped)."""
-	result = subprocess.run(["pgrep", "-f", "dotnet Files.dll"], stdin=subprocess.DEVNULL,
+	"""The headless app runs as `dotnet Files.dll`, spawned by `dbus-run-session -- dotnet Files.dll`,
+	whose own cmdline also matches; anchor the pattern to the cmdline start so only the app matches.
+	Returns None when it cannot be found (CPU metric skipped)."""
+	result = subprocess.run(["pgrep", "-f", "^dotnet Files\\.dll"], stdin=subprocess.DEVNULL,
 							stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 	pids = result.stdout.decode().split()
 	return int(pids[0]) if pids else None
@@ -394,8 +396,10 @@ def measure_fresh_idle(jsonl, target, run):
 	churn = IdleWatch(IDLE_WINDOW_SECONDS, pid)
 	churn.run(time.monotonic(), baseline)
 
-	# Quiet window: past the 60 s minute boundary the labels are minute-granular; this is the
-	# steady state, where per-second re-formatting of the whole folder would show up as CPU
+	# Quiet window: past the 60 s minute boundary the labels are minute-granular; starting at 95 s
+	# makes the window cross the mtime+120 s boundary, so it shows the steady state (nothing else
+	# repaints) plus the one legitimate minute flip, where per-second re-formatting of the whole
+	# folder would otherwise show up as CPU
 	delay = os.path.getmtime(target) + QUIET_WINDOW_AFTER_SECONDS - time.time()
 	if delay > 0:
 		time.sleep(delay)
@@ -620,11 +624,12 @@ METHOD_NOTES = {
 				  "diff computation plus the UI publish).",
 	"fresh-files-idle": "1,000 freshly seeded files (mtime = now), Details view. The wait after opening is only for the "
 					   "first OCR-verified frame (fresh labels tick every second, so stillness only comes after the minute "
-					   "boundary). Two 30 s idle windows are then measured by frame hashing, with the app's own CPU "
-					   "(utime+stime from /proc) sampled alongside: churn starts at mtime+25 s at the latest (labels "
-					   "seconds-granular, rows legitimately repaint each second), quiet starts once the labels crossed "
-					   "into minute granularity (80 s after seeding) and shows the steady state, where nothing should "
-					   "repaint and the app should be idle.",
+					   "boundary). Two 30 s idle windows are then measured by frame hashing, with the app process's own CPU "
+					   "(utime+stime from /proc, matched by anchored cmdline so the dbus-run-session wrapper is not "
+					   "sampled) alongside: churn starts at mtime+25 s at the latest (labels seconds-granular, rows "
+					   "legitimately repaint each second), quiet starts at mtime+95 s and crosses the mtime+120 s minute "
+					   "boundary — the steady state where nothing but the one legitimate minute flip should repaint, "
+					   "and where per-second re-formatting of the whole folder would show up as CPU.",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",

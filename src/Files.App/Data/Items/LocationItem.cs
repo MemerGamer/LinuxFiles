@@ -27,6 +27,14 @@ namespace Files.App.Data.Items
 
 		public byte[]? IconData { get; set; }
 
+#if DESKTOP_MACOS
+		// The window state (active?) the Finder sidebar icon currently assigned to this item was rendered
+		// for, or null when no Finder icon was assigned. PinnedFoldersManager records it when it assigns an
+		// icon and uses it to redraw items whose icon loaded while the window focus changed, before the item
+		// was in the sidebar for SetWindowActiveAsync to redraw it. Only touched on the UI thread.
+		public bool? IconRenderedForActiveWindow { get; set; }
+#endif
+
 		private string text = "";
 		public string Text
 		{

@@ -17,7 +17,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\src\Files.Platform.Posix\Files.Platform.Posix.csproj" />
+        <ProjectReference Include="..\..\..\src\Files.Platform.Posix\Files.Platform.Posix.csproj" />
     </ItemGroup>
 
 </Project>

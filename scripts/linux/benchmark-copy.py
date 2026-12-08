@@ -129,7 +129,7 @@ def summarize(output):
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--benchmark", choices=BENCHMARKS, required=True)
-	parser.add_argument("--copybench", type=Path, required=True, help="Path to the built CopyBench executable")
+	parser.add_argument("--copybench", type=Path, help="Path to the built CopyBench executable (required unless --summarize)")
 	parser.add_argument("--label", default="head", help="Column name for this set of runs, e.g. before/after")
 	parser.add_argument("--output", type=Path, default=Path("/tmp/lf-bench/out"))
 	parser.add_argument("--runs", type=int, default=RUNS)
@@ -140,6 +140,9 @@ def main():
 	if args.summarize:
 		summarize(output)
 		return
+
+	if args.copybench is None or not args.copybench.exists():
+		parser.error("--copybench must point to the built CopyBench executable unless --summarize is given.")
 
 	work = output / "fixtures" / args.benchmark
 	source, total_bytes = seed_fixture(args.benchmark, work)

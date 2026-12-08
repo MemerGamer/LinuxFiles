@@ -34,10 +34,17 @@ namespace Files.App.Utils.Storage
 				if (service is null)
 					return string.Empty;
 
-				// The globs database keys on the file name, so a name carrying just the extension is enough.
+				// The globs database keys on the file name, so a name carrying just the extension is enough. The
+				// service treats its argument as a path (directory, symlink and content checks come first), so
+				// the name sits under a directory that cannot exist; a relative name would resolve against the
+				// working directory, where a real "file.zip" folder would make every .zip a "folder".
 				var fileName = extension.StartsWith('.') ? "file" + extension : "file." + extension;
-				var mimeType = service.GetMimeTypeAsync(fileName).GetAwaiter().GetResult();
-				if (string.IsNullOrEmpty(mimeType))
+				var probePath = Path.Combine(Path.GetTempPath(), "files-type-probe-" + Guid.NewGuid().ToString("N"), fileName);
+				var mimeType = service.GetMimeTypeAsync(probePath).GetAwaiter().GetResult();
+
+				// Unknown extensions come back as the generic binary type; keep the callers' "ext File" fallback
+				// instead of showing the database's "unknown" description
+				if (string.IsNullOrEmpty(mimeType) || string.Equals(mimeType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
 					return string.Empty;
 
 				return service.GetDescriptionAsync(mimeType).GetAwaiter().GetResult() ?? string.Empty;

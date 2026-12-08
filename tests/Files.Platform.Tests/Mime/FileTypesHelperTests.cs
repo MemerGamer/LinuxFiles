@@ -42,6 +42,10 @@ namespace Files.Platform.Tests.Mime
 			"<mime-type xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\" type=\"application/x-fancy\">" +
 			"<comment xml:lang=\"de\">Fancy-Datei</comment><comment>Fancy file</comment></mime-type>";
 
+		// Real desktops describe the generic binary type ("unknown"); unknown extensions must still fall back
+		private const string OctetStreamXml =
+			"<mime-type xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\" type=\"application/octet-stream\"><comment>unknown</comment></mime-type>";
+
 		private static FileTypesHelperProbe? active;
 
 		private sealed class FileTypesHelperProbe : IDisposable
@@ -55,6 +59,7 @@ namespace Files.Platform.Tests.Mime
 				Fixture.Write("usr-share/mime/text/plain.xml", PlainXml);
 				Fixture.Write("usr-share/mime/image/png.xml", PngXml);
 				Fixture.Write("usr-share/mime/application/x-fancy.xml", FancyXml);
+				Fixture.Write("usr-share/mime/application/octet-stream.xml", OctetStreamXml);
 				Services = new ServiceCollection()
 					.AddSingleton<Files.Platform.Abstractions.Mime.IMimeTypeService>(
 						new LinuxMimeTypeService(Fixture.Directories, CultureInfo.GetCultureInfo(culture)))
@@ -114,8 +119,8 @@ namespace Files.Platform.Tests.Mime
 		[TestMethod]
 		public void UnknownExtension_WithoutDescription_ReturnsEmpty()
 		{
-			// .zzz matches no glob: the service reports application/octet-stream and the fixture has no
-			// octet-stream description, so the callers keep their "ext File" fallback.
+			// .zzz matches no glob: the service reports application/octet-stream, whose "unknown" description is
+			// not used, so the callers keep their "ext File" fallback.
 			Assert.AreEqual(string.Empty, Files.App.Utils.Storage.FileTypesHelper.GetLocalizedTypeName(".zzz"));
 		}
 

@@ -881,6 +881,10 @@ namespace Files.App.ViewModels.UserControls
 
 		private static string NormalizePathInput(string currentInput, bool isFtp)
 		{
+			// PowerShell prefixes network locations with the name of its file system provider
+			if (currentInput.StartsWith(CommandLineParser.PowerShellFileSystemPrefix, StringComparison.OrdinalIgnoreCase))
+				currentInput = currentInput[CommandLineParser.PowerShellFileSystemPrefix.Length..];
+
 			// POSIX paths are already normalized; the Windows separator rewrite would corrupt them.
 			if (!OperatingSystem.IsWindows())
 			{

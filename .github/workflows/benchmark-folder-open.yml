@@ -14,7 +14,6 @@ on:
   push:
     branches:
       - 'bench/**'
-      - 'ci/benchmark-folder-open' # temporary: bring-up on the benchmark PR branch; removed once green
 
 permissions:
   contents: read

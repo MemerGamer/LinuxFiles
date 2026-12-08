@@ -181,9 +181,17 @@ namespace Files.App.ViewModels
 		// Sorts only the new batch and merges it into the already-sorted listing, so a flush does not re-sort every
 		// item published so far. Both sides use the same comparison and ties keep the published item first, which
 		// makes the merged order the stable sort of the whole insertion order — identical to sorting everything at
-		// once; the canonical full sort still runs at the final flush.
+		// once; the canonical full sort still runs at the final flush. Above the size where a full re-sort was
+		// skipped before, the batch is appended unsorted instead: sorting a batch this large every flush measured
+		// slower than publishing it unsorted (the folder-open 100k cohort).
 		private void SortAndMergeIntoListing(List<ListedItem> batch)
 		{
+			if (filesAndFolders.Count > 10_000)
+			{
+				filesAndFolders.AddRange(batch);
+				return;
+			}
+
 			var comparison = SortingHelper.GetSortComparison(folderSettings.DirectorySortOption, folderSettings.DirectorySortDirection,
 				folderSettings.SortDirectoriesAlongsideFiles, folderSettings.SortFilesFirst);
 

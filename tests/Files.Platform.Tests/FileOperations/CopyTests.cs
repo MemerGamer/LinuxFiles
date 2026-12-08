@@ -579,7 +579,7 @@ namespace Files.Platform.Tests.FileOperations
 		public async Task Copy_ReflinkUnsupported_CopiesThroughCopyFileRangeWithPerChunkProgress()
 		{
 			var source = Path.Combine(Src, "chunked.bin");
-			var payload = new byte[17 * 1024 * 1024];
+			var payload = new byte[25 * 1024 * 1024]; // Four 8 MiB copy_file_range chunks plus a remainder, so three intermediate reports exist even when the kernel fills every chunk.
 			Random.Shared.NextBytes(payload);
 			File.WriteAllBytes(source, payload);
 			// Forces the second stage of the chain on any filesystem; CI's ext4 has no reflink anyway.
@@ -673,17 +673,18 @@ namespace Files.Platform.Tests.FileOperations
 		public async Task Copy_ZeroSizeButReadableSource_CopiesToEofInsteadOfPublishingEmpty()
 		{
 			// /proc files report statx Size 0 but are readable; the kernel path must not publish an empty copy.
-			const string procFile = "/proc/cpuinfo";
+			// /proc/version is used because its content is static, unlike /proc/cpuinfo's volatile cpu MHz lines.
+			const string procFile = "/proc/version";
 			if (!File.Exists(procFile))
 				Assert.Inconclusive("No procfs on this machine; the zero-size-but-readable case is untested here.");
 
 			var expected = File.ReadAllBytes(procFile);
-			Assert.IsGreaterThan(0, expected.Length, "/proc/cpuinfo unexpectedly empty; the case needs a readable zero-size file.");
+			Assert.IsGreaterThan(0, expected.Length, "/proc/version unexpectedly empty; the case needs a readable zero-size file.");
 
 			var results = await _service.CopyAsync([procFile], Dst);
 
 			Assert.IsTrue(results[0].Succeeded);
-			CollectionAssert.AreEqual(expected, File.ReadAllBytes(Path.Combine(Dst, "cpuinfo")));
+			CollectionAssert.AreEqual(expected, File.ReadAllBytes(Path.Combine(Dst, "version")));
 		}
 
 		[TestMethod]

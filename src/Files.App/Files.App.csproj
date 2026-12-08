@@ -74,8 +74,7 @@
         <PackageReference Include="CommunityToolkit.Uno.Extensions" />
         <PackageReference Include="CommunityToolkit.Uno.Helpers" />
         <PackageReference Include="CommunityToolkit.Uno.Triggers" />
-        <!--  Carried transitively by the old toolkit packages; the Uno family dropped it and the icon font
-             (SymbolThemeFontFamily) resolves from its assets.  -->
+        <!--  Icon font assets (SymbolThemeFontFamily resolves uno-fluentui-assets.ttf from it)  -->
         <PackageReference Include="Uno.Fonts.Fluent" />
         <PackageReference Include="DiscUtils.Udf" />
         <PackageReference Include="FluentFTP" />

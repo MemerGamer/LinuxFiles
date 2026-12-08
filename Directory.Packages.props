@@ -46,10 +46,11 @@
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="TagLibSharp" Version="2.3.0" />
     <PackageVersion Include="Krafs.Publicizer" Version="2.3.0" />
-    <!--  The Uno toolkit packages used to pull Uno.Fonts.Fluent transitively; the CommunityToolkit.Uno.*
-         split does not. The app needs it: SymbolThemeFontFamily and the macOS font preload resolve
-         ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf (see Styles/DesktopResources.xaml).  -->
-    <PackageVersion Include="Uno.Fonts.Fluent" Version="2.4.5" />
+    <!--  The app needs the Fluent font assets: SymbolThemeFontFamily and the macOS font preload resolve
+         ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf (see Styles/DesktopResources.xaml).
+         Uno.WinUI 7.2 pulls Uno.Fonts.Fluent >= 2.9.4 itself; the explicit 2.9.4 pin documents the app's
+         dependency and keeps the version managed (2.4.5, the old toolkit's transitive, would downgrade).  -->
+    <PackageVersion Include="Uno.Fonts.Fluent" Version="2.9.4" />
     <PackageVersion Include="Uno.WinRT" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI.Composition.Skia" Version="7.2.0-dev.4" />

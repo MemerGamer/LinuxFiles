@@ -522,7 +522,7 @@ namespace Files.App.Views.Layouts
 			if (textBox is not null && textBox.FindParent<Grid>() is FrameworkElement parent)
 				Grid.SetColumnSpan(parent, 1);
 
-			ListViewItem? listViewItem = FileList.ContainerFromItem(RenamingItem) as ListViewItem;
+			ListViewItem? listViewItem = (FileList.ContainerFromItem(RenamingItem) ?? FindRenameContainer(textBox)) as ListViewItem;
 
 			if (textBox is null || listViewItem is null)
 			{

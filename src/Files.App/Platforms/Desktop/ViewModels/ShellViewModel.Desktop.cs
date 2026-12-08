@@ -931,11 +931,45 @@ namespace Files.App.ViewModels
 				watcherInstance.Start();
 
 				_desktopWatcher = watcherInstance;
+
+				// The watcher arms after the enumeration, so items added in between raise no notification
+				_ = Task.Run(() => QueueItemsAddedWhileLoading(folder));
 			}
 			catch (Exception ex)
 			{
 				App.Logger.LogWarning(ex, "Could not watch {Path}", path);
 			}
+		}
+
+		// Items added between the enumeration and the watcher arm are listed through the same reconciled change batch as live events,
+		// so paths the freshly armed watcher also reports converge instead of doubling
+		private void QueueItemsAddedWhileLoading(string path)
+		{
+			// A slow share shouldn't be listed a second time
+			if (DriveHelpers.IsNetworkPath(path))
+				return;
+
+			SafetyExtensions.IgnoreExceptions(() =>
+			{
+				var loadedPaths = filesAndFolders.ToList().Select(x => x.GetRequiredPath()).ToHashSet(StringComparer.Ordinal);
+				var folders = Ioc.Default.GetRequiredService<IUserSettingsService>().FoldersSettingsService;
+				var includeHidden = folders.ShowHiddenItems || folders.ShowDotFiles;
+
+				var addedPaths = new DirectoryInfo(path)
+					.EnumerateFileSystemInfos()
+					.Where(x => includeHidden || !x.Name.StartsWith('.'))
+					.Select(x => Path.Combine(path, x.Name))
+					.Where(x => !loadedPaths.Contains(x))
+					.ToList();
+
+				if (addedPaths.Count == 0 || isDisposed)
+					return;
+
+				foreach (var addedPath in addedPaths)
+					_desktopChangeBatch.Add(addedPath);
+
+				ScheduleDesktopChanges(path);
+			}, App.Logger);
 		}
 
 		// Used by the trash, whose changes always reload the whole listing

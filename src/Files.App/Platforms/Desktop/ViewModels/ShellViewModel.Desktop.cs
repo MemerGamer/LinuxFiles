@@ -121,6 +121,7 @@ namespace Files.App.ViewModels
 
 			await Task.Run(async () =>
 			{
+				const int SortChunkSize = 16_384;
 				var pending = new List<ListedItem>();
 				var listed = new List<ListedItem>();
 				var firstFlushDone = false;
@@ -128,6 +129,13 @@ namespace Files.App.ViewModels
 				var defaultFileType = Strings.File.GetLocalizedResource();
 				var extCache = new Dictionary<string, (string Ext, string ItemType)>(StringComparer.Ordinal);
 				var extLookup = extCache.GetAlternateLookup<ReadOnlySpan<char>>();
+
+				var sortOption = folderSettings.DirectorySortOption;
+				var sortDirection = folderSettings.DirectorySortDirection;
+				var sortAlongside = folderSettings.SortDirectoriesAlongsideFiles;
+				var sortFilesFirst = folderSettings.SortFilesFirst;
+				var chunkTasks = new List<Task<SortingHelper.SortEntry[]>>();
+				var chunkedCount = 0;
 
 				var asyncEnum = enumerator.EnumerateBatchesAsync(
 					path,
@@ -156,7 +164,9 @@ namespace Files.App.ViewModels
 									if (entry.IsHidden && !includeHidden)
 										continue;
 
-									pending.Add(CreateDesktopListedItem(entry, defaultFileType, extLookup));
+									var item = CreateDesktopListedItem(entry, defaultFileType, extLookup);
+									listed.Add(item);
+									pending.Add(item);
 								}
 
 								if (!cancellationToken.IsCancellationRequested)
@@ -165,7 +175,6 @@ namespace Files.App.ViewModels
 									{
 										firstFlushDone = true;
 										lastFlush.Restart();
-										listed.AddRange(pending);
 										SortAndMergeIntoListing(pending);
 										pending.Clear();
 
@@ -176,16 +185,38 @@ namespace Files.App.ViewModels
 										// Above 10k items, mid-load flushes would append unsorted items and trigger a
 										// full UI Reset every 500 ms, tearing down the viewport and stalling enumeration;
 										// wait for the canonical final sort unless enumeration is genuinely long (> 5 s).
-										if ((filesAndFolders.Count + pending.Count <= 10_000 && pending.Count <= FlushIncrementalMaxChanges)
-											|| lastFlush.ElapsedMilliseconds > 5000)
+										if (filesAndFolders.Count + pending.Count <= 10_000 && pending.Count <= FlushIncrementalMaxChanges)
 										{
 											lastFlush.Restart();
-											listed.AddRange(pending);
 											SortAndMergeIntoListing(pending);
 											pending.Clear();
 
 											await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
 										}
+										else if (lastFlush.ElapsedMilliseconds > 5000)
+										{
+											lastFlush.Restart();
+											if (chunkedCount > 0)
+												filesAndFolders = new ConcurrentCollection<ListedItem>(listed);
+											else
+												filesAndFolders.AddRange(pending);
+											pending.Clear();
+
+											await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
+										}
+									}
+
+									// Sort completed 16k chunks on worker threads while subsequent batches read from disk
+									if (firstFlushDone && listed.Count - chunkedCount >= SortChunkSize)
+									{
+										var start = chunkedCount;
+										var count = listed.Count - start;
+										chunkedCount = listed.Count;
+										var slice = listed.GetRange(start, count);
+										chunkTasks.Add(Task.Run(() => SortingHelper.BuildAndSortChunk(
+											slice, start, sortOption, sortDirection, sortAlongside, sortFilesFirst), cancellationToken));
+										if (filesAndFolders.Count + pending.Count > 10_000)
+											pending.Clear();
 									}
 								}
 							}
@@ -215,11 +246,48 @@ namespace Files.App.ViewModels
 				if (cancellationToken.IsCancellationRequested)
 					return;
 
-				filesAndFolders.AddRange(pending);
-				listed.AddRange(pending);
-				pending.Clear();
+				if (chunkTasks.Count > 0 &&
+					folderSettings.DirectorySortOption == sortOption &&
+					folderSettings.DirectorySortDirection == sortDirection &&
+					folderSettings.SortDirectoriesAlongsideFiles == sortAlongside &&
+					folderSettings.SortFilesFirst == sortFilesFirst)
+				{
+					SortingHelper.SortEntry[]? tailChunk = null;
+					if (listed.Count > chunkedCount)
+					{
+						var tailSlice = listed.GetRange(chunkedCount, listed.Count - chunkedCount);
+						tailChunk = SortingHelper.BuildAndSortChunk(
+							tailSlice, chunkedCount, sortOption, sortDirection, sortAlongside, sortFilesFirst);
+					}
 
-				await OrderFilesAndFoldersAsync();
+					var completedChunks = await Task.WhenAll(chunkTasks);
+					SortingHelper.SortEntry[][] allChunks;
+					if (tailChunk is not null)
+					{
+						allChunks = new SortingHelper.SortEntry[completedChunks.Length + 1][];
+						Array.Copy(completedChunks, allChunks, completedChunks.Length);
+						allChunks[^1] = tailChunk;
+					}
+					else
+					{
+						allChunks = completedChunks;
+					}
+
+					pending.Clear();
+					filesAndFolders = new ConcurrentCollection<ListedItem>(
+						SortingHelper.MergeSortedEntryChunks(allChunks, sortOption, sortDirection, sortAlongside, sortFilesFirst));
+				}
+				else
+				{
+					if (chunkedCount > 0)
+						filesAndFolders = new ConcurrentCollection<ListedItem>(listed);
+					else
+						filesAndFolders.AddRange(pending);
+					pending.Clear();
+
+					await OrderFilesAndFoldersAsync();
+				}
+
 				await ApplyFilesAndFoldersChangesAsync();
 
 				// Uno does not raise the container update callbacks that normally trigger this, so the status columns are filled in here
@@ -338,7 +406,9 @@ namespace Files.App.ViewModels
 						item.PreloadedIconData = icon;
 				}
 
-				// Decode each distinct icon once on the UI thread instead of awaiting GetIconImageAsync per item
+				// Decode each distinct icon once on the UI thread instead of awaiting GetIconImageAsync per item,
+				// then notify the active layout so only already-realized rows update immediately; unrealized rows
+				// pick up their cached image synchronously from IconCacheService when scrolled into view.
 				var images = new Dictionary<(bool IsFolder, string? Extension), Microsoft.UI.Xaml.Media.Imaging.BitmapImage>(samples.Count, IconKeyComparer.Instance);
 				await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
 				{
@@ -351,31 +421,10 @@ namespace Files.App.ViewModels
 						if (image is not null)
 							images[key] = image;
 					}
+
+					if (images.Count > 0 && !cancellationToken.IsCancellationRequested && !isDisposed)
+						DesktopIconsHydrated?.Invoke(this, images);
 				});
-
-				if (images.Count == 0 || cancellationToken.IsCancellationRequested || isDisposed)
-					return;
-
-				// Batches give the UI thread back to input and rendering between them. FileImage is set directly
-				// because rows realized before hydration never run the realization-time icon load
-				const int PaintBatchSize = 5000;
-				for (var offset = 0; offset < items.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
-				{
-					var batchStart = offset;
-					var batchEnd = Math.Min(batchStart + PaintBatchSize, items.Count);
-					await dispatcherQueue.EnqueueOrInvokeAsync(() =>
-					{
-						for (var i = batchStart; i < batchEnd; i++)
-						{
-							if (cancellationToken.IsCancellationRequested || isDisposed)
-								return;
-
-							var item = items[i];
-							if (item.FileImage is null && images.TryGetValue((item.IsFolder, item.FileExtension), out var image))
-								item.FileImage = image;
-						}
-					});
-				}
 			}
 			catch (OperationCanceledException)
 			{

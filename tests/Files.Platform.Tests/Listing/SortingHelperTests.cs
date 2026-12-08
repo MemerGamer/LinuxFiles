@@ -99,6 +99,29 @@ namespace Files.Platform.Tests.Listing
 		}
 
 		[TestMethod]
+		public void ChunkSortAndMerge_MatchesLegacyChain_AcrossAllCombinations()
+		{
+			var items = GenerateItems(seed: 19, count: 5_000);
+			int[] chunkSizes = [25, 487, 1600, 1600, 900, 388];
+
+			foreach (var (option, direction, alongside, filesFirst) in AllCombinations())
+			{
+				var expected = LegacyOrderFileList(items, option, direction, alongside, filesFirst).ToList();
+				var chunks = new List<SortingHelper.SortEntry[]>(chunkSizes.Length);
+				var offset = 0;
+				foreach (var size in chunkSizes)
+				{
+					var slice = items.GetRange(offset, size);
+					chunks.Add(SortingHelper.BuildAndSortChunk(slice, offset, option, direction, alongside, filesFirst));
+					offset += size;
+				}
+
+				var actual = SortingHelper.MergeSortedEntryChunks(chunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(expected, actual, $"Chunk merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+			}
+		}
+
+		[TestMethod]
 		public void Order_IsStable_ForTiedKeys()
 		{
 			// Items that tie on every key of a chain must come out in the input order, like the lazy OrderBy chain

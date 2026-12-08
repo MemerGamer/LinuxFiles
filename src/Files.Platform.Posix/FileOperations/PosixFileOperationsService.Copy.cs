@@ -16,6 +16,20 @@ namespace Files.Platform.Posix.FileOperations
 	{
 		private const int CopyBufferSize = 1024 * 1024;
 
+		/// <summary>copy_file_range chunks: large enough to amortise syscalls, small enough to report progress and check cancellation.</summary>
+		private const long KernelCopyChunkSize = 8 * 1024 * 1024;
+
+		// Errnos of the kernel fast-copy primitives that only mean "not supported here"; anything else is a real error.
+		private const int Eintr = 4;
+		private const int Eperm = 1;
+		private const int Ebadf = 9;
+		private const int Eacces = 13;
+		private const int Exdev = 18;
+		private const int Einval = 22;
+		private const int Enotty = 25;
+		private const int Enosys = 38;
+		private const int Eopnotsupp = 95;
+
 		internal async Task CopyRestoreEntryAsync(string source, string destination, DirectoryHandle sourceParent, DirectoryHandle destinationParent, CancellationToken cancellationToken)
 		{
 			var context = new FileOperationContext(null, cancellationToken, _hooks);
@@ -286,20 +300,23 @@ namespace Files.Platform.Posix.FileOperations
 				await using (output.ConfigureAwait(false))
 				{
 					context.Hooks?.TemporaryFileCreated?.Invoke(temporary);
-					var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
-					try
+					if (!TryKernelCopy(input, output, sourceStat, source, context, out copied))
 					{
-						int read;
-						while ((read = await input.ReadAsync(buffer.AsMemory(0, CopyBufferSize), context.CancellationToken).ConfigureAwait(false)) > 0)
+						var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
+						try
 						{
-							await output.WriteAsync(buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(false);
-							copied += read;
-							context.AddBytes(read, source);
+							int read;
+							while ((read = await input.ReadAsync(buffer.AsMemory(0, CopyBufferSize), context.CancellationToken).ConfigureAwait(false)) > 0)
+							{
+								await output.WriteAsync(buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(false);
+								copied += read;
+								context.AddBytes(read, source);
+							}
 						}
-					}
-					finally
-					{
-						ArrayPool<byte>.Shared.Return(buffer);
+						finally
+						{
+							ArrayPool<byte>.Shared.Return(buffer);
+						}
 					}
 
 					await output.FlushAsync(context.CancellationToken).ConfigureAwait(false);
@@ -326,6 +343,65 @@ namespace Files.Platform.Posix.FileOperations
 				context.ItemDone(source);
 			}
 		}
+
+		/// <summary>
+		/// Copies the content with kernel-assisted primitives when available: a whole-file reflink clone (FICLONE,
+		/// instant on btrfs/XFS), then a copy_file_range loop (in-kernel copy within and across filesystems on modern
+		/// kernels). Returns false — with the destination truncated back to empty and <paramref name="copied"/> reset
+		/// to zero — when neither is supported, and the caller falls back to the managed loop. Progress is reported
+		/// per chunk (once for a clone), cancellation is honored between chunks, and real I/O errors still throw;
+		/// unsupported errnos only pick the next stage of the chain.
+		/// </summary>
+		private static bool TryKernelCopy(FileStream input, FileStream output, PosixStat sourceStat, string source, FileOperationContext context, out long copied)
+		{
+			var inputFd = (int)input.SafeFileHandle.DangerousGetHandle();
+			var outputFd = (int)output.SafeFileHandle.DangerousGetHandle();
+			var hooks = context.Hooks;
+			var length = (long)sourceStat.Size;
+			copied = 0;
+
+			// 1) Reflink: one atomic whole-file clone; failures leave the empty destination unchanged.
+			if (PosixNative.TryCloneFile(inputFd, outputFd, hooks?.CloneError?.Invoke(source), out _))
+			{
+				copied = output.Length;
+				context.AddBytes(copied, source);
+				return true;
+			}
+
+			// 2) copy_file_range: per-chunk in-kernel copy, cancellable like the managed loop below.
+			var injectedError = hooks?.CopyFileRangeError?.Invoke(source);
+			long sourceOffset = 0;
+			long destinationOffset = 0;
+			while (copied < length)
+			{
+				context.CancellationToken.ThrowIfCancellationRequested();
+				var copiedNow = PosixNative.TryCopyFileRange(inputFd, ref sourceOffset, outputFd, ref destinationOffset, Math.Min(KernelCopyChunkSize, length - copied), injectedError, out var errno);
+				if (copiedNow < 0)
+				{
+					if (errno == Eintr)
+						continue;
+					if (!IsKernelCopyUnsupported(errno))
+						throw PosixNative.CreateException(errno, source);
+					break;
+				}
+				if (copiedNow == 0)
+					break; // The source ended early; the existing size verification reports the mismatch.
+
+				copied += copiedNow;
+				context.AddBytes(copiedNow, source);
+			}
+
+			if (copied >= length)
+				return true;
+
+			// Unsupported here: reset the destination so the managed loop writes from the start.
+			output.SetLength(0);
+			copied = 0;
+			return false;
+		}
+
+		private static bool IsKernelCopyUnsupported(int errno)
+			=> errno is Eperm or Ebadf or Eacces or Exdev or Einval or Enotty or Enosys or Eopnotsupp;
 
 		private static void TryUnlinkTemporary(DirectoryHandle parent, string name, string displayPath)
 		{

@@ -39,12 +39,12 @@ import sys
 import time
 
 
-COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000, "filter-10k": 10000, "fresh-files-idle": 1000}
+COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000, "filter-10k": 10000, "fresh-files-idle": 10000}
 FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k", "filter-10k": "bench10k", "fresh-files-idle": "benchfresh"}
-RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3, "fresh-files-idle": 2}
+RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3, "fresh-files-idle": 3}
 CYCLES = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 1}
 LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1, "filter-10k": 12, "fresh-files-idle": 12}
-TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 300, "fresh-files-idle": 360}
+TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 300, "fresh-files-idle": 480}
 NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120, "filter-10k": 120, "fresh-files-idle": 150}
 IDLE_WINDOW_SECONDS = 30
 # The quiet window starts once the relative labels have crossed into minute granularity (60 s after
@@ -622,7 +622,7 @@ METHOD_NOTES = {
 				  "hashed below the filter header (the focused text box's caret blinks forever, so the whole "
 				  "frame never settles); the traced `filter-change` scope covers one debounced apply (the "
 				  "diff computation plus the UI publish).",
-	"fresh-files-idle": "1,000 freshly seeded files (mtime = now), Details view. The wait after opening is only for the "
+	"fresh-files-idle": "10,000 freshly seeded files (mtime = now), Details view. The wait after opening is only for the "
 					   "first OCR-verified frame (fresh labels tick every second, so stillness only comes after the minute "
 					   "boundary). Two 30 s idle windows are then measured by frame hashing, with the app process's own CPU "
 					   "(utime+stime from /proc, matched by anchored cmdline so the dbus-run-session wrapper is not "

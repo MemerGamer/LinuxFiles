@@ -39,7 +39,7 @@ min/median/max in the job summary.
   filter header (the focused text box's caret blinks forever, so a whole-frame hash never
   settles); the status bar sits at the window bottom in both layouts, so the count check reuses
   the unshifted crop and verifies the filtered item count after each stage.
-- Fresh-files idle: `fresh-files-idle` seeds 1,000 files with mtime = now (the opposite of the other
+- Fresh-files idle: `fresh-files-idle` seeds 10,000 files with mtime = now (the opposite of the other
   fixtures, on purpose) and opens the folder in Details view. Fresh labels tick every second, so the
   listing cannot reach the settled metric's stillness until after the minute boundary; the job waits
   only for the first OCR-verified frame showing seeded filenames, then hashes frames over two 30 s

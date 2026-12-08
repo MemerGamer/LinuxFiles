@@ -16,6 +16,7 @@
     <PackageVersion Include="CommunityToolkit.WinUI.Triggers" Version="8.3.261203" />
     <PackageVersion Include="DiscUtils.Udf" Version="0.16.13" />
     <PackageVersion Include="FluentFTP" Version="55.0.0" />
+    <PackageVersion Include="LeXtudio.DevFlow.Agent.Uno" Version="0.3.0" />
     <PackageVersion Include="LibGit2Sharp" Version="0.999.32" />
     <PackageVersion Include="MessageFormat" Version="8.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.12" />
@@ -51,6 +52,9 @@
     <PackageVersion Include="MSTest.TestAdapter" Version="4.5.1" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.1" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.1" />
+    <!--  Test-only SMB server for the opt-in macOS SMB integration tests (LGPL-3.0-or-later; not shipped)  -->
+    <PackageVersion Include="SMBLibrary" Version="1.5.8.1" />
+    <PackageVersion Include="SMBLibrary.Adapters" Version="1.5.8" />
     <PackageVersion Include="Markdig" Version="0.38.0" />
     <PackageVersion Include="ColorCode.Core" Version="2.0.15" />
   </ItemGroup>

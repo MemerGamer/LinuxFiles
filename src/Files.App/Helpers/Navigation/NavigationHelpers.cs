@@ -280,11 +280,17 @@ namespace Files.App.Helpers
 				tabLocationHeader = Strings.Desktop.GetLocalizedResource();
 			else if (currentPath.Equals(Constants.UserEnvironmentPaths.DownloadsPath, StringComparison.OrdinalIgnoreCase))
 				tabLocationHeader = Strings.Downloads.GetLocalizedResource();
-			else if (currentPath.Equals(Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.OrdinalIgnoreCase))
+			else if (Constants.UserEnvironmentPaths.IsRecycleBinPath(currentPath))
 			{
 				tabLocationHeader = Strings.RecycleBin.GetLocalizedResource();
-				if (OperatingSystem.IsLinux())
+				if (!OperatingSystem.IsWindows())
 					iconSource = new FontIconSource { Glyph = "\uE74D" };
+			}
+			else if (Constants.UserEnvironmentPaths.GetSpecialDisplayName(currentPath.TrimEnd('/')) is { } specialName)
+			{
+				// iCloud Drive on macOS: the folder's real name is com~apple~CloudDocs
+				tabLocationHeader = specialName;
+				iconSource = new FontIconSource { Glyph = "\uE753" };
 			}
 			else if (currentPath.Equals(Constants.UserEnvironmentPaths.MyComputerPath, StringComparison.OrdinalIgnoreCase))
 				tabLocationHeader = Strings.ThisPC.GetLocalizedResource();
@@ -512,6 +518,14 @@ namespace Files.App.Helpers
 					: FilesystemItemType.File;
 
 				var itemPath = item.GetRequiredPath();
+
+				// Like Finder, opening an application bundle launches it; Show Package Contents browses it.
+				if (!openViaApplicationPicker && IsMacOSAppBundle(item))
+				{
+					await LaunchAppBundleAsync(itemPath);
+					continue;
+				}
+
 				await OpenPath(itemPath, associatedInstance, type, false, openViaApplicationPicker, forceOpenInNewTab: forceOpenInNewTab);
 
 				if (type == FilesystemItemType.Directory
@@ -520,6 +534,14 @@ namespace Files.App.Helpers
 					forceOpenInNewTab = true;
 			}
 		}
+
+		/// <summary>Whether <paramref name="item"/> is a macOS application bundle, which opens rather than navigates.</summary>
+		public static bool IsMacOSAppBundle(ListedItem? item)
+			=> OperatingSystem.IsMacOS() &&
+				item is { PrimaryItemAttribute: StorageItemTypes.Folder, IsShortcut: false } &&
+				(FileExtensionHelpers.IsAppBundleName(item.ItemPath) ||
+				// A symlink to a bundle opens the bundle too, whatever the link is called.
+				(!item.IsBrokenSymLink && FileExtensionHelpers.IsAppBundleName(item.SymLinkTarget)));
 
 		public static async Task OpenItemsWithExecutableAsync(IShellPage associatedInstance, IEnumerable<IStorageItemWithPath> items, string executablePath)
 		{

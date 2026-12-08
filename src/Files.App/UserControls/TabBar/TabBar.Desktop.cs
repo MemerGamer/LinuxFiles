@@ -5,6 +5,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Input;
+#if DESKTOP_MACOS
+using Files.Platform.MacOS;
+#endif
 
 namespace Files.App.UserControls.TabBar
 {
@@ -12,7 +16,9 @@ namespace Files.App.UserControls.TabBar
 	{
 		private void InitializeCaptionButtons()
 		{
-			if (!OperatingSystem.IsLinux())
+			// Linux draws its own caption buttons; macOS keeps the native traffic lights but still
+			// needs the chrome initialized (content extended under the title bar).
+			if (OperatingSystem.IsWindows())
 				return;
 
 			MainWindow.Instance.InitializeChrome();
@@ -47,7 +53,9 @@ namespace Files.App.UserControls.TabBar
 			MainWindow.Instance.SetClientSideDecorations(ClientSideDecorationsMenuItem.IsChecked);
 		}
 
-		private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+		private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => MinimizeWindow();
+
+		private static void MinimizeWindow()
 		{
 			if (MainWindow.Instance.AppWindow.Presenter is OverlappedPresenter presenter)
 				presenter.Minimize();
@@ -56,6 +64,27 @@ namespace Files.App.UserControls.TabBar
 		private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
 		{
 			MainWindow.Instance.ToggleWindowMaximize();
+		}
+
+		/// <summary>
+		/// macOS extends the content under the title bar, so AppKit never sees a double-click on the empty
+		/// strip to the right of the tabs; do what the user chose for a title bar in System Settings.
+		/// </summary>
+		private void DragAreaRectangle_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		{
+#if DESKTOP_MACOS
+			switch (MacOSTitleBarDoubleClick.Read())
+			{
+				case TitleBarDoubleClickAction.Zoom:
+					MainWindow.Instance.ToggleWindowMaximize();
+					break;
+				case TitleBarDoubleClickAction.Minimize:
+					MinimizeWindow();
+					break;
+			}
+
+			e.Handled = true;
+#endif
 		}
 
 		private void CloseWindow_Click(object sender, RoutedEventArgs e) => MainWindow.Instance.Close();

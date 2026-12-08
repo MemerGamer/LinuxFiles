@@ -771,6 +771,12 @@ namespace Files.App.Views.Layouts
 				if (ParentShellPageInstance is not { } parentShellPage)
 					throw new InvalidOperationException("The details layout does not have a parent shell page.");
 
+				if (NavigationHelpers.IsMacOSAppBundle(item))
+				{
+					await NavigationHelpers.LaunchAppBundleAsync(item.ItemPath!);
+					return;
+				}
+
 				var itemType = item.PrimaryItemAttribute == StorageItemTypes.Folder ? FilesystemItemType.Directory : FilesystemItemType.File;
 				await NavigationHelpers.OpenPath(item.ItemPath!, parentShellPage, itemType);
 			}
@@ -803,7 +809,7 @@ namespace Files.App.Views.Layouts
 			else if (item != null && item.PrimaryItemAttribute == StorageItemTypes.Folder && !UserSettingsService.FoldersSettingsService.OpenFoldersWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
 				await OpenItem(item);
 			else if (item == null && UserSettingsService.FoldersSettingsService.DoubleClickToGoUp)
-				await Commands.NavigateUp.ExecuteAsync();
+				ParentShellPageInstance?.Up_Click();
 
 			ResetRenameDoubleClick();
 		}

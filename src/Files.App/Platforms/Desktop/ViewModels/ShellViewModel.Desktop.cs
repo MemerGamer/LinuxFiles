@@ -14,6 +14,7 @@ using Files.Platform.Posix.Watching;
 using Files.Shared.Helpers;
 using Microsoft.Extensions.Logging;
 using OwlCore.Storage;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using Windows.Storage;
@@ -36,6 +37,22 @@ namespace Files.App.ViewModels
 		private readonly FolderChangeBatch _desktopChangeBatch = new();
 		private CancellationTokenSource? _desktopChangeCts;
 		private int _desktopChangePending;
+
+		// Max per-item changes the incremental display update accepts before falling back to a Reset republish
+		private const int MaxIncrementalChanges = 64;
+
+		// Per-item insert notifications stay cheaper than the full republish — a Reset tears down and re-realizes the
+		// viewport — but every insert into a large listing moves the list tail and fires a UI event, so a big batch
+		// applied per-item on a big listing measured slower than the Reset it replaced; 1024 keeps the flushes of
+		// the first 10k items incremental while pushing larger batches to the Reset
+		private const int FlushIncrementalMaxChanges = 1024;
+
+		// Same trade-off for filter changes: a keystroke that adds or removes up to this many items is published through
+		// per-item notifications, which keep the surviving rows (and their selection and scroll position) alive, and a
+		// wider change still falls back to the Reset. Filtered-out items are scattered removals and a cleared filter
+		// re-inserts almost the whole listing, so the cap stays where per-item publishing measured no slower than the
+		// Reset (filter-10k benchmark); see also FlushIncrementalMaxChanges for the folder-open flushes
+		private const int FilterIncrementalMaxChanges = 1024;
 
 		// The listed location as a storable; set for archive folders, which have no WinRT equivalent
 		private StorableWithPath? currentStorable;
@@ -105,6 +122,7 @@ namespace Files.App.ViewModels
 			await Task.Run(async () =>
 			{
 				var pending = new List<ListedItem>();
+				var listed = new List<ListedItem>();
 				var firstFlushDone = false;
 				var lastFlush = Stopwatch.StartNew();
 
@@ -117,20 +135,22 @@ namespace Files.App.ViewModels
 						continue;
 
 					var item = CreateDesktopListedItem(entry);
-					try { item.PreloadedIconData = await iconCache.GetIconAsync(item.ItemPath, item.FileExtension, entry.IsDirectory, iconSize); } catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", item.ItemPath); }
 					pending.Add(item);
 
 					if ((!firstFlushDone && pending.Count >= 25) || (firstFlushDone && lastFlush.ElapsedMilliseconds > 500))
 					{
 						firstFlushDone = true;
 						lastFlush.Restart();
-						filesAndFolders.AddRange(pending);
+						listed.AddRange(pending);
+
+						// Sort only the new batch and merge it into the already-sorted listing instead of re-sorting
+						// everything published so far on every flush; the final flush below still runs the canonical
+						// full sort. The raised change limit publishes the batch through per-item inserts, which keep
+						// the already realized rows alive, instead of a Reset that re-realizes the viewport per flush.
+						SortAndMergeIntoListing(pending);
 						pending.Clear();
 
-						if (filesAndFolders.Count <= 10_000)
-							await OrderFilesAndFoldersAsync();
-
-						await ApplyFilesAndFoldersChangesAsync();
+						await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
 					}
 				}
 
@@ -139,6 +159,8 @@ namespace Files.App.ViewModels
 					return;
 
 				filesAndFolders.AddRange(pending);
+				listed.AddRange(pending);
+				pending.Clear();
 
 				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
@@ -153,6 +175,9 @@ namespace Files.App.ViewModels
 					GetDesktopIniFileData();
 					CheckForBackgroundImage();
 				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
+				// The listing is out; its icons are filled in afterwards so the first flush no longer waits on them
+				await HydrateDesktopIconsAsync(listed, iconCache, iconSize, cancellationToken);
 			}, cancellationToken);
 
 			if (cancellationToken.IsCancellationRequested)
@@ -160,6 +185,122 @@ namespace Files.App.ViewModels
 
 			IsLocationUnavailable = false;
 			return 3;
+		}
+
+		// Sorts only the new batch and merges it into the already-sorted listing, so a flush does not re-sort every
+		// item published so far. Both sides use the same comparison and ties keep the published item first, which
+		// makes the merged order the stable sort of the whole insertion order — identical to sorting everything at
+		// once; the canonical full sort still runs at the final flush. Batches that take the listing past the size
+		// where a full re-sort was skipped are appended unsorted instead: sorting a batch that large every flush
+		// measured slower than publishing it unsorted (the folder-open 100k cohort).
+		private void SortAndMergeIntoListing(List<ListedItem> batch)
+		{
+			if (filesAndFolders.Count + batch.Count > 10_000)
+			{
+				filesAndFolders.AddRange(batch);
+				return;
+			}
+
+			var comparison = SortingHelper.GetSortComparison(folderSettings.DirectorySortOption, folderSettings.DirectorySortDirection,
+				folderSettings.SortDirectoriesAlongsideFiles, folderSettings.SortFilesFirst);
+
+			batch.Sort(comparison);
+
+			var sorted = filesAndFolders.ToList();
+			var merged = new List<ListedItem>(sorted.Count + batch.Count);
+			var i = 0;
+			var j = 0;
+
+			while (i < sorted.Count && j < batch.Count)
+			{
+				if (comparison(sorted[i], batch[j]) > 0)
+					merged.Add(batch[j++]);
+				else
+					merged.Add(sorted[i++]);
+			}
+
+			while (i < sorted.Count)
+				merged.Add(sorted[i++]);
+
+			while (j < batch.Count)
+				merged.Add(batch[j++]);
+
+			filesAndFolders = new ConcurrentCollection<ListedItem>(merged);
+		}
+
+		// Icons are resolved after the listing has been published: items of a folder mostly share a handful of
+		// per-extension/theme icons, so each distinct icon is fetched once instead of once per item, a few
+		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. A pass
+		// that loses the race against a new navigation stops before painting: every step observes the
+		// enumeration's token, so a stale folder's items are never written.
+		private async Task HydrateDesktopIconsAsync(List<ListedItem> items, IIconCacheService iconCache, uint iconSize, CancellationToken cancellationToken)
+		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("icon-hydration");
+
+			try
+			{
+				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole
+				// group, and grouping by the lowercased extension also merges .txt and .TXT into that one lookup
+				var groups = new Dictionary<(bool IsFolder, string? Extension), List<ListedItem>>();
+				foreach (var item in items)
+				{
+					var key = (item.IsFolder, item.FileExtension?.ToLowerInvariant());
+					if (!groups.TryGetValue(key, out var group))
+						groups[key] = group = new List<ListedItem>();
+					group.Add(item);
+				}
+
+				var icons = new ConcurrentDictionary<(bool IsFolder, string? Extension), byte[]?>();
+
+				// A cold lookup reads and rasterizes the theme entry; a few at a time overlap that cost without flooding the disks
+				await Parallel.ForEachAsync(groups.Keys,
+					new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+					async (key, _) =>
+					{
+						var sample = groups[key][0];
+						try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
+						catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
+					});
+
+				if (cancellationToken.IsCancellationRequested || isDisposed)
+					return;
+
+				// Batches give the UI thread back to input and rendering between them; the decode runs once per
+				// key through the image cache. FileImage is set directly because rows realized before hydration
+				// never run the realization-time icon load (it needs PreloadedIconData to be set already)
+				const int PaintBatchSize = 500;
+				for (var offset = 0; offset < items.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
+				{
+					var batch = items.GetRange(offset, Math.Min(PaintBatchSize, items.Count - offset));
+					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
+					{
+						foreach (var item in batch)
+						{
+							// Stop painting as soon as the pass is stale; the rest of the batch is dropped
+							if (cancellationToken.IsCancellationRequested || isDisposed)
+								return;
+
+							if (icons.TryGetValue((item.IsFolder, item.FileExtension?.ToLowerInvariant()), out var icon))
+								item.PreloadedIconData = icon;
+
+							if (item.FileImage is null)
+							{
+								var image = await iconCache.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, iconSize);
+								if (image is not null && item.FileImage is null)
+									item.FileImage = image;
+							}
+						}
+					});
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				// A superseded navigation keeps the pass unloaded
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not load the icons of a folder listing");
+			}
 		}
 
 		/// <summary>
@@ -678,11 +819,10 @@ namespace Files.App.ViewModels
 		/// <summary>
 		/// Brings <see cref="FilesAndFolders"/> to <paramref name="desired"/> with individual remove and insert notifications when only
 		/// a few items differ and the rest keep their order. Returns false when the caller must rebuild the list instead.
+		/// Folder-open flushes raise <paramref name="maxChanges"/> so a sorted batch is published through per-item inserts.
 		/// </summary>
-		private bool TryApplyIncrementalDisplayChanges(List<ListedItem> desired)
+		private bool TryApplyIncrementalDisplayChanges(List<ListedItem> desired, int maxChanges = MaxIncrementalChanges)
 		{
-			const int MaxIncrementalChanges = 64;
-
 			if (folderSettings.DirectoryGroupOption != GroupOption.None || FilesAndFolders.Count == 0)
 				return false;
 
@@ -691,7 +831,7 @@ namespace Files.App.ViewModels
 			var desiredSet = new HashSet<ListedItem>(desired);
 			var removed = current.Where(i => !desiredSet.Contains(i)).ToList();
 			var added = desired.Count(i => !currentSet.Contains(i));
-			if (removed.Count + added > MaxIncrementalChanges)
+			if (removed.Count + added > maxChanges)
 				return false;
 
 			// Items present on both sides must already be in the same relative order (no sort change)
@@ -812,6 +952,10 @@ namespace Files.App.ViewModels
 										existing.FileSizeBytes = fresh.Length;
 										existing.FileSize = fresh.Length.ToSizeString();
 									}
+
+									// Watcher-updated dates can change a realized row's relative label while
+									// the date-display timer is stopped; the shell page reschedules on this
+									DateDisplayItemsUpdated?.Invoke(this, [existing]);
 								});
 
 								if (!fresh.IsDirectory)

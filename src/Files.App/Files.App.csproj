@@ -20,7 +20,7 @@
 
     <!--  Uno Platform (Skia desktop) target  -->
     <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
-        <Version>0.1.0-alpha9</Version>
+        <Version>0.1.0-alpha10</Version>
         <AssemblyVersion>0.1.0.0</AssemblyVersion>
         <FileVersion>0.1.0.0</FileVersion>
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -128,6 +128,14 @@
         <!--  Uno's Skia font/asset resolution is not trim-safe: trimming drops it and icon glyphs render as tofu.  -->
         <PublishTrimmed>false</PublishTrimmed>
     </PropertyGroup>
+
+    <!--  UI automation agent for development (docs/linux-port/macos-devflow.md): Debug builds of the macOS head only, never in a published app  -->
+    <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS' And '$(Configuration)' == 'Debug'">
+        <DefineConstants>$(DefineConstants);FILES_DEVFLOW</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS' And '$(Configuration)' == 'Debug'">
+        <PackageReference Include="LeXtudio.DevFlow.Agent.Uno" />
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
         <ProjectReference Include="..\Files.Platform.Linux\Files.Platform.Linux.csproj" />
     </ItemGroup>

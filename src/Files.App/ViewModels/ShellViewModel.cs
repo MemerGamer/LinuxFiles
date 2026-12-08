@@ -186,6 +186,13 @@ namespace Files.App.ViewModels
 
 		public event EventHandler? GitDirectoryUpdated;
 
+		/// <summary>
+		/// Raised on the UI thread when date properties of loaded items change outside the periodic
+		/// refresh (watcher updates, git commit dates arriving after realization), so the shell page
+		/// can reschedule the relative-date refresh even when its date-display timer was stopped.
+		/// </summary>
+		public event EventHandler<IReadOnlyList<ListedItem>>? DateDisplayItemsUpdated;
+
 		public event EventHandler<List<ListedItem>>? OnSelectionRequestedEvent;
 
 		public string? WorkingDirectory { get; private set; }
@@ -501,6 +508,7 @@ namespace Files.App.ViewModels
 			OnPropertyChanged(nameof(IsSortedBySyncStatus));
 			OnPropertyChanged(nameof(IsSortedByFileTag));
 
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("sort-change");
 			await OrderFilesAndFoldersAsync();
 			await ApplyFilesAndFoldersChangesAsync();
 		}
@@ -510,6 +518,7 @@ namespace Files.App.ViewModels
 			OnPropertyChanged(nameof(IsSortedAscending));
 			OnPropertyChanged(nameof(IsSortedDescending));
 
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("sort-change");
 			await OrderFilesAndFoldersAsync();
 			await ApplyFilesAndFoldersChangesAsync();
 		}
@@ -1051,18 +1060,30 @@ namespace Files.App.ViewModels
 
 			// filterDebounceCS is disposed on the next update, so the continuation must not register on its token.
 			_ = Task.Delay(250, token)
-				.ContinueWith(_ => ApplyFilesAndFoldersChangesAsync(), CancellationToken.None,
+				.ContinueWith(_ => ApplyDebouncedFilterChangesAsync(), CancellationToken.None,
 					TaskContinuationOptions.OnlyOnRanToCompletion,
 					TaskScheduler.Default)
 				.Unwrap();
+		}
+
+		// One debounced filter apply: the diff computation plus the UI publish. The scope is zero-cost when FILES_TRACE
+		// is off, like the sort-change scope. Filter changes use a raised change limit so a keystroke that matches or
+		// unmatches a moderate number of items is published through per-item remove/insert notifications — the filter
+		// keeps the surviving items in order, so the incremental path applies — instead of a Reset that re-realizes
+		// the whole viewport on every keystroke.
+		private async Task ApplyDebouncedFilterChangesAsync()
+		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("filter-change");
+			await ApplyFilesAndFoldersChangesAsync(FilterIncrementalMaxChanges);
 		}
 
 
 		private static bool MatchesFilter(ListedItem item, string? filter)
 			=> string.IsNullOrEmpty(filter) || item.Name?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
 
-		// Apply changes immediately after manipulating on filesAndFolders completed
-		public async Task ApplyFilesAndFoldersChangesAsync()
+		// Apply changes immediately after manipulating on filesAndFolders completed. Folder-open flushes raise
+		// incrementalChangeLimit so their sorted batch is published through per-item inserts instead of a Reset.
+		public async Task ApplyFilesAndFoldersChangesAsync(int? incrementalChangeLimit = null)
 		{
 			try
 			{
@@ -1096,7 +1117,7 @@ namespace Files.App.ViewModels
 							pendingSearchResults.Clear();
 
 							// A few watcher changes must not rebuild (and visibly blank) the whole list
-							if (TryApplyIncrementalDisplayChanges(displayedFilesAndFolders))
+							if (TryApplyIncrementalDisplayChanges(displayedFilesAndFolders, incrementalChangeLimit ?? MaxIncrementalChanges))
 							{
 								UpdateEmptyTextType();
 								UpdateNetworkAvailabilityInfoBar();
@@ -1982,6 +2003,11 @@ namespace Files.App.ViewModels
 							? sha[..7]
 							: gitItemModel.LastCommitSha;
 						gitItem.GitLastCommitFullSha = gitItemModel.LastCommitSha;
+
+						// The commit date lands after realization and can add a relative label while the
+						// date-display timer is stopped; the shell page reschedules on this notification
+						if (gitItemModel.LastCommitDate is not null && gitItem is ListedItem listedGitItem)
+							DateDisplayItemsUpdated?.Invoke(this, [listedGitItem]);
 					}
 				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
@@ -2473,6 +2499,10 @@ namespace Files.App.ViewModels
 				{
 					var itemsRegrouped = false;
 
+					// Watcher-updated dates can change a realized row's relative label while the
+					// date-display timer is stopped; the shell page reschedules on this notification
+					List<ListedItem> dateDisplayItemsUpdated = [];
+
 					foreach (var result in results)
 					{
 						if (result is not null)
@@ -2480,6 +2510,7 @@ namespace Files.App.ViewModels
 							var item = result.Value.Item;
 							item.ItemDateModifiedReal = result.Value.Modified;
 							item.ItemDateCreatedReal = result.Value.Created;
+							dateDisplayItemsUpdated.Add(item);
 
 							if (result.Value.SyncStatus is not null)
 								item.SyncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(result.Value.SyncStatus.Value);
@@ -2496,6 +2527,9 @@ namespace Files.App.ViewModels
 							itemsRegrouped |= FilesAndFolders.UpdateItemGroup(item);
 						}
 					}
+
+					if (dateDisplayItemsUpdated.Count > 0)
+						DateDisplayItemsUpdated?.Invoke(this, dateDisplayItemsUpdated);
 
 					// Sort the changed groups and their position among the other groups
 					if (itemsRegrouped)
@@ -2685,15 +2719,42 @@ namespace Files.App.ViewModels
 			searchCTS?.Cancel();
 		}
 
-		public void UpdateDateDisplay()
+		/// <summary>
+		/// Refreshes the date labels of the given items (all loaded items when null) and returns the
+		/// next instant at which one of those labels changes, or null when none of them shows a
+		/// relative label. The shell page uses the result to schedule the next refresh, so idle
+		/// folders and folders of old files stop waking up every second.
+		/// </summary>
+		public DateTimeOffset? UpdateDateDisplay(IEnumerable<ListedItem>? items = null)
 		{
-			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={filesAndFolders.Count}");
+			// Materialize once: a lazy sequence would otherwise be enumerated by both the log and the loop
+			ICollection<ListedItem> dateDisplayItems;
+			if (items is ICollection<ListedItem> collection)
+				dateDisplayItems = collection;
+			else if (items is not null)
+				dateDisplayItems = items.ToList();
+			else
+				dateDisplayItems = filesAndFolders;
+			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={dateDisplayItems.Count}");
 
-			foreach (var item in filesAndFolders)
+			var relativeDates = UserSettingsService.GeneralSettingsService.DateTimeFormat == DateTimeFormats.Application;
+			DateTimeOffset? nextChange = null;
+			var now = DateTimeOffset.Now;
+
+			foreach (var item in dateDisplayItems)
 			{
 				if (item.IsRealChanges)
 					item.UpdateReal();
+
+				if (relativeDates)
+				{
+					var change = item.GetNextDateLabelChange(now);
+					if (change is DateTimeOffset at && (nextChange is null || at < nextChange))
+						nextChange = at;
+				}
 			}
+
+			return nextChange;
 		}
 
 		public void Dispose()

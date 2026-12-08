@@ -25,6 +25,8 @@
         <PackageReference Include="MSTest.TestAdapter" />
         <PackageReference Include="MSTest.TestFramework" />
         <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+        <PackageReference Include="SMBLibrary" />
+        <PackageReference Include="SMBLibrary.Adapters" />
     </ItemGroup>
 
     <ItemGroup>
@@ -69,7 +71,16 @@
         <Compile Include="../../src/Files.App/Data/Items/ListedItem.FileTags.cs" Link="Tags/ListedItem.FileTags.cs" />
         <Compile Include="../../src/Files.App/Utils/FileTags/TaggedFile.cs" Link="Tags/TaggedFile.cs" />
         <Compile Include="../../src/Files.App/Helpers/Navigation/InFlightOpenGate.cs" Link="Navigation/InFlightOpenGate.cs" />
+        <Compile Include="../../src/Files.App/Utils/Global/TimeMachineWatchList.cs" Link="Volumes/TimeMachineWatchList.cs" />
+        <Compile Include="../../src/Files.App/Utils/Global/SpinClock.cs" Link="Volumes/SpinClock.cs" />
+        <Compile Include="../../src/Files.App/Utils/Global/BackupIndicatorShapes.cs" Link="Volumes/BackupIndicatorShapes.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Helpers/LocationRootPath.cs" Link="Navigation/LocationRootPath.cs" />
+        <Compile Include="../../src/Files.App/Utils/Global/MacOSIosDevicePath.cs" Link="Devices/MacOSIosDevicePath.cs" />
         <Compile Include="../../src/Files.App/Views/Shells/BaseShellPage.Navigation.cs" Link="Navigation/BaseShellPage.Navigation.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Collection/SortingHelper.cs" Link="Listing/SortingHelper.cs" />
+        <Compile Include="../../src/Files.App/Helpers/NaturalStringComparer.cs" Link="Listing/NaturalStringComparer.cs" />
+        <Compile Include="../../src/Files.App/Data/Enums/SortOption.cs" Link="Listing/SortOption.cs" />
+        <Compile Include="../../src/Files.App/Data/Enums/SortDirection.cs" Link="Listing/SortDirection.cs" />
     </ItemGroup>
 
     <ItemGroup>

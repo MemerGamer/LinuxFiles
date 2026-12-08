@@ -70,6 +70,10 @@ namespace Files.App
 				Logger.LogInformation("App launched (desktop).");
 
 				using var navigationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigation-and-components", true);
+#if FILES_DEVFLOW
+				DevFlowHost.Start();
+#endif
+
 				// Command line (paths, --select, -t, -n) of this process; later launches arrive through ISingleInstanceService
 				var launchOptions = Files.App.Utils.CommandLine.DesktopCommandLine.Parse(Program.LaunchArguments, Environment.CurrentDirectory);
 				if (launchOptions.IsEmpty)
@@ -142,6 +146,10 @@ namespace Files.App
 			var isActive = args.WindowActivationState != WindowActivationState.Deactivated;
 
 			ActiveSessionTracker.OnActivationChanged(isActive);
+#if DESKTOP_MACOS
+			// Finder greys its sidebar icons while its window is not the active one
+			_ = QuickAccessManager?.Model.SetWindowActiveAsync(isActive);
+#endif
 
 			if (isActive)
 				AppModel.IsMainWindowClosed = false;

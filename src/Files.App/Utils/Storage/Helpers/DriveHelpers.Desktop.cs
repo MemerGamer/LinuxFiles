@@ -254,11 +254,19 @@ namespace Files.App.Utils.Storage
 			return locations.GetMounts().FirstOrDefault(m => path == m.Path || path.StartsWith(m.Path + "/", StringComparison.Ordinal));
 		}
 
+		private static readonly InFlightOpenGate ejectGate = new();
+
 		/// <summary>
 		/// Safely removes a device: unmounts and ejects UDisks2 volumes, disconnects GVfs mounts (MTP, network).
 		/// </summary>
 		public static async void EjectDeviceAsync(string path)
 		{
+			// A double click on an eject button would start a second eject of the same device, which fails once the
+			// first one has unmounted it and shows an error.
+			using var lease = string.IsNullOrEmpty(path) ? null : ejectGate.TryEnter(path);
+			if (lease is null)
+				return;
+
 			try
 			{
 				if (await FindVolumeAsync(path) is { } volume && VolumeService is { } volumes)
@@ -568,6 +576,23 @@ namespace Files.App.Utils.Storage
 		/// </summary>
 		public static async Task<byte[]?> GetDriveIconAsync(Data.Items.DriveType? type, uint size)
 		{
+#if DESKTOP_MACOS
+			// Finder's sidebar icons from the CoreTypes bundle (the ~/.Trash path only yields a generic
+			// document icon through NSWorkspace iconForFile:).
+			const string coreTypes = "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/";
+			var coreTypesIcon = type switch
+			{
+				null => "TrashIcon.icns",
+				Data.Items.DriveType.Removable => "SidebarRemovableDisk.icns",
+				Data.Items.DriveType.CDRom => "SidebarOpticalDisk.icns",
+				Data.Items.DriveType.Network => "SidebarNetwork.icns",
+				_ => "SidebarInternalDisk.icns",
+			};
+			var coreTypesImage = Files.Platform.MacOS.MacOSFileIcon.ExtractImageFile(coreTypes + coreTypesIcon, (int)size);
+			if (coreTypesImage is not null)
+				return coreTypesImage;
+#endif
+
 			string[] names = type switch
 			{
 				null => ["user-trash", "edittrash"],

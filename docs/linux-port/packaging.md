@@ -21,6 +21,8 @@ App id (used everywhere): `io.github.memergamer.LinuxFiles`. Binary/launcher: `f
 | `scripts/linux/gen-icons.sh` | Regenerates the icons. |
 | `flake.nix`, `scripts/linux/update-nix-flake.sh` | Nix flake (repackages the release tarball); the script bumps version and hashes. |
 | `.github/workflows/package-linux.yml` | Manual / `linux-v*` tag: publish, AppImage, Flatpak, AUR recipe; tags also create a GitHub release. |
+| `scripts/macos/publish.sh`, `packaging/macos/Info.plist` | macOS (experimental): `dotnet publish` the macOS head and assemble an unsigned `LinuxFiles.app` bundle. |
+| `.github/workflows/ci-macos.yml` | `main` pushes / PRs: builds the macOS head and runs the macOS test classes on GitHub's macOS runners. |
 
 ## Icons
 
@@ -31,7 +33,7 @@ A proper SVG should replace these when design provides one.
 
 ## Wayland host and package feed
 
-Current source builds prefer native Wayland and retain X11 fallback. CI and `scripts/linux/publish.sh` fetch the pinned Uno fork release with `build/fetch-uno-wayland.sh`; contributors using `dotnet build` run that script first. The initial fork packages must be built, their hashes committed in LinuxFiles, and those exact bytes published before restore. Fetch/import fails until all eight reviewed pins exist. See [the release asset contract, runtime overrides and build handoff](wayland-packages.md). `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` uses upstream X11 packages without fetching the fork. The alpha4 release assets were X11-only. The current Nix pin uses the alpha9 release tarballs, which prefer native Wayland and retain X11 fallback.
+Current source builds prefer native Wayland and retain X11 fallback. CI and `scripts/linux/publish.sh` fetch the pinned Uno fork release with `build/fetch-uno-wayland.sh`; contributors using `dotnet build` run that script first. The initial fork packages must be built, their hashes committed in LinuxFiles, and those exact bytes published before restore. Fetch/import fails until all eight reviewed pins exist. See [the release asset contract, runtime overrides and build handoff](wayland-packages.md). `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` uses upstream X11 packages without fetching the fork. The alpha4 release assets were X11-only. The current Nix pin uses the alpha10 release tarballs, which prefer native Wayland and retain X11 fallback.
 
 AUR binary and Nix packages use LinuxFiles release tarballs and require no Uno credentials/feed. Source AUR recipes declare the eight pinned Uno nupkgs, mark them `noextract`, and import them from `$srcdir` without downloads before publishing. AppImage uses host Wayland client/cursor/EGL and xkbcommon libraries; Flatpak uses its Freedesktop runtime and exposes both Wayland and X11 sockets. Validate both packaged hosts before publishing the next release and bumping Nix's application version/hashes. Previous package measurements and smoke checks below describe the older X11 builds.
 
@@ -174,7 +176,7 @@ The module selects the package's `enableRootActions` variant, removes its disabl
 
 `pkexec` uses `/run/wrappers/bin` before the system profile and `/usr/bin`/`/bin`. The module enables `security.polkit.enablePkexecWrapper` when present; older nixpkgs uses `security.wrappers.pkexec`. Only pkexec is setuid, never the LinuxFiles helper. A session authentication agent and an administrator identity are still required. The narrow store exception accepts a root-owned sticky `/nix/store` with group write (1775), but rejects other write there, non-root ownership, and any writable entries beneath it. Native `/usr` helper/policy checks retain their existing restrictions.
 
-The flake pins `0.1.0-alpha9`. The pinned app supports deployment-manifest and Nix elevation-wrapper discovery. Its `passthru.supportsNixRootActions` marker is true, so the module accepts `rootActions = true`. Overrides with a false or missing marker are still rejected by the runtime-capability assertion. For future releases, verify that both runtime changes are present before retaining the compatible-runtime marker.
+The flake pins `0.1.0-alpha10`. The pinned app supports deployment-manifest and Nix elevation-wrapper discovery. Its `passthru.supportsNixRootActions` marker is true, so the module accepts `rootActions = true`. Overrides with a false or missing marker are still rejected by the runtime-capability assertion. For future releases, verify that both runtime changes are present before retaining the compatible-runtime marker.
 
 Per release (after CI has attached `SHA256SUMS`; the flake's tag is `linux-v<version>`):
 
@@ -189,11 +191,27 @@ The earlier plain package passed `nix flake check --no-build` and `nix build` wi
 
 ## Nightly builds
 
-`.github/workflows/nightly-linux.yml` builds the tarball and AppImage on every push to `main` and replaces the
-single rolling pre-release at https://github.com/MemerGamer/LinuxFiles/releases/tag/nightly (stable asset names
-`LinuxFiles-nightly-linux-x64.tar.gz` and `LinuxFiles-nightly-x86_64.AppImage`; the Flatpak is only built for
-`linux-v*` tags). Pull requests targeting `main` get the same files as workflow artifacts with a read-only token.
+`.github/workflows/nightly-linux.yml` (workflow "Nightly") builds the tarball, the AppImage and an experimental
+macOS bundle on every push to `main` and replaces the single rolling pre-release at
+https://github.com/MemerGamer/LinuxFiles/releases/tag/nightly (stable asset names
+`LinuxFiles-nightly-linux-x64.tar.gz`, `LinuxFiles-nightly-x86_64.AppImage` and
+`LinuxFiles-nightly-macos-arm64.zip`; the Flatpak is only built for `linux-v*` tags). A `SHA256SUMS` asset lists
+checksums for all three assets. Pull requests targeting `main` get the same files as workflow artifacts with a
+read-only token. Manual dispatches accept a `dry_run` input that replaces the throwaway `nightly-dryrun` release
+instead of the real one.
 Try it: `curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/nightly/LinuxFiles-nightly-x86_64.AppImage && chmod +x LinuxFiles-nightly-x86_64.AppImage && ./LinuxFiles-nightly-x86_64.AppImage`
+
+## macOS (experimental, unsigned)
+
+The nightly also carries an **unsigned, not notarized** arm64 `.app` bundle of the macOS head (Uno Skia, AppKit
+backend), built on GitHub's macOS runners into `LinuxFiles-nightly-macos-arm64.zip`. Unzip, then right-click the
+app → Open: Gatekeeper warns because the bundle has no Developer ID signature (the apphost only keeps the ad-hoc
+signature the arm64 linker adds automatically). macOS is not a supported target yet; treat these builds as
+experimental. `.github/workflows/ci-macos.yml` builds the same head on every `main` push and PR and runs only the
+macOS test classes (`MacOSSidebarIconsTests`, `MacOSUserDirectoriesTests`, `MacOSFileTagsStoreTests`,
+`MacOSKeychainSecretStoreTests`, `BinaryPlistTests`); the rest of `tests/Files.Platform.Tests` is Linux-only at
+runtime. On a Mac, `scripts/macos/publish.sh --zip` reproduces the bundle locally (same SDK as `global.json`);
+the `-r osx-arm64` RID decides the backend, so cross-publishing from a Linux host may also work but is untested.
 
 ## Becoming the default file manager (Phase 6, not done yet)
 

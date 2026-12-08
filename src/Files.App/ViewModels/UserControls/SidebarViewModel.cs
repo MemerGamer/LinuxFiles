@@ -114,7 +114,8 @@ namespace Files.App.ViewModels.UserControls
 
 			INavigationControlItem? item = value switch
 			{
-				"Home" => sidebarItems.FirstOrDefault(x => x.Path == "Home"),
+				// Several items can open the Home page (the macOS computer entry does); keep the one the user picked.
+				"Home" => SidebarSelectedItem is { Path: "Home" } selected ? selected : sidebarItems.FirstOrDefault(x => x.Path == "Home"),
 				"Settings" => SettingsSidebarItem,
 				_ => FindDeepestVisibleAncestor(value),
 			};
@@ -325,6 +326,9 @@ namespace Files.App.ViewModels.UserControls
 			App.QuickAccessManager.Model.DataChanged += Manager_DataChanged;
 			App.LibraryManager.DataChanged += Manager_DataChanged;
 			drivesViewModel.Drives.CollectionChanged += Manager_DataChangedForDrives;
+#if DESKTOP_MACOS
+			Files.Platform.MacOS.MacOSIosDevices.Changed += MacOSIosDevices_Changed;
+#endif
 			CloudDrivesManager.DataChanged += Manager_DataChanged;
 			NetworkService.Computers.CollectionChanged += Manager_DataChangedForNetworkComputers;
 			WSLDistroManager.DataChanged += Manager_DataChanged;
@@ -386,7 +390,7 @@ namespace Files.App.ViewModels.UserControls
 				{
 					SectionType.Pinned => App.QuickAccessManager.Model.PinnedFolderItems,
 					SectionType.CloudDrives => CloudDrivesManager.Drives,
-					SectionType.Drives => drivesViewModel.Drives.Cast<DriveItem>().ToList().AsReadOnly(),
+					SectionType.Drives => GetDrivesSectionItems(),
 					SectionType.Network => NetworkService.Computers.Cast<DriveItem>().ToList().AsReadOnly(),
 					SectionType.WSL => WSLDistroManager.Distros,
 					SectionType.Library => App.LibraryManager.Libraries,
@@ -398,6 +402,97 @@ namespace Files.App.ViewModels.UserControls
 		}
 
 		private void Manager_DataChangedForDrives(object? sender, NotifyCollectionChangedEventArgs e) => Manager_DataChanged(SectionType.Drives, e);
+
+		/// <summary>
+		/// On macOS the "Drives" section is Finder's "Locations": Home, iCloud Drive, the Mac, volumes and Trash.
+		/// </summary>
+		private IReadOnlyList<INavigationControlItem> GetDrivesSectionItems()
+		{
+#if DESKTOP_MACOS
+			var items = new List<INavigationControlItem>
+			{
+				// The user's home: labelled with the user name and opening the real home directory.
+				CreateMacOSLocationItem(Environment.UserName, Constants.UserEnvironmentPaths.HomePath, "SidebarHomeFolder.icns"),
+			};
+
+			if (!string.IsNullOrEmpty(Constants.UserEnvironmentPaths.ICloudDrivePath) &&
+				System.IO.Directory.Exists(Constants.UserEnvironmentPaths.ICloudDrivePath))
+			{
+				items.Add(CreateMacOSLocationItem(Strings.ICloudDrive.GetLocalizedResource(), Constants.UserEnvironmentPaths.ICloudDrivePath, "SidebariCloud.icns"));
+			}
+
+			// "Mac" is the computer (a This PC view); the boot volume itself appears as "Macintosh HD".
+			// "Mac" opens the Home page, which already lists the drives and network locations.
+			items.Add(CreateMacOSLocationItem(macOSComputerName.Value, "Home", "SidebariMac.icns"));
+			items.AddRange(drivesViewModel.Drives.Cast<DriveItem>());
+
+			// iPhones and iPads connected by cable are listed as in Finder. They are not file systems, so the items
+			// cannot be opened and have no menu.
+			foreach (var device in Files.Platform.MacOS.MacOSIosDevices.Devices)
+			{
+				var deviceItem = CreateMacOSLocationItem(device.Name, MacOSIosDevicePath.For(device.Id), device.IsPhone ? "SidebariPhone.icns" : "SidebariPad.icns");
+				deviceItem.MenuOptions = new ContextMenuOptions();
+				items.Add(deviceItem);
+			}
+
+			var trash = LocationItem.Create<RecycleBinLocationItem>();
+			trash.Text = Strings.RecycleBin.GetLocalizedResource();
+			trash.Path = Constants.UserEnvironmentPaths.RecycleBinPath;
+			trash.Section = SectionType.Drives;
+			trash.MenuOptions = new ContextMenuOptions { IsLocationItem = true };
+			if (GetMacOSLocationIcon("TrashIcon.icns") is { } trashIcon)
+			{
+				trash.IconData = trashIcon;
+				_ = SetLocationIconAsync(trash, trashIcon);
+			}
+			items.Add(trash);
+
+			return items;
+#else
+			return drivesViewModel.Drives.Cast<DriveItem>().ToList().AsReadOnly();
+#endif
+		}
+
+#if DESKTOP_MACOS
+		private void MacOSIosDevices_Changed(object? sender, EventArgs e)
+			=> Manager_DataChanged(SectionType.Drives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+
+		// The section is rebuilt on every drive change: read the computer name and the icons once.
+		private static readonly Lazy<string> macOSComputerName = new(GetComputerName);
+		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> macOSLocationIcons = new();
+
+		private static byte[]? GetMacOSLocationIcon(string iconFile)
+			=> macOSLocationIcons.GetOrAdd(iconFile, static file => Files.Platform.MacOS.MacOSFileIcon.ExtractImageFile(
+				"/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/" + file,
+				(int)Constants.ShellIconSizes.Small));
+
+		private static LocationItem CreateMacOSLocationItem(string text, string path, string iconFile)
+		{
+			var item = LocationItem.Create<LocationItem>();
+			item.Text = text;
+			item.Path = path;
+			item.Section = SectionType.Drives;
+			item.MenuOptions = new ContextMenuOptions { IsLocationItem = true };
+
+			if (GetMacOSLocationIcon(iconFile) is { } data)
+			{
+				item.IconData = data;
+				_ = SetLocationIconAsync(item, data);
+			}
+
+			return item;
+		}
+
+		private static async Task SetLocationIconAsync(LocationItem item, byte[] data)
+		{
+			try { item.Icon = await data.ToBitmapAsync(); }
+			catch (Exception) { }
+		}
+
+		// Read in process: spawning scutil took up to most of a second on the UI thread the first time.
+		private static string GetComputerName()
+			=> Files.Platform.MacOS.Native.MacOSSystemNames.GetComputerName() ?? Environment.MachineName;
+#endif
 
 		private void Manager_DataChangedForNetworkComputers(object? sender, NotifyCollectionChangedEventArgs e) => Manager_DataChanged(SectionType.Network, e);
 
@@ -536,6 +631,9 @@ namespace Files.App.ViewModels.UserControls
 		{
 			if (parentSection == SectionType.Pinned || child is not IExpandableSidebarFolder expandable)
 				return;
+			// The macOS "Locations" section (Drives) is a flat list like Pinned, not an expandable tree.
+			if (parentSection == SectionType.Drives && OperatingSystem.IsMacOS())
+				return;
 			if (string.IsNullOrEmpty(child.Path) || !System.IO.Path.IsPathRooted(child.Path))
 				return;
 
@@ -583,7 +681,10 @@ namespace Files.App.ViewModels.UserControls
 				case SectionType.Drives:
 					if (ShowDrivesSection == false)
 						break;
-					section = BuildSection(Strings.Drives.GetLocalizedResource(), sectionType, new ContextMenuOptions { ShowHideSection = true }, false);
+					// On macOS this section is Finder's "Locations" (Home, iCloud Drive, Mac, volumes, Trash).
+					section = BuildSection(
+						OperatingSystem.IsMacOS() ? Strings.Locations.GetLocalizedResource() : Strings.Drives.GetLocalizedResource(),
+						sectionType, new ContextMenuOptions { ShowHideSection = true }, false);
 					section.IsHeader = true;
 					break;
 
@@ -757,6 +858,9 @@ namespace Files.App.ViewModels.UserControls
 			App.QuickAccessManager.Model.DataChanged -= Manager_DataChanged;
 			App.LibraryManager.DataChanged -= Manager_DataChanged;
 			drivesViewModel.Drives.CollectionChanged -= Manager_DataChangedForDrives;
+#if DESKTOP_MACOS
+			Files.Platform.MacOS.MacOSIosDevices.Changed -= MacOSIosDevices_Changed;
+#endif
 			CloudDrivesManager.DataChanged -= Manager_DataChanged;
 			NetworkService.Computers.CollectionChanged -= Manager_DataChangedForNetworkComputers;
 			WSLDistroManager.DataChanged -= Manager_DataChanged;
@@ -790,6 +894,9 @@ namespace Files.App.ViewModels.UserControls
 
 				return;
 			}
+
+			if (MacOSIosDevicePath.Is(item.Path))
+				return;
 
 			if (item is FileTagItem tagItem)
 			{
@@ -833,9 +940,14 @@ namespace Files.App.ViewModels.UserControls
 		public async void HandleItemInvokedAsync(object item, PointerUpdateKind pointerUpdateKind)
 		{
 			if (item is not INavigationControlItem navigationControlItem) return;
+			if (MacOSIosDevicePath.Is(navigationControlItem.Path))
+				return;
+
 			var navigationPath = item as string;
 
 			navigationPath ??= (item as DriveItem)?.Path;
+			if (await NavigationHelpers.TryOpenNetworkServerAsync(navigationPath))
+				return;
 			if (await DriveHelpers.CheckEmptyDrive(navigationPath))
 				return;
 

@@ -106,11 +106,29 @@ namespace Files.Platform.MacOS
 
 		/// <inheritdoc/>
 		public async Task EjectAsync(string volumeId, CancellationToken cancellationToken = default)
-			=> await RunDiskUtilAsync("eject", volumeId).ConfigureAwait(false);
+			=> await RunDiskUtilAsync(EjectVerb(GetDriveType(volumeId)), volumeId).ConfigureAwait(false);
 
 		/// <inheritdoc/>
 		public async Task PowerOffAsync(string volumeId, CancellationToken cancellationToken = default)
-			=> await RunDiskUtilAsync("eject", volumeId).ConfigureAwait(false);
+			=> await RunDiskUtilAsync(EjectVerb(GetDriveType(volumeId)), volumeId).ConfigureAwait(false);
+
+		/// <summary>
+		/// The <c>diskutil</c> verb that ejects a volume. A network share (SMB, AFP, NFS, WebDAV) has no disk to eject,
+		/// and <c>diskutil eject</c> fails with "Failed to find disk"; unmounting is what Finder's eject does for it.
+		/// </summary>
+		internal static string EjectVerb(DriveType driveType) => driveType == DriveType.Network ? "unmount" : "eject";
+
+		private static DriveType GetDriveType(string mountPoint)
+		{
+			try
+			{
+				return new DriveInfo(mountPoint).DriveType;
+			}
+			catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+			{
+				return DriveType.Unknown;
+			}
+		}
 
 		/// <inheritdoc/>
 		public void Dispose()
@@ -128,10 +146,7 @@ namespace Files.Platform.MacOS
 				if (string.IsNullOrEmpty(mount))
 					continue;
 
-				// The APFS system volume group mounts several read-only system volumes; only the
-				// data/root volumes and anything under /Volumes are interesting to the user.
-				if (mount.StartsWith("/System/", StringComparison.Ordinal) ||
-					mount.StartsWith("/private/", StringComparison.Ordinal))
+				if (!IsUserVisibleMount(mount))
 					continue;
 
 				var isReady = false;
@@ -145,7 +160,7 @@ namespace Files.Platform.MacOS
 				{
 					try
 					{
-						label = string.IsNullOrEmpty(drive.VolumeLabel) ? null : drive.VolumeLabel;
+						label = VolumeNameFromLabel(drive.VolumeLabel);
 						fileSystem = string.IsNullOrEmpty(drive.DriveFormat) ? null : drive.DriveFormat;
 						size = (ulong)Math.Max(0, drive.TotalSize);
 					}
@@ -159,7 +174,7 @@ namespace Files.Platform.MacOS
 					Label: label ?? (isSystem ? "Macintosh HD" : Path.GetFileName(mount.TrimEnd('/'))),
 					FileSystem: fileSystem,
 					Size: size,
-					IsRemovable: drive.DriveType == DriveType.Removable,
+					IsRemovable: IsEjectableMount(mount),
 					IsOptical: drive.DriveType == DriveType.CDRom,
 					IsLoop: false,
 					IsSystem: isSystem,
@@ -198,5 +213,31 @@ namespace Files.Platform.MacOS
 				throw new VolumeOperationException(error, message);
 			}
 		}
+
+		/// <summary>
+		/// Whether a mount point is a volume Finder shows: the boot volume and user volumes under /Volumes, not devfs,
+		/// the read-only APFS system volumes, Time Machine snapshots or other hidden internal mounts.
+		/// </summary>
+		internal static bool IsUserVisibleMount(string mount)
+		{
+			if (mount != "/" && !mount.StartsWith("/Volumes/", StringComparison.Ordinal))
+				return false;
+
+			return !mount.Contains("/.timemachine", StringComparison.Ordinal) &&
+				!mount.Contains("com.apple.TimeMachine", StringComparison.Ordinal) &&
+				!mount.Contains("Backups.backupdb", StringComparison.Ordinal) &&
+				!Path.GetFileName(mount.TrimEnd('/')).StartsWith('.');
+		}
+
+		/// <summary>
+		/// Whether Finder offers to eject a volume: everything mounted under /Volumes (an external disk, a disk image,
+		/// a share), but not the boot volume. .NET reports most of these as fixed drives, so the drive type cannot tell.
+		/// </summary>
+		internal static bool IsEjectableMount(string mount)
+			=> mount.StartsWith("/Volumes/", StringComparison.Ordinal);
+
+		/// <summary>On macOS .NET returns the mount path from <c>VolumeLabel</c>, which is not a volume name.</summary>
+		internal static string? VolumeNameFromLabel(string? volumeLabel)
+			=> !string.IsNullOrEmpty(volumeLabel) && !volumeLabel.StartsWith('/') ? volumeLabel : null;
 	}
 }

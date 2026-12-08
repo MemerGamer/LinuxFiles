@@ -78,7 +78,25 @@ namespace Files.App.Views.Shells
 
 		public virtual IList<PageStackEntry> BackwardStack => ItemDisplay.BackStack;
 
-		public ShellViewModel? ShellViewModel { get; protected set; }
+		private ShellViewModel? _ShellViewModel;
+
+		public ShellViewModel? ShellViewModel
+		{
+			get => _ShellViewModel;
+			protected set
+			{
+				if (value == _ShellViewModel)
+					return;
+
+				if (_ShellViewModel is not null)
+					_ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
+
+				_ShellViewModel = value;
+
+				if (_ShellViewModel is not null)
+					_ShellViewModel.DateDisplayItemsUpdated += ShellViewModel_DateDisplayItemsUpdated;
+			}
+		}
 
 		public CurrentInstanceViewModel InstanceViewModel { get; }
 
@@ -271,9 +289,41 @@ namespace Files.App.Views.Shells
 			if (userSettingsService.GeneralSettingsService.DateTimeFormat != DateTimeFormats.Application)
 				return;
 
-			if (item.GetNextDateLabelChange(DateTimeOffset.Now) is not DateTimeOffset at)
+			if (item.GetNextDateLabelChange(DateTimeOffset.Now) is DateTimeOffset at)
+				EnsureDateDisplayTick(at);
+		}
+
+		/// <summary>
+		/// Date properties of loaded items changed outside the periodic refresh (a watcher update or
+		/// a git commit date landing after realization); recompute the next label boundary so a
+		/// stopped timer still wakes up. Raised on the UI thread by ShellViewModel.DateDisplayItemsUpdated.
+		/// </summary>
+		private void ShellViewModel_DateDisplayItemsUpdated(object? sender, IReadOnlyList<ListedItem> items)
+		{
+			if (App.AppModel.IsMainWindowClosed || App.AppModel.IsMainWindowHidden)
 				return;
 
+			if (userSettingsService.GeneralSettingsService.DateTimeFormat != DateTimeFormats.Application)
+				return;
+
+			DateTimeOffset? earliest = null;
+			var now = DateTimeOffset.Now;
+
+			foreach (var item in items)
+			{
+				if (item.GetNextDateLabelChange(now) is not DateTimeOffset at)
+					continue;
+
+				if (earliest is null || at < earliest)
+					earliest = at;
+			}
+
+			if (earliest is DateTimeOffset nextAt)
+				EnsureDateDisplayTick(nextAt);
+		}
+
+		private void EnsureDateDisplayTick(DateTimeOffset at)
+		{
 			if (_nextDateDisplayAt is DateTimeOffset scheduled)
 			{
 				if (at < scheduled)
@@ -1009,6 +1059,7 @@ namespace Files.App.Views.Shells
 				ShellViewModel.PageTypeUpdated -= FilesystemViewModel_PageTypeUpdated;
 				ShellViewModel.OnSelectionRequestedEvent -= FilesystemViewModel_OnSelectionRequestedEvent;
 				ShellViewModel.GitDirectoryUpdated -= FilesystemViewModel_GitDirectoryUpdated;
+				ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
 				ShellViewModel.Dispose();
 			}
 

@@ -55,7 +55,7 @@ min/median/max in the job summary.
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 
 Runs per benchmark: folder-open-10k 3 runs × 3 navigations, folder-open-100k 2 runs × 2, sort
-2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs, fresh-files-idle 2 runs. Runner
+2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs, fresh-files-idle 3 runs. Runner
 hardware (ubuntu-24.04, software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts
 in `ui-slowness.md`; compare runs against each other, not against local numbers.
 

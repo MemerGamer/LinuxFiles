@@ -368,16 +368,28 @@ def measure_fresh_idle(jsonl, target, run):
 	_, _, baseline = grab_frame()
 	start = time.monotonic()
 	xdotool("key", "Return")
-	watch = FrameWatch(deadline=int(NAV_DEADLINE["fresh-files-idle"]), confirm=5, check=check)
-	watch.run(start, baseline)
-	if not watch.ok:
-		append_record(jsonl, {"error": "initial load never settled"})
+
+	# Fresh labels tick every second, so the listing cannot reach the 700 ms stillness the settled
+	# metric needs until after the minute boundary; wait only for the first OCR-verified frame
+	deadline = start + int(NAV_DEADLINE["fresh-files-idle"])
+	first_correct = None
+	while time.monotonic() < deadline:
+		image, captured, _ = grab_frame()
+		if check(image) is not None:
+			first_correct = round(captured - start, 2)
+			break
+		time.sleep(1)
+	if first_correct is None:
+		append_record(jsonl, {"error": "seeded filenames never appeared"})
 		return
-	time.sleep(2)
 	pid = find_app_pid()
 
-	# Churn window: right after opening a folder of fresh files the visible labels are
-	# seconds-granular, so legitimate label changes still repaint rows once a second
+	# Churn window: while the labels are seconds-granular (until 60 s after seeding) visible rows
+	# legitimately repaint once a second; hold a little past first paint so the bulk of the
+	# realization is done, starting no later than mtime+25 s to stay inside the seconds regime
+	delay = max(os.path.getmtime(target) + 25, time.time() + 5) - time.time()
+	if delay > 0:
+		time.sleep(delay)
 	_, _, baseline = grab_frame()
 	churn = IdleWatch(IDLE_WINDOW_SECONDS, pid)
 	churn.run(time.monotonic(), baseline)
@@ -391,9 +403,8 @@ def measure_fresh_idle(jsonl, target, run):
 	quiet = IdleWatch(IDLE_WINDOW_SECONDS, pid)
 	quiet.run(time.monotonic(), baseline)
 
-	watch.settled_frame.save(str(Path(jsonl).parent / f"run{int(run):02d}-settled.png"))
 	grab_frame()[0].save(str(Path(jsonl).parent / f"run{int(run):02d}-final.png"))
-	append_record(jsonl, {"run": int(run), "first_correct_s": watch.checked_at, "settled_s": watch.settled,
+	append_record(jsonl, {"run": int(run), "first_correct_s": first_correct,
 						  "churn_changed_frames": churn.changed_frames, "churn_last_change_s": churn.last_change_s,
 						  "churn_cpu_pct": churn.cpu_pct,
 						  "quiet_changed_frames": quiet.changed_frames, "quiet_last_change_s": quiet.last_change_s,
@@ -607,11 +618,13 @@ METHOD_NOTES = {
 				  "hashed below the filter header (the focused text box's caret blinks forever, so the whole "
 				  "frame never settles); the traced `filter-change` scope covers one debounced apply (the "
 				  "diff computation plus the UI publish).",
-	"fresh-files-idle": "1,000 freshly seeded files (mtime = now), Details view. After the listing settles, two 30 s idle "
-					   "windows are measured by frame hashing, with the app's own CPU (utime+stime from /proc) sampled "
-					   "alongside: churn starts right after settle (labels seconds-granular, rows legitimately repaint "
-					   "each second), quiet starts once the labels crossed into minute granularity (80 s after seeding) "
-					   "and shows the steady state, where nothing should repaint and the app should be idle.",
+	"fresh-files-idle": "1,000 freshly seeded files (mtime = now), Details view. The wait after opening is only for the "
+					   "first OCR-verified frame (fresh labels tick every second, so stillness only comes after the minute "
+					   "boundary). Two 30 s idle windows are then measured by frame hashing, with the app's own CPU "
+					   "(utime+stime from /proc) sampled alongside: churn starts at mtime+25 s at the latest (labels "
+					   "seconds-granular, rows legitimately repaint each second), quiet starts once the labels crossed "
+					   "into minute granularity (80 s after seeding) and shows the steady state, where nothing should "
+					   "repaint and the app should be idle.",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",

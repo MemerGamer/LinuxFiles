@@ -40,9 +40,11 @@ min/median/max in the job summary.
   settles); the status bar sits at the window bottom in both layouts, so the count check reuses
   the unshifted crop and verifies the filtered item count after each stage.
 - Fresh-files idle: `fresh-files-idle` seeds 1,000 files with mtime = now (the opposite of the other
-  fixtures, on purpose) and opens the folder in Details view. It then hashes frames over two 30 s
-  idle windows — churn right after the listing settles (relative labels seconds-granular, rows
-  legitimately repaint each second) and quiet after 80 s from seeding (labels minute-granular,
+  fixtures, on purpose) and opens the folder in Details view. Fresh labels tick every second, so the
+  listing cannot reach the settled metric's stillness until after the minute boundary; the job waits
+  only for the first OCR-verified frame showing seeded filenames, then hashes frames over two 30 s
+  idle windows — churn starting at mtime+25 s at the earliest (relative labels seconds-granular,
+  rows legitimately repaint each second) and quiet after 80 s from seeding (labels minute-granular,
   steady state) — sampling the app process's own CPU (utime+stime from `/proc/<pid>/stat`) at the
   frame-poll cadence in both. This measures the per-second relative-date refresh: legitimate label
   changes still repaint, so the discriminating signals are the changed-frame cadence in the quiet

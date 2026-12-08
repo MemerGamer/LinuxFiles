@@ -38,6 +38,13 @@ namespace Files.App.ViewModels
 		private CancellationTokenSource? _desktopChangeCts;
 		private int _desktopChangePending;
 
+		// Max per-item changes the incremental display update accepts before falling back to a Reset republish
+		private const int MaxIncrementalChanges = 64;
+
+		// Per-item insert notifications stay cheaper than the full republish — a Reset tears down and re-realizes the
+		// viewport — up to a few thousand events; a folder-open flush batch larger than this falls back to the Reset
+		private const int FlushIncrementalMaxChanges = 4096;
+
 		// The listed location as a storable; set for archive folders, which have no WinRT equivalent
 		private StorableWithPath? currentStorable;
 
@@ -125,14 +132,16 @@ namespace Files.App.ViewModels
 					{
 						firstFlushDone = true;
 						lastFlush.Restart();
-						filesAndFolders.AddRange(pending);
 						listed.AddRange(pending);
+
+						// Sort only the new batch and merge it into the already-sorted listing instead of re-sorting
+						// everything published so far on every flush; the final flush below still runs the canonical
+						// full sort. The raised change limit publishes the batch through per-item inserts, which keep
+						// the already realized rows alive, instead of a Reset that re-realizes the viewport per flush.
+						SortAndMergeIntoListing(pending);
 						pending.Clear();
 
-						if (filesAndFolders.Count <= 10_000)
-							await OrderFilesAndFoldersAsync();
-
-						await ApplyFilesAndFoldersChangesAsync();
+						await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
 					}
 				}
 
@@ -169,6 +178,39 @@ namespace Files.App.ViewModels
 			return 3;
 		}
 
+		// Sorts only the new batch and merges it into the already-sorted listing, so a flush does not re-sort every
+		// item published so far. Both sides use the same comparison and ties keep the published item first, which
+		// makes the merged order the stable sort of the whole insertion order — identical to sorting everything at
+		// once; the canonical full sort still runs at the final flush.
+		private void SortAndMergeIntoListing(List<ListedItem> batch)
+		{
+			var comparison = SortingHelper.GetSortComparison(folderSettings.DirectorySortOption, folderSettings.DirectorySortDirection,
+				folderSettings.SortDirectoriesAlongsideFiles, folderSettings.SortFilesFirst);
+
+			batch.Sort(comparison);
+
+			var sorted = filesAndFolders.ToList();
+			var merged = new List<ListedItem>(sorted.Count + batch.Count);
+			var i = 0;
+			var j = 0;
+
+			while (i < sorted.Count && j < batch.Count)
+			{
+				if (comparison(sorted[i], batch[j]) > 0)
+					merged.Add(batch[j++]);
+				else
+					merged.Add(sorted[i++]);
+			}
+
+			while (i < sorted.Count)
+				merged.Add(sorted[i++]);
+
+			while (j < batch.Count)
+				merged.Add(batch[j++]);
+
+			filesAndFolders = new ConcurrentCollection<ListedItem>(merged);
+		}
+
 		// Icons are resolved after the listing has been published: items of a folder mostly share a handful of
 		// per-extension/theme icons, so each distinct icon is fetched once instead of once per item, a few
 		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. A pass
@@ -180,11 +222,12 @@ namespace Files.App.ViewModels
 
 			try
 			{
-				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole group
+				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole
+				// group, and grouping by the lowercased extension also merges .txt and .TXT into that one lookup
 				var groups = new Dictionary<(bool IsFolder, string? Extension), List<ListedItem>>();
 				foreach (var item in items)
 				{
-					var key = (item.IsFolder, item.FileExtension);
+					var key = (item.IsFolder, item.FileExtension?.ToLowerInvariant());
 					if (!groups.TryGetValue(key, out var group))
 						groups[key] = group = new List<ListedItem>();
 					group.Add(item);
@@ -216,7 +259,11 @@ namespace Files.App.ViewModels
 					{
 						foreach (var item in batch)
 						{
-							if (icons.TryGetValue((item.IsFolder, item.FileExtension), out var icon))
+							// Stop painting as soon as the pass is stale; the rest of the batch is dropped
+							if (cancellationToken.IsCancellationRequested || isDisposed)
+								return;
+
+							if (icons.TryGetValue((item.IsFolder, item.FileExtension?.ToLowerInvariant()), out var icon))
 								item.PreloadedIconData = icon;
 
 							if (item.FileImage is null)
@@ -755,11 +802,10 @@ namespace Files.App.ViewModels
 		/// <summary>
 		/// Brings <see cref="FilesAndFolders"/> to <paramref name="desired"/> with individual remove and insert notifications when only
 		/// a few items differ and the rest keep their order. Returns false when the caller must rebuild the list instead.
+		/// Folder-open flushes raise <paramref name="maxChanges"/> so a sorted batch is published through per-item inserts.
 		/// </summary>
-		private bool TryApplyIncrementalDisplayChanges(List<ListedItem> desired)
+		private bool TryApplyIncrementalDisplayChanges(List<ListedItem> desired, int maxChanges = MaxIncrementalChanges)
 		{
-			const int MaxIncrementalChanges = 64;
-
 			if (folderSettings.DirectoryGroupOption != GroupOption.None || FilesAndFolders.Count == 0)
 				return false;
 
@@ -768,7 +814,7 @@ namespace Files.App.ViewModels
 			var desiredSet = new HashSet<ListedItem>(desired);
 			var removed = current.Where(i => !desiredSet.Contains(i)).ToList();
 			var added = desired.Count(i => !currentSet.Contains(i));
-			if (removed.Count + added > MaxIncrementalChanges)
+			if (removed.Count + added > maxChanges)
 				return false;
 
 			// Items present on both sides must already be in the same relative order (no sort change)

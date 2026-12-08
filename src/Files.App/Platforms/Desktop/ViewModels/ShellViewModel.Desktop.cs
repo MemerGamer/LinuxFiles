@@ -17,7 +17,6 @@ using OwlCore.Storage;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
-using System.Threading.Channels;
 using Windows.Storage;
 using FileAttributes = System.IO.FileAttributes;
 
@@ -107,70 +106,60 @@ namespace Files.App.ViewModels
 			await Task.Run(async () =>
 			{
 				var pending = new List<ListedItem>();
+				var listed = new List<ListedItem>();
 				var firstFlushDone = false;
 				var lastFlush = Stopwatch.StartNew();
 
-				// Icons hydrate alongside the flushes on a separate worker; the enumeration loop itself never waits on one
-				var iconBatches = Channel.CreateUnbounded<List<ListedItem>>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
-				var hydration = HydrateDesktopIconsAsync(iconBatches.Reader, iconCache, iconSize, cancellationToken);
-
-				try
+				await foreach (var entry in enumerator.EnumerateAsync(path, new FileSystemEnumerationOptions { IncludeHidden = includeHidden }, cancellationToken))
 				{
-					await foreach (var entry in enumerator.EnumerateAsync(path, new FileSystemEnumerationOptions { IncludeHidden = includeHidden }, cancellationToken))
-					{
-						if (cancellationToken.IsCancellationRequested)
-							break;
-
-						if (entry.IsHidden && !includeHidden)
-							continue;
-
-						var item = CreateDesktopListedItem(entry);
-						pending.Add(item);
-
-						if ((!firstFlushDone && pending.Count >= 25) || (firstFlushDone && lastFlush.ElapsedMilliseconds > 500))
-						{
-							firstFlushDone = true;
-							lastFlush.Restart();
-							filesAndFolders.AddRange(pending);
-							iconBatches.Writer.TryWrite(pending);
-							pending = new List<ListedItem>();
-
-							if (filesAndFolders.Count <= 10_000)
-								await OrderFilesAndFoldersAsync();
-
-							await ApplyFilesAndFoldersChangesAsync();
-						}
-					}
-
-					// A superseded navigation must not publish a partial listing
 					if (cancellationToken.IsCancellationRequested)
-						return;
+						break;
 
-					filesAndFolders.AddRange(pending);
+					if (entry.IsHidden && !includeHidden)
+						continue;
 
-					await OrderFilesAndFoldersAsync();
-					await ApplyFilesAndFoldersChangesAsync();
+					var item = CreateDesktopListedItem(entry);
+					pending.Add(item);
 
-					// Uno does not raise the container update callbacks that normally trigger this, so the status columns are filled in here
-					_ = LoadDesktopRepositoryPropertiesAsync(cancellationToken);
-
-					// desktop.ini based customization has no Linux equivalent; the Windows services are stubs
-					_ = dispatcherQueue.EnqueueOrInvokeAsync(CheckForSolutionFile, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
-					desktopIniUpdateTask = dispatcherQueue.EnqueueOrInvokeAsync(() =>
+					if ((!firstFlushDone && pending.Count >= 25) || (firstFlushDone && lastFlush.ElapsedMilliseconds > 500))
 					{
-						GetDesktopIniFileData();
-						CheckForBackgroundImage();
-					}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+						firstFlushDone = true;
+						lastFlush.Restart();
+						filesAndFolders.AddRange(pending);
+						listed.AddRange(pending);
+						pending.Clear();
 
-					// The listing is out; its icons are filled in by the hydration worker
-					iconBatches.Writer.TryWrite(pending);
+						if (filesAndFolders.Count <= 10_000)
+							await OrderFilesAndFoldersAsync();
+
+						await ApplyFilesAndFoldersChangesAsync();
+					}
 				}
-				finally
+
+				// A superseded navigation must not publish a partial listing
+				if (cancellationToken.IsCancellationRequested)
+					return;
+
+				filesAndFolders.AddRange(pending);
+				listed.AddRange(pending);
+				pending.Clear();
+
+				await OrderFilesAndFoldersAsync();
+				await ApplyFilesAndFoldersChangesAsync();
+
+				// Uno does not raise the container update callbacks that normally trigger this, so the status columns are filled in here
+				_ = LoadDesktopRepositoryPropertiesAsync(cancellationToken);
+
+				// desktop.ini based customization has no Linux equivalent; the Windows services are stubs
+				_ = dispatcherQueue.EnqueueOrInvokeAsync(CheckForSolutionFile, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+				desktopIniUpdateTask = dispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
-					// Whatever the exit path, the worker must drain what is queued and stop
-					iconBatches.Writer.TryComplete();
-					await hydration;
-				}
+					GetDesktopIniFileData();
+					CheckForBackgroundImage();
+				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
+				// The listing is out; its icons are filled in afterwards so the first flush no longer waits on them
+				await HydrateDesktopIconsAsync(listed, iconCache, iconSize, cancellationToken);
 			}, cancellationToken);
 
 			if (cancellationToken.IsCancellationRequested)
@@ -180,70 +169,64 @@ namespace Files.App.ViewModels
 			return 3;
 		}
 
-		// Icons are resolved after their items have been published: items of a folder mostly share a handful of
+		// Icons are resolved after the listing has been published: items of a folder mostly share a handful of
 		// per-extension/theme icons, so each distinct icon is fetched once instead of once per item, a few
-		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. Batches
-		// stream in with the flushes, so large folders see icons arrive with the rows instead of in one wave
-		// after the whole enumeration. A pass that loses the race against a new navigation stops before
-		// painting: every step observes the enumeration's token, so a stale folder's items are never written.
-		private async Task HydrateDesktopIconsAsync(ChannelReader<List<ListedItem>> batches, IIconCacheService iconCache, uint iconSize, CancellationToken cancellationToken)
+		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. A pass
+		// that loses the race against a new navigation stops before painting: every step observes the
+		// enumeration's token, so a stale folder's items are never written.
+		private async Task HydrateDesktopIconsAsync(List<ListedItem> items, IIconCacheService iconCache, uint iconSize, CancellationToken cancellationToken)
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("icon-hydration");
 
 			try
 			{
-				// Distinct icons resolve once for the whole listing; the batches only paint them
+				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole group
+				var groups = new Dictionary<(bool IsFolder, string? Extension), List<ListedItem>>();
+				foreach (var item in items)
+				{
+					var key = (item.IsFolder, item.FileExtension);
+					if (!groups.TryGetValue(key, out var group))
+						groups[key] = group = new List<ListedItem>();
+					group.Add(item);
+				}
+
 				var icons = new ConcurrentDictionary<(bool IsFolder, string? Extension), byte[]?>();
 
-				await foreach (var batch in batches.ReadAllAsync(cancellationToken))
+				// A cold lookup reads and rasterizes the theme entry; a few at a time overlap that cost without flooding the disks
+				await Parallel.ForEachAsync(groups.Keys,
+					new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+					async (key, _) =>
+					{
+						var sample = groups[key][0];
+						try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
+						catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
+					});
+
+				if (cancellationToken.IsCancellationRequested || isDisposed)
+					return;
+
+				// Batches give the UI thread back to input and rendering between them; the decode runs once per
+				// key through the image cache. FileImage is set directly because rows realized before hydration
+				// never run the realization-time icon load (it needs PreloadedIconData to be set already)
+				const int PaintBatchSize = 500;
+				for (var offset = 0; offset < items.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
 				{
-					if (cancellationToken.IsCancellationRequested || isDisposed)
-						return;
-
-					// A cold lookup reads and rasterizes the theme entry; a few at a time overlap that cost without flooding the disks
-					var unseen = new Dictionary<(bool IsFolder, string? Extension), ListedItem>();
-					foreach (var item in batch)
+					var batch = items.GetRange(offset, Math.Min(PaintBatchSize, items.Count - offset));
+					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
 					{
-						var key = (item.IsFolder, item.FileExtension);
-						if (!icons.ContainsKey(key))
-							unseen[key] = item;
-					}
-
-					await Parallel.ForEachAsync(unseen.Keys,
-						new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
-						async (key, _) =>
+						foreach (var item in batch)
 						{
-							var sample = unseen[key];
-							try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
-							catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
-						});
+							if (icons.TryGetValue((item.IsFolder, item.FileExtension), out var icon))
+								item.PreloadedIconData = icon;
 
-					if (cancellationToken.IsCancellationRequested || isDisposed)
-						return;
-
-					// Batches give the UI thread back to input and rendering between them; the decode runs once per
-					// key through the image cache. FileImage is set directly because rows realized before hydration
-					// never run the realization-time icon load (it needs PreloadedIconData to be set already)
-					const int PaintBatchSize = 500;
-					for (var offset = 0; offset < batch.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
-					{
-						var paint = batch.GetRange(offset, Math.Min(PaintBatchSize, batch.Count - offset));
-						await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
-						{
-							foreach (var item in paint)
+							if (item.FileImage is null)
 							{
-								if (icons.TryGetValue((item.IsFolder, item.FileExtension), out var icon))
-									item.PreloadedIconData = icon;
-
-								if (item.FileImage is null)
-								{
-									var image = await iconCache.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, iconSize);
-									if (image is not null && item.FileImage is null)
-										item.FileImage = image;
-								}
+								var image = await iconCache.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, iconSize);
+								if (image is not null && item.FileImage is null)
+									item.FileImage = image;
 							}
-						});
-					}
+						}
+					});
 				}
 			}
 			catch (OperationCanceledException)

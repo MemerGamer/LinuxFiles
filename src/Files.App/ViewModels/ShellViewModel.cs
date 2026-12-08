@@ -2699,15 +2699,35 @@ namespace Files.App.ViewModels
 			searchCTS?.Cancel();
 		}
 
-		public void UpdateDateDisplay()
+		/// <summary>
+		/// Refreshes the date labels of the given items (all loaded items when null) and returns the
+		/// next instant at which one of those labels changes, or null when none of them shows a
+		/// relative label. The shell page uses the result to schedule the next refresh, so idle
+		/// folders and folders of old files stop waking up every second.
+		/// </summary>
+		public DateTimeOffset? UpdateDateDisplay(IEnumerable<ListedItem>? items = null)
 		{
-			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={filesAndFolders.Count}");
+			var dateDisplayItems = items ?? filesAndFolders;
+			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={dateDisplayItems.Count()}");
 
-			foreach (var item in filesAndFolders)
+			var relativeDates = UserSettingsService.GeneralSettingsService.DateTimeFormat == DateTimeFormats.Application;
+			DateTimeOffset? nextChange = null;
+			var now = DateTimeOffset.Now;
+
+			foreach (var item in dateDisplayItems)
 			{
 				if (item.IsRealChanges)
 					item.UpdateReal();
+
+				if (relativeDates)
+				{
+					var change = item.GetNextDateLabelChange(now);
+					if (change is DateTimeOffset at && (nextChange is null || at < nextChange))
+						nextChange = at;
+				}
 			}
+
+			return nextChange;
 		}
 
 		public void Dispose()

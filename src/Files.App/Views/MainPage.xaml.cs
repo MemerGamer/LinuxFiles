@@ -6,6 +6,7 @@ using Files.App.Controls;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -316,6 +317,10 @@ namespace Files.App.Views
 			keyReleased = true;
 		}
 
+		private void AppWindow_VisibilityChanged(AppWindow sender, AppWindowChangedEventArgs e)
+			// Minimized or covered windows pause idle refreshes (relative dates) until they are visible again
+			=> App.AppModel.IsMainWindowHidden = !sender.IsVisible;
+
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.OnPageLoaded();
@@ -325,6 +330,7 @@ namespace Files.App.Views
 			FindName(nameof(NavToolbar));
 
 			MainWindow.Instance.AppWindow.Changed += (_, _) => MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
+			MainWindow.Instance.AppWindow.Changed += AppWindow_VisibilityChanged;
 
 			MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 

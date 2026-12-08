@@ -126,7 +126,7 @@ namespace Files.App.UserControls
 				if (!IsLoaded)
 					return;
 
-				// UpdateLayout throws COMException when the pane hosting the bar is being
+				// Measuring throws COMException when the pane hosting the bar is being
 				// torn down; skipping leaves the bar in its previous, still-valid state
 				SafetyExtensions.IgnoreExceptions(() =>
 				{

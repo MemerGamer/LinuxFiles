@@ -270,7 +270,7 @@ def run_benchmark(benchmark, output, runs):
 	fixture = output / "seed.sh"
 	fixture.write_text("#!/usr/bin/env python3\nimport os,sys\nos.execv(" + repr(sys.executable) +
 					   ", [" + repr(sys.executable) + ", " + repr(str(script)) + ", 'seed', sys.argv[1], " +
-					   repr(COUNTS[benchmark]) + ", " + repr(FOLDERS[benchmark]) + "])\n")
+					   repr(str(COUNTS[benchmark])) + ", " + repr(FOLDERS[benchmark]) + "])\n")
 	fixture.chmod(0o755)
 	failures = 0
 	for run in range(1, runs + 1):

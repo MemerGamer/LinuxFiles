@@ -2006,8 +2006,8 @@ namespace Files.App.ViewModels
 
 						// The commit date lands after realization and can add a relative label while the
 						// date-display timer is stopped; the shell page reschedules on this notification
-						if (gitItemModel.LastCommitDate is not null)
-							DateDisplayItemsUpdated?.Invoke(this, [gitItem]);
+						if (gitItemModel.LastCommitDate is not null && gitItem is ListedItem listedGitItem)
+							DateDisplayItemsUpdated?.Invoke(this, [listedGitItem]);
 					}
 				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
@@ -2728,7 +2728,13 @@ namespace Files.App.ViewModels
 		public DateTimeOffset? UpdateDateDisplay(IEnumerable<ListedItem>? items = null)
 		{
 			// Materialize once: a lazy sequence would otherwise be enumerated by both the log and the loop
-			var dateDisplayItems = items as ICollection<ListedItem> ?? items?.ToList() ?? filesAndFolders;
+			ICollection<ListedItem> dateDisplayItems;
+			if (items is ICollection<ListedItem> collection)
+				dateDisplayItems = collection;
+			else if (items is not null)
+				dateDisplayItems = items.ToList();
+			else
+				dateDisplayItems = filesAndFolders;
 			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={dateDisplayItems.Count}");
 
 			var relativeDates = UserSettingsService.GeneralSettingsService.DateTimeFormat == DateTimeFormats.Application;

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Abstractions.Recent;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 using System.Collections.Specialized;
@@ -66,7 +67,8 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		public async Task RefreshWidgetAsync()
 		{
-			IsRecentFilesDisabledInWindows = !CheckIsRecentItemsEnabled();
+			// Off the UI thread: the session preference is read with a bounded gsettings call (once per process)
+			IsRecentFilesDisabledInWindows = !await Task.Run(CheckIsRecentItemsEnabled);
 			await WindowsRecentItemsService.UpdateRecentFilesAsync();
 		}
 
@@ -241,8 +243,9 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		public bool CheckIsRecentItemsEnabled()
 		{
-			// LINUX-TODO(recent): honour org.gnome.desktop.privacy remember-recent-files
-			return true;
+			// The GNOME privacy switch (org.gnome.desktop.privacy remember-recent-files) disables the widget;
+			// an unreadable or missing preference leaves it enabled.
+			return Ioc.Default.GetService<IRecentFilesPrivacy>()?.ShouldRecordRecentFiles() ?? true;
 		}
 
 		// Event methods

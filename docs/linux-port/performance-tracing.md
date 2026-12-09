@@ -58,6 +58,16 @@ Watcher degradation is logged once per watcher, including the polling interval a
 polling), without a folder path. Existing post-operation refresh hooks also refresh polling-backed listings,
 so app create/rename/paste/trash/restore actions need not wait for the normal two-second external-change poll.
 
+## Startup scopes
+
+`startup.*` records (and `[startup-milestone]` lines) cover the launch path; the CI `startup` benchmark
+(`.github/workflows/benchmark-folder-open.yml`, `benchmarks=startup`) summarises them per run. Nested scopes overlap:
+`startup.mainpage-xaml` contains `startup.mainpage-initcomponent`, `startup.tabcontrol-realize` and
+`startup.navtoolbar-realize`; `startup.initial-theme` (App ctor, before `App.InitializeComponent`) contains
+`startup.theme-detection`. `startup.single-instance` runs on a worker; `startup.single-instance-wait` is the UI
+thread's wait for it. For a CPU profile of the same run, see
+[investigations/startup-time.md](investigations/startup-time.md#second-pass-with-a-cpu-profile-2026-12-09).
+
 ## Pending private Xvfb checks
 
 1. Repeat file and background right-clicks cold/warm, including mouse and keyboard Open With activation.

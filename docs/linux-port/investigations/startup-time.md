@@ -14,7 +14,7 @@ New scopes cover:
 | Phase | Trace operation | Work and ordering |
 | --- | --- | --- |
 | Root environment | startup.root-environment | Security checks before any host setup; must stay synchronous. |
-| Instance ownership | startup.single-instance | D-Bus ownership/forwarding, socket fallback; must precede window creation. Existing 3 s connect and 5 s forwarding budgets retained to avoid duplicate windows. |
+| Instance ownership | startup.single-instance, startup.single-instance-wait | D-Bus ownership/forwarding, socket fallback. Since 2026-12-09 the election runs on a worker from `Main` and is awaited in the App factory (`-wait` is the UI thread's blocked time), so a forwarded launch still exits before any XAML or window work. Existing 3 s connect and 5 s forwarding budgets retained to avoid duplicate windows. |
 | Cursor | startup.cursor | X resources, then up to two read-only gsettings processes before host creation. |
 | App resources | startup.app-resources | App XAML and exception hook setup; stale archive cleanup already runs on a worker. |
 | Activation | startup.activation | DI, eager managers, placement, backdrop, navigation and component scheduling. |
@@ -128,3 +128,40 @@ runner: 1208 passed, 41 skipped, 13 failed (X11 display setup and native-directo
 fixtures). Focused CursorSettingsResolverTests: 9 passed. `git diff --check` and
 `bash -n scripts/linux/publish.sh` passed. Desktop build/run and published binary
 verification were not performed; no measured latency improvement is claimed.
+
+## Second pass with a CPU profile (2026-12-09)
+
+PR #301 removed the startup flashes and put the themed shell in the first mapped frame. This pass profiled
+the CI `startup` benchmark (Debug, Xvfb) with EventPipe CPU samples and removed work that was on the UI
+thread without being needed for the first Home frame.
+
+How the profile was taken (temporary, not committed): the benchmark step got
+`DOTNET_EnableEventPipe=1`, `DOTNET_EventPipeOutputPath=/tmp/lf-bench/trace-{pid}.nettrace`,
+`DOTNET_EventPipeOutputStreaming=1` and
+`DOTNET_EventPipeConfig=Microsoft-DotNETCore-SampleProfiler:0:5,Microsoft-Windows-DotNETRuntime:0x4c14fccbd:5`,
+the harness waited 4 s after SIGTERM before killing Xvfb (so the rundown is written), and a later step ran
+`dotnet-trace convert --format Speedscope` and uploaded the JSON. Aggregate the UI thread's evented profile
+(inclusive time per frame, or the callers of a frame) with a short script; the numbers include profiler overhead.
+
+Findings (profiled ms, one Debug run, so JIT-heavy):
+
+| Cost | Profiled | Outcome |
+| --- | ---: | --- |
+| `MainPage` ctor (XAML 244, DI 148 incl. `CommandManager` 104, `TabControl`/`NavToolbar` realization 130) | 554 | Kept: all visible in frame 1. `CommandManager` builds every action eagerly (upstream design). |
+| First measure/arrange of the shell after `Activate()` (TabView 171, sidebar repeater 133) | 725 | Kept: needed for frame 1. |
+| `App..ctor`: `Application.RequestedTheme` → Uno `FrameworkTheming.OnThemeChanged` 122, `App.InitializeComponent` 147 | 326 | Kept: Uno runs the same `OnThemeChanged` in `InitializeSystemTheme` when the theme is not seeded, so seeding only moves it. |
+| `MainWindow` → Uno `DesktopWindow.Initialize` (native window, caption button styles) | 151 | Uno internals. |
+| `StatusBar` ctor inside every `ModernShellPage` (flyouts, segmented control, list) although hidden on Home | 114 | **Fixed:** `x:Load="False"`, realized the first time `IsStatusBarVisible` is true, then kept. |
+| `ResourcesService.ApplyResources()` (Dark → Light → target toggle of the whole tree) after Home navigated | 121 | **Fixed:** `LinuxSystemAppearanceService.RefreshAsync` raised `Changed` even when nothing changed; the first refresh at startup always did. |
+| Single-instance D-Bus election on the main thread before the host started | 50–65 | **Fixed:** overlapped with host start (see table above). |
+| Two TeachingTips (review/sponsor prompts) built eagerly | ~10 | Not changed: their view-model getters have once-only side effects, so `x:Load` gating would need a view-model change. |
+
+Not pursued: ReadyToRun is already on for every Release publish (`publish.sh`, AUR, nightly, Flatpak, AppImage
+via the csproj condition). `TieredPGO`/`TieredCompilation` overrides were not measured. Multicore JIT
+(`ProfileOptimization`) needs a profile from an earlier launch, which the benchmark's fresh HOME per run cannot
+show, and R2R already covers most of it in Release.
+
+Benchmark caveat: the CI benchmark builds Debug, where JIT dominates, and the runners differ by up to ~1.5x
+(compare spans no change touches, such as `startup.app-resources` and `startup.prepare-window`, before comparing
+totals).
+

@@ -90,6 +90,12 @@ namespace Files.App.Views
 
 			ApplySidebarWidthState();
 
+#if !WINDOWS
+			// Realize the tab bar and address toolbar before the first frame so the initial shell includes them.
+			// InnerNavigationToolbar stays in Page_Loaded because its x:Bind bindings require Loading/Loaded on Uno.
+			FindName(nameof(TabControl));
+			FindName(nameof(NavToolbar));
+#endif
 		}
 
 		private void NumberedTabKeyboardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
@@ -332,12 +338,15 @@ namespace Files.App.Views
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.OnPageLoaded();
-			// LINUX-TODO(toolbar): realizing x:Load controls in the constructor leaves their x:Bind bindings uninitialized on Uno (toolbar row never shows), so defer to Loaded.
+			// LINUX-TODO(toolbar): realizing x:Load controls in the constructor leaves their x:Bind bindings uninitialized on Uno (toolbar row never shows), so defer InnerNavigationToolbar to Loaded.
 			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.toolbar-realize", true))
 			{
-				FindName(nameof(InnerNavigationToolbar));
-				FindName(nameof(TabControl));
-				FindName(nameof(NavToolbar));
+				if (InnerNavigationToolbar is null)
+					FindName(nameof(InnerNavigationToolbar));
+				if (TabControl is null)
+					FindName(nameof(TabControl));
+				if (NavToolbar is null)
+					FindName(nameof(NavToolbar));
 			}
 
 			MainWindow.Instance.AppWindow.Changed += (_, _) => MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);

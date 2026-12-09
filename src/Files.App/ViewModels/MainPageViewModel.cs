@@ -169,9 +169,7 @@ namespace Files.App.ViewModels
 
 		public bool ShowToolbar =>
 			AppearanceSettingsService.ShowToolbar &&
-			context.PageType is not ContentPageTypes.Home &&
-			context.PageType is not ContentPageTypes.ReleaseNotes &&
-			context.PageType is not ContentPageTypes.Settings;
+			context.PageType is not ContentPageTypes.None and not ContentPageTypes.Home and not ContentPageTypes.ReleaseNotes and not ContentPageTypes.Settings;
 
 		private bool canShowPrompts;
 

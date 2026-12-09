@@ -388,6 +388,54 @@ namespace Files.App.Utils
 			}
 		}
 
+		/// <summary>
+		/// Fills a freshly constructed item that nothing observes yet with the state its property setters would produce,
+		/// without raising their PropertyChanging/PropertyChanged events. Nobody can be subscribed to a new item, so the
+		/// events only cost an event-args allocation each (about 17 per file); folder enumeration builds every item of a
+		/// listing through here, which keeps those allocations, and the GC pauses they caused, out of large folders.
+		/// </summary>
+		internal void InitializeUnobserved(
+			StorageItemTypes primaryItemAttribute,
+			string? name,
+			string? path,
+			string? type,
+			DateTimeOffset modified,
+			DateTimeOffset created,
+			DateTimeOffset? accessed,
+			bool isHidden,
+			double itemOpacity,
+			string? extension,
+			string? size,
+			long fileSizeBytes)
+		{
+			PrimaryItemAttribute = primaryItemAttribute;
+			itemNameRaw = name;
+			itemPath = path;
+			// Mirrors the ItemType setter, which ignores null
+			if (type is not null)
+				itemType = type;
+			IsHiddenItem = isHidden;
+			opacity = itemOpacity;
+			FileExtension = extension;
+			fileSize = size;
+			FileSizeBytes = fileSizeBytes;
+
+			itemDateModifiedReal = modified;
+			itemDateModified = null;
+			hasPendingDateModified = true;
+
+			itemDateCreatedReal = created;
+			itemDateCreated = null;
+			hasPendingDateCreated = true;
+
+			if (accessed is { } accessedValue)
+			{
+				itemDateAccessedReal = accessedValue;
+				itemDateAccessed = null;
+				hasPendingDateAccessed = true;
+			}
+		}
+
 		private ObservableCollection<FileProperty>? itemProperties;
 		public ObservableCollection<FileProperty>? ItemProperties
 		{

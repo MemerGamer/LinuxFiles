@@ -812,29 +812,22 @@ namespace Files.App.ViewModels
 			Dictionary<string, (string Ext, string ItemType)>.AlternateLookup<ReadOnlySpan<char>> extLookup)
 		{
 			var opacity = entry.IsHidden ? Constants.UI.DimItemOpacity : 1d;
-			var modified = entry.LastWriteTimeUtc.ToLocalTime();
+			var modified = LocalDateTimeConverter.ToLocalDateTimeOffset(entry.LastWriteTimeUtc);
 			var createdUtc = entry.CreationTimeUtc == default ? entry.LastWriteTimeUtc : entry.CreationTimeUtc;
-			var created = createdUtc == entry.LastWriteTimeUtc ? modified : createdUtc.ToLocalTime();
-			var accessed = entry.LastAccessTimeUtc == entry.LastWriteTimeUtc ? modified : entry.LastAccessTimeUtc.ToLocalTime();
+			var created = createdUtc == entry.LastWriteTimeUtc ? modified : LocalDateTimeConverter.ToLocalDateTimeOffset(createdUtc);
 
+			// The item is new and unobserved, so it is filled without the per-setter change notifications (FileImage
+			// and LoadFileIcon keep their null/false defaults, which the setters were given before)
 			if (entry.IsDirectory)
 			{
 				var folder = NewDesktopItem();
-				folder.PrimaryItemAttribute = StorageItemTypes.Folder;
-				folder.ItemNameRaw = entry.Name;
-				folder.ItemDateModifiedReal = modified;
-				folder.ItemDateCreatedReal = created;
-				folder.ItemType = folderTypeTextLocalized;
-				folder.FileImage = null;
-				folder.IsHiddenItem = entry.IsHidden;
-				folder.Opacity = opacity;
-				folder.LoadFileIcon = false;
-				folder.ItemPath = entry.FullPath;
-				folder.FileSize = null;
-				folder.FileSizeBytes = 0;
+				folder.InitializeUnobserved(StorageItemTypes.Folder, entry.Name, entry.FullPath, folderTypeTextLocalized,
+					modified, created, accessed: null, entry.IsHidden, opacity, extension: null, size: null, fileSizeBytes: 0);
 				ApplyDesktopLinkInfo(folder, entry);
 				return folder;
 			}
+
+			var accessed = entry.LastAccessTimeUtc == entry.LastWriteTimeUtc ? modified : LocalDateTimeConverter.ToLocalDateTimeOffset(entry.LastAccessTimeUtc);
 
 			string itemType = defaultFileType;
 			string? extension = null;
@@ -864,20 +857,8 @@ namespace Files.App.ViewModels
 			}
 
 			var item = NewDesktopItem();
-			item.PrimaryItemAttribute = StorageItemTypes.File;
-			item.FileExtension = extension;
-			item.IsHiddenItem = entry.IsHidden;
-			item.Opacity = opacity;
-			item.FileImage = null;
-			item.LoadFileIcon = false;
-			item.ItemNameRaw = entry.Name;
-			item.ItemDateModifiedReal = modified;
-			item.ItemDateAccessedReal = accessed;
-			item.ItemDateCreatedReal = created;
-			item.ItemType = itemType;
-			item.ItemPath = entry.FullPath;
-			item.FileSize = entry.Length.ToSizeString();
-			item.FileSizeBytes = entry.Length;
+			item.InitializeUnobserved(StorageItemTypes.File, entry.Name, entry.FullPath, itemType,
+				modified, created, accessed, entry.IsHidden, opacity, extension, entry.Length.ToSizeString(), entry.Length);
 			ApplyDesktopLinkInfo(item, entry);
 
 			// Display only: the name comes from the strictly parsed entry; opening goes through the launcher confirmation

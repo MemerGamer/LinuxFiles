@@ -121,10 +121,9 @@ namespace Files.App
 						using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.sentry-config", true))
 							AppLifecycleHelper.ConfigureSentry();
 					}
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-components-sync", true))
+						_ = AppLifecycleHelper.InitializeAppComponentsAsync();
 				});
-
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-components-sync", true))
-					await AppLifecycleHelper.InitializeAppComponentsAsync();
 
 				StartupMilestone.Log("activation-done");
 			}

@@ -338,10 +338,10 @@ namespace Files.App.Views
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.OnPageLoaded();
-			// LINUX-TODO(toolbar): realizing x:Load controls in the constructor leaves their x:Bind bindings uninitialized on Uno (toolbar row never shows), so defer InnerNavigationToolbar to Loaded.
+			// LINUX-TODO(toolbar): realizing x:Load controls in the constructor leaves their x:Bind bindings uninitialized on Uno (toolbar row never shows), so defer InnerNavigationToolbar to Loaded (and skip on Home until ShowToolbar becomes true).
 			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.toolbar-realize", true))
 			{
-				if (InnerNavigationToolbar is null)
+				if (ViewModel.ShowToolbar && InnerNavigationToolbar is null)
 					FindName(nameof(InnerNavigationToolbar));
 				if (TabControl is null)
 					FindName(nameof(TabControl));
@@ -538,6 +538,11 @@ namespace Files.App.Views
 			}
 			else if (e.PropertyName == nameof(ViewModel.SelectedTabItem))
 				HandleSidebarTabChange();
+			else if (e.PropertyName == nameof(ViewModel.ShowToolbar) && ViewModel.ShowToolbar && InnerNavigationToolbar is null)
+			{
+				FindName(nameof(InnerNavigationToolbar));
+				UpdateNavToolbarProperties();
+			}
 		}
 
 		private void HandleSidebarTabChange()

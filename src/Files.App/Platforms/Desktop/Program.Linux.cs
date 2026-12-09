@@ -52,8 +52,13 @@ namespace Files.App
 				Files.Platform.Linux.Windowing.DisplayScaleResolver.ApplyToProcess();
 		}
 
+		private static Task<bool>? _primaryElection;
+		private static LinuxSingleInstanceService? _electionService;
+
 		/// <summary>
-		/// Returns false when the command line was forwarded to the running instance.
+		/// Starts the single instance election on a worker so the D-Bus connect (~50-65 ms cold) overlaps the
+		/// Uno host start. <see cref="CompletePrimaryInstanceElection"/> waits for it before <c>App</c> is
+		/// constructed, so a forwarding launch still exits before any XAML or window work. Always returns true.
 		/// </summary>
 		private static bool TryBecomePrimaryInstance(string[] args)
 		{
@@ -71,11 +76,32 @@ namespace Files.App
 			var singleInstance = new LinuxSingleInstanceService();
 			var request = new InstanceRequest(InstanceRequestKind.CommandLine, Environment.CurrentDirectory, args);
 
+			_electionService = singleInstance;
+			_primaryElection = Task.Run(async () =>
+			{
+				using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.single-instance");
+				return await singleInstance.TryBecomePrimaryAsync(request).ConfigureAwait(false);
+			});
+			return true;
+		}
+
+		/// <summary>
+		/// Waits for the election started by <see cref="TryBecomePrimaryInstance"/>. Returns false when the command line
+		/// was forwarded to the running instance and this process must exit.
+		/// </summary>
+		private static bool CompletePrimaryInstanceElection()
+		{
+			var election = _primaryElection;
+			if (election is null)
+				return true;
+
+			_primaryElection = null;
+
 			bool isPrimary;
 			try
 			{
-				using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.single-instance");
-				isPrimary = singleInstance.TryBecomePrimaryAsync(request).GetAwaiter().GetResult();
+				using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.single-instance-wait");
+				isPrimary = election.GetAwaiter().GetResult();
 			}
 			catch (Exception ex) when (ex is System.IO.IOException or InvalidOperationException or System.Net.Sockets.SocketException or UnauthorizedAccessException)
 			{
@@ -89,7 +115,7 @@ namespace Files.App
 				return false;
 			}
 
-			SingleInstance = singleInstance;
+			SingleInstance = _electionService;
 			return true;
 		}
 
@@ -109,7 +135,14 @@ namespace Files.App
 				CursorSettingsResolver.ApplyToProcess();
 
 			var hostBuilder = UnoPlatformHostBuilder.Create()
-				.App(() => new App());
+				.App(() =>
+				{
+					// A forwarded launch exits here: no App, XAML resources or window were created yet.
+					if (!CompletePrimaryInstanceElection())
+						Environment.Exit(0);
+
+					return new App();
+				});
 #if UNO_WAYLAND
 			// Preferred when WAYLAND_DISPLAY is set; UNO_SKIA_HOST=x11|wayland|auto overrides the choice
 			hostBuilder = hostBuilder.UseWayland();

@@ -52,7 +52,8 @@ namespace Files.App.Views
 		public MainPage()
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.mainpage-xaml", true);
-			InitializeComponent();
+			using (var initTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.mainpage-initcomponent", true))
+				InitializeComponent();
 
 			// Uno never invokes the Control.OnPreviewKeyDown/OnPreviewKeyUp/OnLostFocus virtuals, so none of the
 			// hotkeys (ctrl+l, ctrl+t, alt+left, ...) fired on Linux. The routed events are raised, so hook those.
@@ -93,8 +94,10 @@ namespace Files.App.Views
 #if !WINDOWS
 			// Realize the tab bar and address toolbar before the first frame so the initial shell includes them.
 			// InnerNavigationToolbar stays in Page_Loaded because its x:Bind bindings require Loading/Loaded on Uno.
-			FindName(nameof(TabControl));
-			FindName(nameof(NavToolbar));
+			using (var tabTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.tabcontrol-realize", true))
+				FindName(nameof(TabControl));
+			using (var toolbarTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navtoolbar-realize", true))
+				FindName(nameof(NavToolbar));
 #endif
 		}
 

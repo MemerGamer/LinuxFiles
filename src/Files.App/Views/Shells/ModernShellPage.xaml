@@ -187,10 +187,11 @@
 			</InfoBar>
 		</Grid>
 
-		<!--  Status Bar  -->
+		<!--  Status Bar (hidden on Home; realized the first time it becomes visible, see EnsureStatusBarLoaded)  -->
 		<uc:StatusBar
 			x:Name="StatusBar"
 			Grid.Row="3"
+			x:Load="False"
 			ShowInfoText="{x:Bind IsStatusBarVisible, Mode=OneWay}"
 			Visibility="{x:Bind IsStatusBarVisible, Mode=OneWay}" />
 

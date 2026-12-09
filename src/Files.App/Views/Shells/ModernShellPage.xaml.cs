@@ -61,11 +61,17 @@ namespace Files.App.Views.Shells
 
 			Loaded += ModernShellPage_Loaded;
 			Unloaded += ModernShellPage_Unloaded;
+			PropertyChanged += (_, e) =>
+			{
+				if (e.PropertyName is nameof(IsStatusBarVisible))
+					EnsureStatusBarLoaded();
+			};
 			// LINUX-TODO(overscroll): touchpad overscroll navigation needs InteractionTracker, which Uno does not implement
 		}
 
 		private void ModernShellPage_Loaded(object sender, RoutedEventArgs e)
 		{
+			EnsureStatusBarLoaded();
 			UpdateShellShadow();
 			userSettingsService.AppearanceSettingsService.PropertyChanged -= AppearanceSettingsService_PropertyChanged;
 			userSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettingsService_PropertyChanged;
@@ -141,14 +147,31 @@ namespace Files.App.Views.Shells
 			NotifyPropertyChanged(nameof(IsStatusBarVisible));
 		}
 
+		/// <summary>
+		/// Realizes the status bar the first time it becomes visible. It is hidden on Home (the usual startup page),
+		/// and building it with its flyouts was a large part of the first tab's construction. Once realized it stays,
+		/// so returning to Home and back does not rebuild it.
+		/// </summary>
+		private void EnsureStatusBarLoaded()
+		{
+			if (StatusBar is not null || !IsLoaded || !IsStatusBarVisible)
+				return;
+
+			FindName(nameof(StatusBar));
+			UpdateStatusBarProperties();
+		}
+
 		private void UpdateStatusBarProperties()
 		{
 			var contentPage = SlimContentPage is ColumnsLayoutPage columnsLayoutPage
 				? columnsLayoutPage.ActiveColumnShellPage?.SlimContentPage
 				: SlimContentPage;
 
-			StatusBar.StatusBarViewModel = contentPage?.StatusBarViewModel;
-			StatusBar.SelectedItemsPropertiesViewModel = contentPage?.SelectedItemsPropertiesViewModel;
+			if (StatusBar is not null)
+			{
+				StatusBar.StatusBarViewModel = contentPage?.StatusBarViewModel;
+				StatusBar.SelectedItemsPropertiesViewModel = contentPage?.SelectedItemsPropertiesViewModel;
+			}
 
 			// The view model's own triggers can all fire before this page's content is
 			// assigned (e.g. restoring a session inside an archive), so re-evaluate the

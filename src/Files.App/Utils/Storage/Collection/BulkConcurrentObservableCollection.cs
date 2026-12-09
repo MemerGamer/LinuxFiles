@@ -8,11 +8,15 @@ namespace Files.App.Utils.Storage
 	[DebuggerTypeProxy(typeof(CollectionDebugView<>))]
 	[DebuggerDisplay("Count = {Count}")]
 	[WinRT.GeneratedWinRTExposedType]
-	public partial class BulkConcurrentObservableCollection<T> : INotifyCollectionChanged, INotifyPropertyChanged, ICollection<T>, IList<T>, ICollection, IList
+	public partial class BulkConcurrentObservableCollection<T> : INotifyCollectionChanged, INotifyPropertyChanged, ICollection<T>, IList<T>, ICollection, IList, IIndexLookupSource
 	{
 		protected bool isBulkOperationStarted;
 		private readonly object syncRoot = new object();
 		private readonly List<T> collection = [];
+
+		// Item -> first index, only while a BeginIndexLookup scope is open; built lazily, dropped on every mutation.
+		private Dictionary<object, int>? indexLookup;
+		private int indexLookupScopes;
 
 		// When 'GroupOption' is set to 'None' or when a folder is opened, 'GroupedCollection' is assigned 'null' by 'ItemGroupKeySelector'
 		public BulkConcurrentObservableCollection<GroupedCollection<T>>? GroupedCollection { get; private set; }
@@ -69,6 +73,7 @@ namespace Files.App.Utils.Storage
 				{
 					item = collection[index];
 					collection[index] = value;
+					indexLookup = null;
 
 					e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, value, item, index);
 					OnCollectionChanged(e, false);
@@ -286,6 +291,7 @@ namespace Files.App.Utils.Storage
 			{
 				count = collection.Count;
 				collection.Add(item);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, count);
 				OnCollectionChanged(e);
@@ -299,6 +305,7 @@ namespace Files.App.Utils.Storage
 			lock (syncRoot)
 			{
 				collection.Clear();
+				indexLookup = null;
 				GroupedCollection?.Clear();
 
 				OnCollectionChanged(EventArgsCache.ResetCollectionChanged);
@@ -314,7 +321,7 @@ namespace Files.App.Utils.Storage
 
 			lock (syncRoot)
 			{
-				return collection.Contains(item);
+				return GetIndexLookup() is { } lookup ? lookup.ContainsKey(item) : collection.Contains(item);
 			}
 		}
 
@@ -342,6 +349,7 @@ namespace Files.App.Utils.Storage
 					return false;
 
 				collection.RemoveAt(index);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, item, index);
 				OnCollectionChanged(e);
@@ -368,7 +376,71 @@ namespace Files.App.Utils.Storage
 
 			lock (syncRoot)
 			{
+				if (GetIndexLookup() is { } lookup)
+					return lookup.TryGetValue(item, out var index) ? index : -1;
+
 				return collection.IndexOf(item);
+			}
+		}
+
+		/// <summary>
+		/// Answers <see cref="Contains(T)"/> and <see cref="IndexOf(T)"/> from a hash lookup until the returned scope
+		/// is disposed. Uno's ListViewBase resolves every SelectedItems change through IList.Contains/IndexOf on the
+		/// items source, so a bulk selection of n items otherwise costs O(n) per item. Any mutation drops the lookup
+		/// and the next query rebuilds it, so results always match the linear search.
+		/// </summary>
+		public IDisposable BeginIndexLookup()
+		{
+			lock (syncRoot)
+			{
+				indexLookupScopes++;
+			}
+
+			return new IndexLookupScope(this);
+		}
+
+		private void EndIndexLookup()
+		{
+			lock (syncRoot)
+			{
+				if (--indexLookupScopes == 0)
+					indexLookup = null;
+			}
+		}
+
+		// Caller holds syncRoot.
+		private Dictionary<object, int>? GetIndexLookup()
+		{
+			if (indexLookupScopes == 0)
+				return null;
+
+			if (indexLookup is null)
+			{
+				var lookup = new Dictionary<object, int>(collection.Count);
+				for (var i = 0; i < collection.Count; i++)
+				{
+					if (collection[i] is { } item)
+						lookup.TryAdd(item, i);
+				}
+
+				indexLookup = lookup;
+			}
+
+			return indexLookup;
+		}
+
+		private sealed class IndexLookupScope : IDisposable
+		{
+			private BulkConcurrentObservableCollection<T>? owner;
+
+			public IndexLookupScope(BulkConcurrentObservableCollection<T> owner)
+			{
+				this.owner = owner;
+			}
+
+			public void Dispose()
+			{
+				Interlocked.Exchange(ref owner, null)?.EndIndexLookup();
 			}
 		}
 
@@ -382,6 +454,7 @@ namespace Files.App.Utils.Storage
 			lock (syncRoot)
 			{
 				collection.Insert(index, item);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, index);
 				OnCollectionChanged(e);
@@ -400,6 +473,7 @@ namespace Files.App.Utils.Storage
 			{
 				item = collection[index];
 				collection.RemoveAt(index);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, item, index);
 				OnCollectionChanged(e);
@@ -420,6 +494,7 @@ namespace Files.App.Utils.Storage
 			{
 				count = collection.Count;
 				collection.AddRange(items);
+				indexLookup = null;
 
 				// Avoid cloning items into a List<T> when bulk notifications are suppressed and groups do not consume e
 				if (!isBulkOperationStarted || IsGrouped)
@@ -443,6 +518,7 @@ namespace Files.App.Utils.Storage
 			lock (syncRoot)
 			{
 				collection.InsertRange(index, items);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, items.ToList(), index);
 				OnCollectionChanged(e);
@@ -463,6 +539,7 @@ namespace Files.App.Utils.Storage
 			{
 				items = collection.Skip(index).Take(count).ToList();
 				collection.RemoveRange(index, count);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, items, index);
 				OnCollectionChanged(e);
@@ -488,6 +565,7 @@ namespace Files.App.Utils.Storage
 				newItems = items.ToList();
 				collection.RemoveRange(index, count);
 				collection.InsertRange(index, newItems);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, newItems, oldItems, index);
 				OnCollectionChanged(e, false);
@@ -501,6 +579,7 @@ namespace Files.App.Utils.Storage
 			lock (syncRoot)
 			{
 				collection.Sort();
+				indexLookup = null;
 			}
 		}
 
@@ -509,6 +588,7 @@ namespace Files.App.Utils.Storage
 			lock (syncRoot)
 			{
 				collection.Sort(comparison);
+				indexLookup = null;
 			}
 		}
 
@@ -550,6 +630,7 @@ namespace Files.App.Utils.Storage
 			{
 				count = collection.Count;
 				index = ((IList)collection).Add((T)value);
+				indexLookup = null;
 
 				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, value, count);
 				OnCollectionChanged(e);

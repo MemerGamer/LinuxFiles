@@ -246,6 +246,15 @@ namespace Files.App.Views.Layouts
 			typeof(ListViewBase).GetMethod(nameof(ListViewBase.SelectAll), Type.EmptyTypes) is { } selectAll
 			&& !selectAll.GetCustomAttributes(inherit: false).Any(attribute => attribute.GetType().FullName == "Uno.NotImplementedAttribute");
 
+		/// <summary>
+		/// Uno's ListViewBase resolves each SelectedItems change through IList.Contains/IndexOf on the items source
+		/// (validity check, SelectedIndex, container lookup, SelectionChanged bookkeeping), which is a linear scan per
+		/// item. While the returned scope is open the bound collection answers those from a hash lookup, so a bulk
+		/// selection of n items is O(n) on our side instead of O(n²).
+		/// </summary>
+		private IDisposable? BeginItemsSourceIndexLookup()
+			=> (ListViewBase.ItemsSource as IIndexLookupSource)?.BeginIndexLookup();
+
 		protected virtual void ItemManipulationModel_SelectAllItemsInvoked(object? sender, EventArgs e)
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("select-all", DispatcherQueue.HasThreadAccess);
@@ -259,6 +268,7 @@ namespace Files.App.Views.Layouts
 					using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
 						? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("select-all.control-mutation", DispatcherQueue.HasThreadAccess)
 						: default;
+					using var lookup = BeginItemsSourceIndexLookup();
 					// The fork's SelectAll (Uno 6.7.135-wayland.11) selects the flat item space in one pass
 					// and raises a single SelectionChanged. On the desktop grouped path that space also
 					// contains the synthesized header containers, so strip them again before the refresh.
@@ -302,6 +312,9 @@ namespace Files.App.Views.Layouts
 					using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
 						? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("clear-selection.control-mutation", DispatcherQueue.HasThreadAccess)
 						: default;
+					// Official Uno handles the Clear() Reset by filtering the old selection through items-source
+					// Contains and looking up each removed item's container.
+					using var lookup = BeginItemsSourceIndexLookup();
 					// The fork's DeselectRange (Uno 6.7.135-wayland.11) clears the flat item space in one pass
 					// and raises a single SelectionChanged, while SelectedItems.Clear() removes items one by
 					// one. On the desktop grouped path the range also passes over the synthesized headers,
@@ -358,6 +371,7 @@ namespace Files.App.Views.Layouts
 				using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
 					? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin($"{operation}.control-mutation", DispatcherQueue.HasThreadAccess)
 					: default;
+				using var lookup = BeginItemsSourceIndexLookup();
 				if (removed.Count != 0)
 					ListViewBase.SelectedItems.Clear();
 
@@ -434,6 +448,7 @@ namespace Files.App.Views.Layouts
 			isApplyingBulkSelection = true;
 			try
 			{
+				using var lookup = BeginItemsSourceIndexLookup();
 				foreach (var (firstIndex, length, select) in windows)
 				{
 					var range = new ItemIndexRange((int)firstIndex, length);

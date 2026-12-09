@@ -64,6 +64,31 @@ namespace Files.Platform.Tests.Storables
 		}
 
 		[TestMethod]
+		public void ExtractUrlCredential_StripsUserInfoAndRemembersIt()
+		{
+			const string address = "ftp://typed:s%40cret@extract.example:2121/a@b";
+
+			Assert.AreEqual("ftp://extract.example:2121/a@b", FtpManager.ExtractUrlCredential(address));
+			Assert.IsTrue(FtpManager.Credentials.TryGetValue("ftp://extract.example:2121", out var credential));
+			Assert.AreEqual("typed", credential.UserName);
+			Assert.AreEqual("s@cret", credential.Password);
+		}
+
+		[TestMethod]
+		[DataRow("/home/user/a@b")]
+		[DataRow("ftp://host/a@b")]
+		[DataRow("ftp://host:abc/")]
+		public void ExtractUrlCredential_LeavesAddressesWithoutUserInfoUnchanged(string address)
+			=> Assert.AreEqual(address, FtpManager.ExtractUrlCredential(address));
+
+		[TestMethod]
+		[DataRow("ftp://user:p@ss@host/")]
+		[DataRow("ftp://user:pa/ss@host/")]
+		[DataRow(" ftp://user:p#ss@host/")]
+		public void ExtractUrlCredential_RejectsAddressesItCannotSplit(string address)
+			=> Assert.IsNull(FtpManager.ExtractUrlCredential(address));
+
+		[TestMethod]
 		[DataRow("http://host/")]
 		[DataRow("ftp://")]
 		[DataRow("ftp:///path")]

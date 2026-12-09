@@ -60,6 +60,9 @@ namespace Files.App.Helpers
 				path = path.Remove(path.Length - 1);
 			}
 
+			// Command line and "open in new tab" addresses: the tab parameter is saved for session restore
+			path = Files.App.Storage.FtpManager.ExtractUrlCredential(path) ?? "Home";
+
 			var tabItem = new TabBarItem()
 			{
 				Header = null,

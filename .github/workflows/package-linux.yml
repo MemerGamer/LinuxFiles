@@ -37,8 +37,10 @@ jobs:
       with:
         global-json-file: global.json
 
-    - name: Fetch verified Uno Wayland packages
-      run: build/fetch-uno-wayland.sh
+    #  Official Uno 7.2 (#247): the fork downloader steps are removed; packages restore from nuget.org.
+    #  Restore them when reverting to the fork cohort: fetch-uno-wayland.sh before the build and
+    #  clear-uno-wayland-cache.sh after restoring caches. scripts/linux/publish.sh fetches a fork
+    #  cohort (X.Y.Z-wayland.N) by itself.
 
     - name: Cache NuGet packages
       uses: actions/cache@v4
@@ -47,9 +49,6 @@ jobs:
         key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props', 'nuget.wayland.config', 'build/uno-wayland-packages.sha256') }}
         restore-keys: |
           ${{ runner.os }}-nuget-
-
-    - name: Remove cached Uno fork packages before restore
-      run: build/clear-uno-wayland-cache.sh
 
     - name: Publish self-contained linux-x64
       run: scripts/linux/publish.sh --rid linux-x64 --tarball

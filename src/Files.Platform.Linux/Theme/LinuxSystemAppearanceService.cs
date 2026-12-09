@@ -71,6 +71,7 @@ namespace Files.Platform.Linux.Theme
 		{
 			using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
 			await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
+			var changed = false;
 			try
 			{
 				var preferences = new Dictionary<string, VariantValue>();
@@ -124,13 +125,34 @@ namespace Files.Platform.Linux.Theme
 					lock (_stateGate)
 					{
 						if (version != _schemeVersion || dark != _getScheme()) continue;
-						Current = new(dark, contrast, accent, colors, dark);
+						var next = new SystemAppearance(dark, contrast, accent, colors, dark);
+						changed = !AreEquivalent(Current, next);
+						Current = next;
 						break;
 					}
 				}
 			}
 			finally { _gate.Release(); }
-			Changed?.Invoke(this, EventArgs.Empty);
+
+			// Subscribers re-apply the app theme (a full visual tree theme toggle), so an unchanged refresh,
+			// such as the first one at startup on a desktop without portal or GTK palette values, raises nothing.
+			if (changed)
+				Changed?.Invoke(this, EventArgs.Empty);
+		}
+
+		internal static bool AreEquivalent(SystemAppearance a, SystemAppearance b)
+		{
+			if (a.IsDark != b.IsDark || a.HighContrast != b.HighContrast || a.Accent != b.Accent ||
+				a.PaletteIsDark != b.PaletteIsDark || a.NamedColors.Count != b.NamedColors.Count)
+				return false;
+
+			foreach (var (key, color) in a.NamedColors)
+			{
+				if (!b.NamedColors.TryGetValue(key, out var other) || other != color)
+					return false;
+			}
+
+			return true;
 		}
 
 		private async Task RefreshSafelyAsync()

@@ -114,6 +114,38 @@ namespace Files.Platform.Tests.Theme
 		}
 
 		[TestMethod]
+		public async Task Refresh_RaisesChangedOnlyWhenTheAppearanceChanges()
+		{
+			var accent = (byte)1;
+			using var service = new LinuxSystemAppearanceService(() => false, (scheme, token) =>
+				Task.FromResult<IReadOnlyDictionary<string, AppearanceColor>>(new Dictionary<string, AppearanceColor> { ["accent_bg_color"] = new(accent, 0, 0) }), false);
+			var raised = 0;
+
+			// The first refresh may pick up session bus values; afterwards the state is settled.
+			await service.RefreshAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			service.Changed += (_, _) => Interlocked.Increment(ref raised);
+
+			await service.RefreshAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(0, raised, "An unchanged refresh must not make subscribers re-apply the theme");
+
+			accent = 2;
+			await service.RefreshAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(1, raised);
+			Assert.AreEqual(new AppearanceColor(2, 0, 0), service.Current.NamedColors["accent_bg_color"]);
+		}
+
+		[TestMethod]
+		public void AreEquivalent_ComparesNamedColorsByContent()
+		{
+			var a = new SystemAppearance(true, null, null, new Dictionary<string, AppearanceColor> { ["x"] = new(1, 2, 3) }, true);
+			var b = new SystemAppearance(true, null, null, new Dictionary<string, AppearanceColor> { ["x"] = new(1, 2, 3) }, true);
+			Assert.IsTrue(LinuxSystemAppearanceService.AreEquivalent(a, b));
+			Assert.IsFalse(LinuxSystemAppearanceService.AreEquivalent(a, b with { HighContrast = true }));
+			Assert.IsFalse(LinuxSystemAppearanceService.AreEquivalent(a, b with { NamedColors = new Dictionary<string, AppearanceColor> { ["x"] = new(1, 2, 4) } }));
+			Assert.IsFalse(LinuxSystemAppearanceService.AreEquivalent(a, b with { NamedColors = new Dictionary<string, AppearanceColor> { ["y"] = new(1, 2, 3) } }));
+		}
+
+		[TestMethod]
 		public void Css_ResolvesLiteralAliasesAndLastDefinitionWithoutEvaluatingCode()
 		{
 			var colors = GtkNamedColors.Parse("/* @define-color base #000; */ @import url('evil'); @define-color base #123; @define-color alias @base; @define-color base rgba(255, 0, 128, .5); @define-color expr shade(@base, 0.5); @define-color loop @loop; @define-color bad url(file:///etc/passwd);");

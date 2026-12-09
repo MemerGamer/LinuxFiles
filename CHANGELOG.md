@@ -4,7 +4,47 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
-- Select all and invert selection in Details, Grid, List and Columns flip the selection through the Uno fork's bulk range APIs (`SelectAll`/`SelectRange`/`DeselectRange`, [Uno 6.7.135-wayland.11](https://github.com/MemerGamer/uno/releases/tag/uno-wayland-6.7.135-wayland.11), [MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13)), replacing up to one collection mutation per file with single-pass index ranges and one batched collection change per operation.
+## 0.1.0-alpha12 - 2026-12-09
+
+Twelfth public alpha, focused on very large folders, faster startup, freedesktop integration and more upstream stability fixes. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Much faster very large folders: on GitHub CI benchmarks, a 100,000-item folder shows its first correct listing in about half a second instead of about five seconds, and its listing settles in roughly one and a half seconds instead of nearly six. Folder chunks sort in parallel while the folder is still being read, date and size strings are built only when a row is shown, icons are decoded once per type and painted only for visible rows, and a slow load now republishes an ordered view instead of raw enumeration order.
+- Faster startup: opening Home no longer waits on a git-repository probe that cannot match there, removing about 0.7 s of queued UI work from the Home navigation (to about 12 ms on CI; overall launch-to-Home time moves within CI noise). A new opt-in `FILES_TRACE` startup timeline shows where launch time goes.
+- The **Type** column shows real file type names from the freedesktop shared-mime-info database, localized per UI language ("PNG image", "plain text document") instead of "txt File".
+- Honours GNOME's **remember recent files** privacy switch: with File History off, Recent files are neither recorded into `recently-used.xbel` nor shown on Home.
+- Cherry-picked fixes from upstream Files (pass 7): thirteen fixes including several crash fixes (dialogs after the window closed, picking a folder in the breadcrumb flyout without a tab, opening an item without a tab, stale Omnibar suggestions, folders whose total size overflows, saved toolbar items with unknown command codes, Home widgets changing while refreshing), folder opening no longer fails on dates outside the culture calendar, sorting by name puts CJK characters after Latin ones like File Explorer (also in the new fast comparer), **End** scrolls to the last row in Details, a rename box no longer gets stuck when the item is deleted mid-rename, flattening skips an existing item of the other kind, and folder background images with relative paths show again.
+
+### Known limitations
+
+- Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha12.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+- Only GNOME's recent-files privacy switch is honoured, read once per launch; KDE's own recent-files setting is not read.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha12.md).
+
+## 0.1.0-alpha11 - 2026-12-08
+
+Eleventh public alpha, focused on folder-open, sort, filter and file-copy performance, bulk selection on Linux, upstream stability fixes and macOS port progress. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Faster folders: a 10,000-item folder shows its first correct listing in under a second instead of about 1.4 s, and re-sorting it takes about half as long (GitHub CI benchmarks). Icons load in parallel, loading, sorting and filtering no longer rebuild the whole list, relative dates refresh only for visible rows, and the status bar no longer relayouts the window.
+- Linux file copies use reflink or `copy_file_range` when the file system supports them.
+- Select all, invert selection and clear selection work in one step through the Uno fork's bulk range APIs (Uno 6.7.135-wayland.11), and **Invert selection** is enabled on Linux.
+- Cherry-picked fixes from upstream Files: rename boxes no longer autocorrect, `.jfif` and `.tif` previews render at full resolution, Columns scrolls horizontally with a horizontal wheel, and double-clicking empty space in an inactive split pane navigates up in that pane.
+- English strings say Trash instead of Recycle Bin.
+- Lex (lextudio) advanced the macOS port: a Finder-style Locations section, iCloud Drive, connected iPhones and iPads, Time Machine progress, Bonjour SMB discovery, Finder tags, the tab strip in the title bar, notifications, and an unsigned macOS nightly build. Linux is the supported platform for this release.
+
+### Known limitations
+
+- Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha11.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha11.md).
 
 ## 0.1.0-alpha10 - 2026-12-06
 

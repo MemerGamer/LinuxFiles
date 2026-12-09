@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Files.App.Data.Enums;
@@ -47,6 +48,22 @@ namespace Files.Platform.Tests.Listing
 			=> AssertNewOrderMatchesLegacy(SortOption.Name);
 
 		[TestMethod]
+		public void Order_MatchesLegacyChain_ForNameUnderCultureThatOrdersCjkBeforeLatin()
+		{
+			// zh-CN collation puts CJK before or among Latin letters; both comparers must force CJK after Latin the same way
+			var previous = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = new CultureInfo("zh-CN");
+				AssertNewOrderMatchesLegacy(SortOption.Name);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = previous;
+			}
+		}
+
+		[TestMethod]
 		public void Order_MatchesLegacyChain_ForDateModified()
 			=> AssertNewOrderMatchesLegacy(SortOption.DateModified);
 
@@ -81,6 +98,76 @@ namespace Files.Platform.Tests.Listing
 		[TestMethod]
 		public void Order_MatchesLegacyChain_ForDateDeleted()
 			=> AssertNewOrderMatchesLegacy(SortOption.DateDeleted);
+
+		[TestMethod]
+		public void Order_MatchesLegacyChain_LargeParallelListing()
+		{
+			var items = GenerateItems(seed: 7, count: 10_000);
+
+			foreach (var option in new[] { SortOption.Name, SortOption.DateModified, SortOption.Size, SortOption.FileType })
+			{
+				foreach (var direction in new[] { SortDirection.Ascending, SortDirection.Descending })
+				{
+					var expected = LegacyOrderFileList(items, option, direction, sortDirectoriesAlongsideFiles: false, sortFilesFirst: false).ToList();
+					var actual = SortingHelper.OrderFileList(items, option, direction, sortDirectoriesAlongsideFiles: false, sortFilesFirst: false).ToList();
+					CollectionAssert.AreEqual(expected, actual, $"Parallel order mismatch for {option} {direction}");
+				}
+			}
+		}
+
+		[TestMethod]
+		public void ChunkSortAndMerge_MatchesLegacyChain_AcrossAllCombinations()
+		{
+			var items = GenerateItems(seed: 19, count: 5_000);
+			int[] chunkSizes = [25, 487, 1600, 1600, 900, 388];
+
+			foreach (var (option, direction, alongside, filesFirst) in AllCombinations())
+			{
+				var expected = LegacyOrderFileList(items, option, direction, alongside, filesFirst).ToList();
+				var chunks = new List<SortingHelper.SortEntry[]>(chunkSizes.Length);
+				var offset = 0;
+				foreach (var size in chunkSizes)
+				{
+					var slice = items.GetRange(offset, size);
+					chunks.Add(SortingHelper.BuildAndSortChunk(slice, offset, option, direction, alongside, filesFirst));
+					offset += size;
+				}
+
+				var actual = SortingHelper.MergeSortedEntryChunks(chunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(expected, actual, $"Chunk merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+			}
+		}
+
+		[TestMethod]
+		public void ChunkSortAndMerge_HeartbeatRepublish_CompletedChunksPlusSortedTail_MatchesFullOrder()
+		{
+			// The >5 s heartbeat of a chunked load merges the sorted chunks completed so far with a
+			// synchronously sorted tail of the rest; at an exact chunk boundary a chunk can be the
+			// whole listing and there is no tail. Every shape must equal the canonical full sort of
+			// exactly the items it covers.
+			var items = GenerateItems(seed: 31, count: 4_097);
+			var tailStart = 4_096;
+
+			foreach (var (option, direction, alongside, filesFirst) in AllCombinations())
+			{
+				// Exact chunk boundary: the completed chunk covers every item, no tail exists
+				var chunkItems = items.GetRange(0, tailStart);
+				var boundaryExpected = LegacyOrderFileList(chunkItems, option, direction, alongside, filesFirst).ToList();
+				var boundaryChunks = new List<SortingHelper.SortEntry[]>
+				{
+					SortingHelper.BuildAndSortChunk(chunkItems, 0, option, direction, alongside, filesFirst)
+				};
+				var boundary = SortingHelper.MergeSortedEntryChunks(boundaryChunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(boundaryExpected, boundary, $"Boundary merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+
+				// Heartbeat with a tail: the same completed chunk plus a freshly sorted one-item tail
+				// must equal the canonical full sort of all items
+				var expected = LegacyOrderFileList(items, option, direction, alongside, filesFirst).ToList();
+				boundaryChunks.Add(SortingHelper.BuildAndSortChunk(items.GetRange(tailStart, items.Count - tailStart), tailStart, option, direction, alongside, filesFirst));
+				var actual = SortingHelper.MergeSortedEntryChunks(boundaryChunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(expected, actual, $"Heartbeat merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+			}
+		}
 
 		[TestMethod]
 		public void Order_IsStable_ForTiedKeys()
@@ -352,7 +439,7 @@ namespace Files.Platform.Tests.Listing
 			string[] stems =
 			{
 				"file", "File", "FILE", "doc", "Doc", "a", "A", "b", "B", "ab", "a-b", "a_b", "test", "test-1", "test_1",
-				"é", "É", "naïve", "NAÏVE", "straße", "STRASSE", "文件", "файл", "🙂", "2", "10", "010", "0010", "x",
+				"é", "É", "naïve", "NAÏVE", "straße", "STRASSE", "文件", "安", "ファイル", "파일", "z文", "файл", "🙂", "2", "10", "010", "0010", "x",
 				"-", "_", "a--b", "x-", "-x", "2024-01-02", "v1.2", "v1.10", "note (1)", "note (10)",
 			};
 			string[] extensions = { ".txt", ".TXT", ".csv", ".md", ".gz", ".tar.gz", "", ".bin", ".pdf", ".a.b.c", "." };

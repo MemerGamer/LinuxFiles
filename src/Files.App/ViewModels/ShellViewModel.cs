@@ -193,6 +193,13 @@ namespace Files.App.ViewModels
 		/// </summary>
 		public event EventHandler<IReadOnlyList<ListedItem>>? DateDisplayItemsUpdated;
 
+		/// <summary>
+		/// Raised on the UI thread after desktop icon hydration has decoded the folder's distinct icons, so
+		/// already-realized rows can apply their cached <see cref="Microsoft.UI.Xaml.Media.Imaging.BitmapImage"/>
+		/// without iterating unrealized items on the UI thread.
+		/// </summary>
+		public event EventHandler<IReadOnlyDictionary<(bool IsFolder, string? Extension), Microsoft.UI.Xaml.Media.Imaging.BitmapImage>>? DesktopIconsHydrated;
+
 		public event EventHandler<List<ListedItem>>? OnSelectionRequestedEvent;
 
 		public string? WorkingDirectory { get; private set; }
@@ -262,16 +269,25 @@ namespace Files.App.ViewModels
 				pathRoot = Path.GetPathRoot(WorkingDirectory);
 			}
 
-			var gitDirectory = await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
-			if (isDisposed || WorkingDirectory != value)
-				return;
+			if (value == "Home" || value == "ReleaseNotes" || value == "Settings")
+			{
+				// Virtual locations cannot live inside a repository; the probe would return null anyway
+				// and its two awaited hops queue behind startup work on the UI thread.
+				GitDirectory = null;
+				IsValidGitDirectory = false;
+			}
+			else
+			{
+				GitDirectory = await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
+				if (isDisposed || WorkingDirectory != value)
+					return;
 
-			GitDirectory = gitDirectory;
-			var headName = await GitHelpers.GetRepositoryHeadName(gitDirectory);
-			if (isDisposed || WorkingDirectory != value)
-				return;
+				var headName = await GitHelpers.GetRepositoryHeadName(GitDirectory);
+				if (isDisposed || WorkingDirectory != value)
+					return;
 
-			IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+				IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+			}
 
 			_ = UpdateFolderThumbnailImageSource();
 
@@ -1396,6 +1412,12 @@ namespace Files.App.ViewModels
 			{
 				// Fetched at the current layout's size and scale so the placeholder is pixel-identical to the final icon
 				var iconSize = GetPreloadIconSize();
+				if (dispatcherQueue.HasThreadAccess && iconCacheService.TryGetCachedIconImage(item.FileExtension, item.IsFolder, iconSize, out var cachedImage))
+				{
+					item.FileImage = cachedImage;
+					return;
+				}
+
 				await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
 				{
 					if (item.FileImage is not null)
@@ -2287,7 +2309,7 @@ namespace Files.App.ViewModels
 				{
 					FolderBackgroundImageSource = new BitmapImage
 					{
-						UriSource = new Uri(backgroundImage, UriKind.RelativeOrAbsolute),
+						UriSource = new Uri(new Uri(Path.Combine(WorkingDirectory ?? string.Empty, "desktop.ini")), backgroundImage),
 						CreateOptions = BitmapCreateOptions.IgnoreImageCache
 					};
 				}

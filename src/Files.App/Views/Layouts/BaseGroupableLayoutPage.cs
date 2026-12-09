@@ -991,6 +991,13 @@ namespace Files.App.Views.Layouts
 		}
 
 #endif
+
+		// Ctrl+Tab would insert a tab character, which a name can't contain
+		protected void RenameTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+		{
+			e.Handled = e.Key is VirtualKey.Tab && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+		}
+
 		[DynamicWindowsRuntimeCast(typeof(TextBox))]
 		protected async void RenameTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
 		{

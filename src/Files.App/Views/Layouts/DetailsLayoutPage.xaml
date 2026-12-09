@@ -1031,6 +1031,7 @@
 											HorizontalAlignment="Left"
 											VerticalAlignment="Center"
 											BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
+											PreviewKeyDown="RenameTextBox_PreviewKeyDown"
 											IsSpellCheckEnabled="False"
 											TextWrapping="NoWrap"
 											Visibility="Collapsed">

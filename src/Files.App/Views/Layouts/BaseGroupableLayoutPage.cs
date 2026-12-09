@@ -237,12 +237,21 @@ namespace Files.App.Views.Layouts
 		/// </summary>
 		private const int MaxSelectionWindows = 64;
 
+		/// <summary>
+		/// Whether ListViewBase.SelectAll, SelectRange and DeselectRange do anything. The MemerGamer/uno fork (6.7.135-wayland.11) implements
+		/// them; official Uno 7.2 ships them on Skia as [Uno.NotImplemented] stubs that only log, so calling them
+		/// leaves the selection untouched and the per-item SelectedItems path must be used instead.
+		/// </summary>
+		private static readonly bool IsRangeSelectionImplemented =
+			typeof(ListViewBase).GetMethod(nameof(ListViewBase.SelectAll), Type.EmptyTypes) is { } selectAll
+			&& !selectAll.GetCustomAttributes(inherit: false).Any(attribute => attribute.GetType().FullName == "Uno.NotImplementedAttribute");
+
 		protected virtual void ItemManipulationModel_SelectAllItemsInvoked(object? sender, EventArgs e)
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("select-all", DispatcherQueue.HasThreadAccess);
 			var selected = ListViewBase.SelectedItems.ToHashSet(ReferenceEqualityComparer.Instance);
 			var added = GetAllItems().Where(item => !selected.Contains(item)).Cast<object>().ToList();
-			if (added.Count > 0 && ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended)
+			if (added.Count > 0 && IsRangeSelectionImplemented && ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended)
 			{
 				isApplyingBulkSelection = true;
 				try
@@ -256,6 +265,17 @@ namespace Files.App.Views.Layouts
 					ListViewBase.SelectAll();
 					foreach (var header in ListViewBase.SelectedItems.Where(x => x is not ListedItem).ToList())
 						ListViewBase.SelectedItems.Remove(header);
+
+					// Safety net should SelectAll turn out to be a no-op after all: add whatever it missed.
+					if (ListViewBase.SelectedItems.Count < selected.Count + added.Count)
+					{
+						var nowSelected = ListViewBase.SelectedItems.ToHashSet(ReferenceEqualityComparer.Instance);
+						foreach (var item in added)
+						{
+							if (!nowSelected.Contains(item))
+								ListViewBase.SelectedItems.Add(item);
+						}
+					}
 				}
 				finally
 				{
@@ -266,7 +286,7 @@ namespace Files.App.Views.Layouts
 				return;
 			}
 
-			// Single or None selection keeps the per-item mutation.
+			// Single or None selection, and official Uno without a working SelectAll, use the per-item mutation.
 			ApplyBulkSelection(added, [], "select-all");
 		}
 
@@ -286,8 +306,9 @@ namespace Files.App.Views.Layouts
 					// and raises a single SelectionChanged, while SelectedItems.Clear() removes items one by
 					// one. On the desktop grouped path the range also passes over the synthesized headers,
 					// which are never selected, so they cannot change.
-					ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
-					// DeselectRange only reaches items still in Items; drop anything left over.
+					if (IsRangeSelectionImplemented)
+						ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
+					// DeselectRange only reaches items still in Items (and is a no-op on official Uno); drop anything left over.
 					if (ListViewBase.SelectedItems.Count > 0)
 						ListViewBase.SelectedItems.Clear();
 				}
@@ -313,14 +334,16 @@ namespace Files.App.Views.Layouts
 			if (added.Count == 0 && removed.Count == 0)
 				return;
 
-			if (ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended
+			if (IsRangeSelectionImplemented
+				&& ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended
 				&& TryInvertSelectionByRanges(selected))
 			{
 				RaiseAggregateSelectionChanged(removed, added, "invert-selection");
 				return;
 			}
 
-			// Single or None selection, or a selection too scattered for the window budget, keeps the per-item mutation.
+			// Single or None selection, official Uno without working range APIs, or a selection too scattered for the
+			// window budget, keeps the per-item mutation.
 			ApplyBulkSelection(added, removed, "invert-selection");
 		}
 

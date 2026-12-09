@@ -4,6 +4,27 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha13 - 2026-12-10
+
+Thirteenth public alpha, focused on the move to official Uno Platform with its native Wayland host, a flash-free and faster startup, a select-all fix and faster very large folders. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Built on the official Uno Platform 7.2.0-dev.4 packages from nuget.org with Uno's native Wayland host, replacing the MemerGamer/uno fork. Wayland was tested by hand (browsing, file operations, previews, clipboard, drag and drop both ways). X11/XWayland was not tested by hand; it is still built and runs headless in CI.
+- No white or grey flash at startup: the window maps with the themed shell already painted. On GitHub CI startup benchmarks, first window paint drops from 1.42 s to 0.13 s and Home becomes visible at 0.89 s instead of 1.44 s; taking three more blockers off the UI thread then brings Home to 0.79 s (from 0.87 s) and a new tab to 48 ms (from 110 ms).
+- Select all, the Details header checkbox and Invert selection work again on Linux after the Uno switch; selecting 10,003 items takes about 130 ms on CI.
+- Very large folders: on GitHub CI benchmarks, reading a 100,000-item folder takes 832 ms instead of 1431 ms (−42%) and its warm listing settles in 1.51 s instead of 2.27 s, by building items without change notifications and with one time zone lookup per date.
+- Cherry-picked fixes from upstream Files (pass 8): twelve fixes, including crash fixes for opening a network location from Home, Properties from the sidebar without an active pane, unknown Omnibar paths and creating a Git branch too early; sorting keeps the whole selection; Columns keeps its open column after a rename and its selection across tabs; nameless tags no longer break tag search; and PowerShell-prefixed paths open.
+
+### Known limitations
+
+- X11/XWayland was not tested by hand. On X11, drops from other apps arrive as copies only, and drags out use LinuxFiles' own drag source.
+- Text uses Uno's default grayscale antialiasing and ignores desktop font settings; the fork's LCD text and `UNO_SKIA_TEXT_*` settings are gone. Select all in very large folders is slower than on the fork.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake pins alpha12 until the alpha13 tarballs are published.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha13.md).
+
 ## 0.1.0-alpha12 - 2026-12-09
 
 Twelfth public alpha, focused on very large folders, faster startup, freedesktop integration and more upstream stability fixes. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).

@@ -28,6 +28,13 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.0-alpha13" date="2026-12-10" type="development">
+      <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha13</url>
+      <description>
+        <p>LinuxFiles now uses the official Uno Platform 7.2 packages with Uno's native Wayland host instead of a forked Uno. Wayland was tested by hand; the X11/XWayland fallback was only tested in CI. Startup no longer flashes white or grey, and on GitHub CI benchmarks the first window paint drops from 1.42 s to 0.13 s. Select all, the header checkbox and Invert selection work again, and reading a 100,000-item folder is about 42 percent faster on CI.</p>
+        <p>Twelve fixes are cherry-picked from upstream Files, including several crash fixes, sorting that keeps the whole selection, and Columns layout fixes. Text now uses Uno's default grayscale antialiasing. The Nix flake pins alpha12 until the alpha13 tarballs and checksums are published.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha12" date="2026-12-09" type="development">
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha12</url>
       <description>

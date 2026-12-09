@@ -55,7 +55,8 @@ namespace Files.App
 		{
 			StartupMilestone.Log("app-ctor-enter");
 #if DESKTOP && !DESKTOP_MACOS
-			ApplyInitialRequestedTheme();
+			using (var themeTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.initial-theme", true))
+				ApplyInitialRequestedTheme();
 #endif
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-resources", true);
 			InitializeComponent();

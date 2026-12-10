@@ -29,7 +29,7 @@ marked as archived; they describe past decisions, not current guidance. Start wi
 | Document | Contents |
 |---|---|
 | [packaging.md](packaging.md) | App id, packaging layout, AppImage/Flatpak/AUR/Nix flows, publishing |
-| [wayland-packages.md](wayland-packages.md) | Uno Wayland package distribution: release asset contract, pins, overrides |
+| [wayland-packages.md](wayland-packages.md) | Wayland host selection (`UNO_SKIA_HOST`, `UseUnoWayland`) and the retired fork package feed |
 | [threat-model-elevation.md](threat-model-elevation.md) | Threat model: root actions |
 | [threat-model-launching.md](threat-model-launching.md) | Threat model: opening and launching files |
 

@@ -148,12 +148,10 @@ Install the .NET 10 SDK and the native Linux dependencies: fontconfig, FreeType,
 ```sh
 git clone https://github.com/MemerGamer/LinuxFiles.git
 cd LinuxFiles
-build/fetch-uno-wayland.sh
-build/clear-uno-wayland-cache.sh
 dotnet build src/Files.App -f net10.0-desktop
 ```
 
-To build with upstream X11 packages, use `dotnet build src/Files.App -f net10.0-desktop -p:UseUnoWayland=false`; no fork fetch is needed. `scripts/linux/publish.sh --x11` provides the same opt-out for publishing.
+To build without the Wayland host (X11/XWayland only), use `dotnet build src/Files.App -f net10.0-desktop -p:UseUnoWayland=false` (pass it to a separate restore too). `scripts/linux/publish.sh --x11` provides the same opt-out for publishing.
 
 For self-contained publishing and a user-local install:
 

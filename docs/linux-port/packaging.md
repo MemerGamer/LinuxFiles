@@ -31,11 +31,11 @@ The repo has no SVG logo, so there is no `scalable/` icon. Sizes 16/24/32/48/256
 `Square150x150Logo.scale-400.png` (so 512 is a downscale).
 A proper SVG should replace these when design provides one.
 
-## Wayland host and package feed
+## Wayland host
 
-Current source builds prefer native Wayland and retain X11 fallback. Since alpha13 (#247) they use the official Uno 7.2.0-dev.4 packages from nuget.org, including Uno's native Wayland host (`Uno.WinUI.Runtime.Wayland`), so no fork fetch is needed. The forked-package plumbing (`build/fetch-uno-wayland.sh`, [wayland-packages.md](wayland-packages.md)) is kept but no longer wired into the build. `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` builds without the Wayland host. The alpha4 release assets were X11-only. The current Nix pin uses the alpha12 release tarballs, which prefer native Wayland and retain X11 fallback.
+Current source builds prefer native Wayland and retain X11 fallback. Since alpha13 (#247) they use the official Uno 7.2.0-dev.4 packages from nuget.org, including Uno's native Wayland host (`Uno.WinUI.Runtime.Wayland`); a plain restore is all they need, with no fetch step. `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` builds without the Wayland host; see [host selection and the retired fork feed](wayland-packages.md). The alpha4 release assets were X11-only. The current Nix pin uses the alpha12 release tarballs, which prefer native Wayland and retain X11 fallback.
 
-AUR binary and Nix packages use LinuxFiles release tarballs and require no Uno credentials/feed. The source AUR recipe (`packaging/linux/aur/linuxfiles`) still declares the eight pinned fork nupkgs (`6.7.135-wayland.10`), marks them `noextract` and imports them from `$srcdir`; it has not been moved to official Uno yet. AppImage uses host Wayland client/cursor/EGL and xkbcommon libraries; Flatpak uses its Freedesktop runtime and exposes both Wayland and X11 sockets. Validate both packaged hosts before publishing the next release and bumping Nix's application version/hashes. Previous package measurements and smoke checks below describe the older X11 builds.
+AUR (source and binary) and Nix packages build or repackage without any Uno credentials or feed. AppImage uses host Wayland client/cursor/EGL and xkbcommon libraries; Flatpak uses its Freedesktop runtime and exposes both Wayland and X11 sockets. Validate both packaged hosts before publishing the next release and bumping Nix's application version/hashes. Previous package measurements and smoke checks below describe the older X11 builds.
 
 ## Publishing
 

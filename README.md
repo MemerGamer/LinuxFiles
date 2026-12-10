@@ -24,10 +24,9 @@ Optional runtime features: audio/video previews use `mpv`, HTML previews use `we
 
 ## Build from source
 
-Requires the .NET 10 SDK. Source builds fetch the pinned Uno fork packages first:
+Requires the .NET 10 SDK. Uno packages (official Uno, with the native Wayland host) restore from nuget.org:
 
 ```sh
-./build/fetch-uno-wayland.sh
 dotnet build src/Files.App -f net10.0-desktop
 ```
 

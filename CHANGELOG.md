@@ -18,7 +18,7 @@ Fourteenth public alpha, focused on faster Linux file copies, removing the retir
 
 - X11/XWayland was not tested by hand for this release. On X11, drops from other apps arrive as copies only, and drags out use LinuxFiles' own drag source.
 - Text uses Uno's default grayscale antialiasing and ignores desktop font settings; the fork's LCD text and `UNO_SKIA_TEXT_*` settings are gone. Select all in very large folders is slower than on the fork.
-- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake pins alpha13 until the alpha14 tarballs are published.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake pins alpha14.
 - AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha14.md).

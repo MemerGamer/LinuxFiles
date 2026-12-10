@@ -32,7 +32,7 @@
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha14</url>
       <description>
         <p>Plain Linux file copies no longer fsync every file after writing, matching cp and gio: on GitHub CI ext4 benchmarks, copying 2,000 small files drops from 0.396 s to 0.069 s and copying a 1 GiB file drops from 2.927 s to 0.338 s. Cross-device moves still sync each file before deleting the source.</p>
-        <p>Ten fixes are cherry-picked from upstream Files, including showing items added while a folder is loading, blocking Ctrl+Tab from inserting a tab during rename, Open with on archives, tag display and sorting order, and Info-pane counts for selected folders. Packaging and source builds drop the retired Uno-fork fetch plumbing so source builds and the source AUR recipe restore official Uno directly. The Nix flake pins alpha13 until the alpha14 tarballs and checksums are published.</p>
+        <p>Ten fixes are cherry-picked from upstream Files, including showing items added while a folder is loading, blocking Ctrl+Tab from inserting a tab during rename, Open with on archives, tag display and sorting order, and Info-pane counts for selected folders. Packaging and source builds drop the retired Uno-fork fetch plumbing so source builds and the source AUR recipe restore official Uno directly. The Nix flake pins alpha14.</p>
       </description>
     </release>
     <release version="0.1.0-alpha13" date="2026-12-10" type="development">

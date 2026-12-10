@@ -17,7 +17,9 @@ for both the `origin/main` path ("before", checked out from the merge base) and 
 - Each `CopyBench` invocation performs one unmeasured warmup copy (JIT, page cache), then three
   measured runs; every measured run copies into a fresh `O_EXCL`-created destination tree and
   deletes it afterwards. CopyAsync runs with default options, so verification, metadata restore
-  and the per-file rename/publish are included; progress is not wired.
+  and the per-file rename/publish are included; progress is not wired. Published copies are not
+  fsynced: content reaches the kernel like any buffered write (as with `cp` or `gio`) and the
+  rename still publishes atomically, so a crash right after a copy can leave writeback unflushed.
 - ubuntu-24.04 runners copy on ext4, so the branch's chain lands on `copy_file_range` (FICLONE is
   unsupported there); btrfs/XFS filesystems would take the atomic reflink and cannot be produced
   on the CI runner. Numbers are runner-to-runner comparable within one job only.
@@ -49,3 +51,12 @@ other, not against local machines.
 | copy-1g | after: reflink → copy_file_range → loop | 3 | 4.725 | 4.753 | 4.783 | 215.4 |
 
 Run [48025560879](https://github.com/MemerGamer/LinuxFiles/actions/runs/48025560879), 2026-12-08, `perf/fast-copy` at 759dbb3c1. The runner's ext4 supports `copy_file_range` but not FICLONE, and the copy is disk-bound (~215 MiB/s), so the kernel path saves the user-space round trips but not the I/O: ~9–10% on both workload shapes. The step change is the FICLONE stage on btrfs/XFS, which the runner cannot demonstrate; there the whole-content copy becomes free.
+
+| Benchmark | Copy path | Runs | Min (s) | Median (s) | Max (s) | MiB/s (median) |
+|---|---|---|---|---|---|---|
+| copy-2k-small | before: per-file fsync (merge-base) | 3 | 0.322 | 0.396 | 0.396 | 22.2 |
+| copy-2k-small | after: no per-file fsync | 3 | 0.069 | 0.069 | 0.073 | 127.5 |
+| copy-1g | before: per-file fsync (merge-base) | 3 | 2.626 | 2.927 | 3.018 | 349.8 |
+| copy-1g | after: no per-file fsync | 3 | 0.335 | 0.338 | 0.342 | 3029.6 |
+
+Run [48499938458](https://github.com/MemerGamer/LinuxFiles/actions/runs/48499938458), 2026-12-10, `linux/perf-copy` at 160472081c. The per-file `Flush(true)` (fsync) was the dominant cost on both shapes: it forces a full ext4 journal commit for every published file, and with it gone the copies run at buffered-write speed (the destinations are deleted after each run, so most of their writeback is dropped with the dirty pages). Content durability is traded for speed: like `cp` or `gio`, a crash right after a copy can leave writeback unflushed, while the temp-file + rename publish still guarantees no partial destination is ever visible. Cross-device moves are the exception: they delete the source after publishing, so they still fsync each file before the delete.

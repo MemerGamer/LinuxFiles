@@ -78,6 +78,7 @@ srcinfo() {
 		list optdepends "${optdepends[@]}"
 		list provides "${provides[@]-}"
 		list conflicts "${conflicts[@]-}"
+		list noextract "${noextract[@]-}"
 		list options "${options[@]}"
 		list source "${source[@]}"
 		list sha256sums "${sha256sums[@]}"

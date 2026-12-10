@@ -15,6 +15,7 @@ public interface ICommandManager : IEnumerable<IRichCommand>
 	IRichCommand ArrangePanesHorizontally { get; }
 	IRichCommand ArrangePanesVertically { get; }
 	IRichCommand AutoFitColumns { get; }
+	IRichCommand CalculateFolderSize { get; }
 	IRichCommand ClearSelection { get; }
 	IRichCommand CloseActivePane { get; }
 	IRichCommand CloseAllTabs { get; }

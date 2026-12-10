@@ -4,6 +4,25 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha14 - 2026-12-11
+
+Fourteenth public alpha, focused on faster Linux file copies, removing the retired Uno-fork build plumbing, and more upstream stability fixes. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Faster Linux file copies: plain copies no longer call `fsync` on every published file, matching `cp` and `gio` while keeping atomic temp-file + rename publishing ([#310](https://github.com/MemerGamer/LinuxFiles/pull/310)). On GitHub CI ext4 benchmarks (median of 3 runs), copying 2,000 small files drops from 0.396 s to 0.069 s and copying a 1 GiB file drops from 2.927 s to 0.338 s. Cross-device moves still sync each file before deleting the source.
+- Cherry-picked fixes from upstream Files (pass 9): ten fixes ([#309](https://github.com/MemerGamer/LinuxFiles/pull/309)), including showing items added while a folder is still loading (held from pass 8), keeping **Ctrl+Tab** from inserting a tab character when renaming an item in Column, Details or Grid views, handing archives to the chosen app on **Open with**, showing the selected folder's own item count in the Info pane, displaying and sorting tags in the user's tag-list order, sharper `.jpe`/`.dib`/`.wdp` image previews, icons for pinned network computers in the sidebar, and executing non-open hotkeys inline.
+- Packaging and build cleanup: removed the retired Uno-fork download scripts and cache steps from the Linux package workflow ([#306](https://github.com/MemerGamer/LinuxFiles/pull/306)) and the repository ([#308](https://github.com/MemerGamer/LinuxFiles/pull/308)), and updated the source AUR recipe to restore official Uno packages directly. The Nix flake was updated to the alpha13 tarballs ([#307](https://github.com/MemerGamer/LinuxFiles/pull/307)).
+
+### Known limitations
+
+- X11/XWayland was not tested by hand for this release. On X11, drops from other apps arrive as copies only, and drags out use LinuxFiles' own drag source.
+- Text uses Uno's default grayscale antialiasing and ignores desktop font settings; the fork's LCD text and `UNO_SKIA_TEXT_*` settings are gone. Select all in very large folders is slower than on the fork.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake pins alpha13 until the alpha14 tarballs are published.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha14.md).
+
 ## 0.1.0-alpha13 - 2026-12-10
 
 Thirteenth public alpha, focused on the move to official Uno Platform with its native Wayland host, a flash-free and faster startup, a select-all fix and faster very large folders. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).

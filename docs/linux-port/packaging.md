@@ -33,7 +33,7 @@ A proper SVG should replace these when design provides one.
 
 ## Wayland host
 
-Current source builds prefer native Wayland and retain X11 fallback. Since alpha13 (#247) they use the official Uno 7.2.0-dev.4 packages from nuget.org, including Uno's native Wayland host (`Uno.WinUI.Runtime.Wayland`); a plain restore is all they need, with no fetch step. `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` builds without the Wayland host; see [host selection and the retired fork feed](wayland-packages.md). The alpha4 release assets were X11-only. The current Nix pin uses the alpha12 release tarballs, which prefer native Wayland and retain X11 fallback.
+Current source builds prefer native Wayland and retain X11 fallback. Since alpha13 (#247) they use the official Uno 7.2.0-dev.4 packages from nuget.org, including Uno's native Wayland host (`Uno.WinUI.Runtime.Wayland`); a plain restore is all they need, with no fetch step. `-p:UseUnoWayland=false` or `scripts/linux/publish.sh --x11` builds without the Wayland host; see [host selection and the retired fork feed](wayland-packages.md). The alpha4 release assets were X11-only. The current Nix pin uses the alpha13 release tarballs, which prefer native Wayland and retain X11 fallback.
 
 AUR (source and binary) and Nix packages build or repackage without any Uno credentials or feed. AppImage uses host Wayland client/cursor/EGL and xkbcommon libraries; Flatpak uses its Freedesktop runtime and exposes both Wayland and X11 sockets. Validate both packaged hosts before publishing the next release and bumping Nix's application version/hashes. Previous package measurements and smoke checks below describe the older X11 builds.
 
@@ -176,7 +176,7 @@ The module selects the package's `enableRootActions` variant, removes its disabl
 
 `pkexec` uses `/run/wrappers/bin` before the system profile and `/usr/bin`/`/bin`. The module enables `security.polkit.enablePkexecWrapper` when present; older nixpkgs uses `security.wrappers.pkexec`. Only pkexec is setuid, never the LinuxFiles helper. A session authentication agent and an administrator identity are still required. The narrow store exception accepts a root-owned sticky `/nix/store` with group write (1775), but rejects other write there, non-root ownership, and any writable entries beneath it. Native `/usr` helper/policy checks retain their existing restrictions.
 
-The flake pins `0.1.0-alpha13`. The pinned app supports deployment-manifest and Nix elevation-wrapper discovery. Its `passthru.supportsNixRootActions` marker is true, so the module accepts `rootActions = true`. Overrides with a false or missing marker are still rejected by the runtime-capability assertion. For future releases, verify that both runtime changes are present before retaining the compatible-runtime marker.
+The flake pins `0.1.0-alpha13` until the alpha14 tarballs and checksums are published. The pinned app supports deployment-manifest and Nix elevation-wrapper discovery. Its `passthru.supportsNixRootActions` marker is true, so the module accepts `rootActions = true`. Overrides with a false or missing marker are still rejected by the runtime-capability assertion. For future releases, verify that both runtime changes are present before retaining the compatible-runtime marker.
 
 Per release (after CI has attached `SHA256SUMS`; the flake's tag is `linux-v<version>`):
 

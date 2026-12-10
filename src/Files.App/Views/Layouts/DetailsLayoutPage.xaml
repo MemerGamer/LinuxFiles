@@ -1032,6 +1032,7 @@
 											VerticalAlignment="Center"
 											BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
 											IsSpellCheckEnabled="False"
+											PreviewKeyDown="RenameTextBox_PreviewKeyDown"
 											TextWrapping="NoWrap"
 											Visibility="Collapsed">
 											<TextBox.Resources>

@@ -154,6 +154,7 @@ namespace Files.App.Utils.Storage
 		{
 			var count = filesAndFolders.Count;
 			var entries = new SortEntry[count];
+			var tagOrder = directorySortOption == SortOption.FileTag ? GetTagOrder() : null;
 
 			for (var i = 0; i < count; i++)
 			{
@@ -189,8 +190,10 @@ namespace Files.App.Utils.Storage
 						sortKey = GetSortKey(compareInfo, item.SyncStatusString);
 						break;
 					case SortOption.FileTag:
-						var tag = item.FileTags?.FirstOrDefault();
-						sortKey = GetSortKey(compareInfo, tag);
+						// Order by the position of the first tag in the user's tag list; unknown tags come last,
+						// untagged items are separated by the EmptyTag flag so their key never matters
+						var tagUid = item.FileTags?.FirstOrDefault();
+						longKey = tagUid is { Length: > 0 } ? tagOrder!.GetValueOrDefault(tagUid, int.MaxValue) : 0L;
 						break;
 					case SortOption.Path:
 						sortKey = GetSortKey(compareInfo, item.ItemPath);
@@ -480,9 +483,12 @@ namespace Files.App.Utils.Storage
 					case SortOption.Size:
 						result = x.LongKey.CompareTo(y.LongKey);
 						break;
+					case SortOption.FileTag:
+						// The position of the first tag in the user's tag list (see BuildSortEntries)
+						result = x.LongKey.CompareTo(y.LongKey);
+						break;
 					case SortOption.FileType:
 					case SortOption.SyncStatus:
-					case SortOption.FileTag:
 					case SortOption.Path:
 					case SortOption.OriginalFolder:
 						result = CompareSortKeys(x.SortKey, y.SortKey);
@@ -504,6 +510,17 @@ namespace Files.App.Utils.Storage
 				return x.Index.CompareTo(y.Index);
 			}
 		}
+
+		/// <summary>
+		/// Supplies the user's tag list as uid-to-position entries for FileTag sorts and group orders. The app binds it at
+		/// startup; the linked platform test project leaves it unset, which makes every tag unknown so tagged items tie
+		/// on position and fall through to the name tiebreaker.
+		/// </summary>
+		internal static Func<IReadOnlyDictionary<string, int>>? TagOrderProvider { get; set; }
+
+		// The position of every tag in the user's tag list, keyed by its uid; the list order is the tag priority
+		private static IReadOnlyDictionary<string, int> GetTagOrder()
+			=> TagOrderProvider?.Invoke() ?? new Dictionary<string, int>();
 
 		private static byte[]? GetSortKey(CompareInfo compareInfo, string? value)
 			=> value is null ? null : compareInfo.GetSortKey(value).KeyData;
@@ -530,7 +547,7 @@ namespace Files.App.Utils.Storage
 		{
 			var natural = new FastNaturalStringComparer();
 			var compareInfo = CultureInfo.CurrentCulture.CompareInfo;
-
+			var tagOrder = directorySortOption == SortOption.FileTag ? GetTagOrder() : null;
 			// Function to prioritize folders (if sortFilesFirst is false) or files (if sortFilesFirst is true)
 			bool PrioritizeFilesOrFolders(ListedItem listedItem)
 				=> (listedItem.PrimaryItemAttribute == StorageItemTypes.File || listedItem.IsShortcut || listedItem.IsArchive) ^ sortFilesFirst;
@@ -557,7 +574,15 @@ namespace Files.App.Utils.Storage
 					case SortOption.SyncStatus:
 						return CompareCultureNullFirst(compareInfo, x.SyncStatusString, y.SyncStatusString);
 					case SortOption.FileTag:
-						return CompareCultureNullFirst(compareInfo, x.FileTags?.FirstOrDefault(), y.FileTags?.FirstOrDefault());
+						// The position of the first tag in the user's tag list (see BuildSortEntries); untagged items are
+						// separated by HasEmptyTag before this runs, and unknown tags tie at the fallback position
+						int TagKey(ListedItem item)
+						{
+							var uid = item.FileTags?.FirstOrDefault();
+							return uid is { Length: > 0 } ? tagOrder!.GetValueOrDefault(uid, int.MaxValue) : 0;
+						}
+
+						return TagKey(x).CompareTo(TagKey(y));
 					case SortOption.Path:
 						return CompareCultureNullFirst(compareInfo, x.ItemPath, y.ItemPath);
 					case SortOption.OriginalFolder:

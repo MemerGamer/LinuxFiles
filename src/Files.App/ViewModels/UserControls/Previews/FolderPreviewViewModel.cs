@@ -48,13 +48,25 @@ namespace Files.App.ViewModels.Previews
 			var dateModified = localInfo is null ? Item.ItemDateModifiedReal : new DateTimeOffset(localInfo.LastWriteTime);
 			var dateCreated = localInfo is null ? Item.ItemDateCreatedReal : new DateTimeOffset(localInfo.CreationTime);
 
+			// Counted with the rule the file list uses, locations that can't be enumerated keep the count of the current folder
+			var settings = Ioc.Default.GetRequiredService<IUserSettingsService>().FoldersSettingsService;
+			var itemCount = await Task.Run(() => SafetyExtensions.IgnoreExceptions(() =>
+			{
+				// A leading dot is the only way an entry is hidden here; the file list shows it when either hidden-items setting is on
+				var count = new DirectoryInfo(itemPath).EnumerateFileSystemInfos("*", new EnumerationOptions() { AttributesToSkip = 0, IgnoreInaccessible = false }).Count(x =>
+					settings.ShowHiddenItems || settings.ShowDotFiles || !x.Name.StartsWith('.'));
+				return $"{count} {Strings.Items.GetLocalizedFormatResource(count)}";
+			})) ?? (Item == Ioc.Default.GetRequiredService<IContentPageContext>().Folder ? infoPaneViewModel?.DirectoryItemCount : null);
+
 			Item.FileDetails =
 			[
-				GetFileProperty("PropertyItemCount", infoPaneViewModel?.DirectoryItemCount),
 				GetFileProperty("PropertyDateModified", dateModified),
 				GetFileProperty("PropertyDateCreated", dateCreated),
 				GetFileProperty("PropertyParsingPath", itemPath),
 			];
+
+			if (itemCount is not null)
+				Item.FileDetails.Insert(0, GetFileProperty("PropertyItemCount", itemCount));
 
 			if (GitHelpers.IsRepositoryEx(Item.ItemPath, out var repoPath) &&
 				!string.IsNullOrEmpty(repoPath))

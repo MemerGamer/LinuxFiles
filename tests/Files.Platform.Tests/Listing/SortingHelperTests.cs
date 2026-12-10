@@ -332,6 +332,15 @@ namespace Files.Platform.Tests.Listing
 			var orderFunc = LegacyGetSortFunc(directorySortOption);
 			var naturalStringComparer = NaturalStringComparer.GetForProcessor();
 
+			if (directorySortOption == SortOption.FileTag)
+			{
+				// Order by the position of the first tag in the user's tag list (upstream d5f6adf22). The test project sets no
+				// SortingHelper.TagOrderProvider, so every uid is unknown and ties at the fallback position; a tag uid that is
+				// empty or unknown counts as untagged, like a null key
+				var tagOrder = new Dictionary<string, int>();
+				orderFunc = item => item.FileTags?.FirstOrDefault() is { Length: > 0 } uid ? tagOrder.GetValueOrDefault(uid, int.MaxValue) : null;
+			}
+
 			// Function to prioritize folders (if sortFilesFirst is false) or files (if sortFilesFirst is true)
 			bool PrioritizeFilesOrFolders(ListedItem listedItem)
 				=> (listedItem.PrimaryItemAttribute == StorageItemTypes.File || listedItem.IsShortcut || listedItem.IsArchive) ^ sortFilesFirst;
@@ -347,9 +356,9 @@ namespace Files.Platform.Tests.Listing
 						: filesAndFolders.OrderBy(PrioritizeFilesOrFolders).ThenBy(orderFunc, naturalStringComparer),
 
 					SortOption.FileTag => sortDirectoriesAlongsideFiles
-						? filesAndFolders.OrderBy(x => string.IsNullOrEmpty(orderFunc(x) as string)).ThenBy(orderFunc)
+						? filesAndFolders.OrderBy(x => orderFunc(x) is null).ThenBy(orderFunc)
 						: filesAndFolders.OrderBy(PrioritizeFilesOrFolders)
-							.ThenBy(x => string.IsNullOrEmpty(orderFunc(x) as string))
+							.ThenBy(x => orderFunc(x) is null)
 							.ThenBy(orderFunc),
 
 					_ => sortDirectoriesAlongsideFiles
@@ -367,10 +376,10 @@ namespace Files.Platform.Tests.Listing
 							.ThenByDescending(orderFunc, naturalStringComparer),
 
 					SortOption.FileTag => sortDirectoriesAlongsideFiles
-						? filesAndFolders.OrderBy(x => string.IsNullOrEmpty(orderFunc(x) as string))
+						? filesAndFolders.OrderBy(x => orderFunc(x) is null)
 							.ThenByDescending(orderFunc)
 						: filesAndFolders.OrderBy(PrioritizeFilesOrFolders)
-							.ThenBy(x => string.IsNullOrEmpty(orderFunc(x) as string))
+							.ThenBy(x => orderFunc(x) is null)
 							.ThenByDescending(orderFunc),
 
 					_ => sortDirectoriesAlongsideFiles

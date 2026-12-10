@@ -407,6 +407,17 @@ namespace Files.App.Helpers
 			services.AddSingleton<Files.Platform.Abstractions.Archives.IArchivePasswordPrompt, Files.App.Actions.ArchivePasswordPrompt>();
 			services.AddSingleton<Files.Platform.Abstractions.Volumes.IVolumePassphrasePrompt, Files.App.Utils.VolumePassphrasePrompt>();
 
+			// FileTag sorts order by the position of the first tag in the user's tag list; SortingHelper stays DI-free
+			// because the linked platform test project compiles it without the app's container
+			SortingHelper.TagOrderProvider = () =>
+			{
+				var order = new Dictionary<string, int>();
+				foreach (var tag in Ioc.Default.GetRequiredService<IFileTagsSettingsService>().FileTagList)
+					order.TryAdd(tag.Uid ?? string.Empty, order.Count);
+
+				return order;
+			};
+
 			// Conditional DI
 				services.AddSingleton<IUpdateService, DummyUpdateService>();
 

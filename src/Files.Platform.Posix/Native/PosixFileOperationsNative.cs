@@ -196,7 +196,9 @@ namespace Files.Platform.Posix.Native
 			var handle = new SafeFileHandle(fd, true);
 			try
 			{
-				if (!TryStat(fd, out var stat) || !stat.IsRegularFile)
+				// A descriptor this call created with O_CREAT|O_EXCL is a regular file by construction; only
+				// opened entries can still be directories, links or special files and need the check.
+				if (!create && (!TryStat(fd, out var stat) || !stat.IsRegularFile))
 					throw new IOException($"'{displayPath}' is not a regular file.");
 				return new FileStream(handle, create ? FileAccess.Write : FileAccess.Read, 1, false);
 			}

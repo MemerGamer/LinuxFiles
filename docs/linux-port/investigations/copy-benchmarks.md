@@ -17,7 +17,9 @@ for both the `origin/main` path ("before", checked out from the merge base) and 
 - Each `CopyBench` invocation performs one unmeasured warmup copy (JIT, page cache), then three
   measured runs; every measured run copies into a fresh `O_EXCL`-created destination tree and
   deletes it afterwards. CopyAsync runs with default options, so verification, metadata restore
-  and the per-file rename/publish are included; progress is not wired.
+  and the per-file rename/publish are included; progress is not wired. Published copies are not
+  fsynced: content reaches the kernel like any buffered write (as with `cp` or `gio`) and the
+  rename still publishes atomically, so a crash right after a copy can leave writeback unflushed.
 - ubuntu-24.04 runners copy on ext4, so the branch's chain lands on `copy_file_range` (FICLONE is
   unsupported there); btrfs/XFS filesystems would take the atomic reflink and cannot be produced
   on the CI runner. Numbers are runner-to-runner comparable within one job only.

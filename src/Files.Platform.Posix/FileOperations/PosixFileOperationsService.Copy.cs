@@ -323,7 +323,9 @@ namespace Files.Platform.Posix.FileOperations
 					}
 
 					await output.FlushAsync(context.CancellationToken).ConfigureAwait(false);
-					output.Flush(true);
+					// Like cp or gio, content is left to kernel writeback: a per-file fsync costs a full journal
+					// commit per copied file and dominated small-file copies. The rename below still publishes
+					// atomically, so no partial destination is ever visible.
 					if (output.Length != copied)
 						throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The copied file does not have the expected size.", destination);
 					if (verifySource && (!PosixNative.TryStat((int)input.SafeFileHandle.DangerousGetHandle(), out var after) || !PosixNative.SameFileVersion(sourceStat, after) || (long)after.Size != copied))

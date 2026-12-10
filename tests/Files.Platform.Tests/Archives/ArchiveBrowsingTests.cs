@@ -155,6 +155,17 @@ namespace Files.Platform.Tests.Archives
 		}
 
 		[TestMethod]
+		public void ContainerPathSkipsRealDirectoriesWithArchiveNames()
+		{
+			// Upstream ab6c98519: the archive is the first path component that has an archive extension and isn't a folder
+			var folder = Directory.CreateDirectory(Path.Combine(root, "backup.zip", "v1.tar"));
+			var archive = Path.Combine(folder.FullName, "inner.zip");
+			File.WriteAllText(archive, "");
+
+			Assert.AreEqual(archive, FileExtensionHelpers.GetArchiveContainerPath(archive + "/a.txt"));
+		}
+
+		[TestMethod]
 		public async Task BrowseImplicitDirectoriesAndOpenMembers()
 		{
 			var path = Zip(("dir/sub/a.txt", "alpha"), ("empty/", ""), ("root.txt", "root"));

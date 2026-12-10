@@ -288,6 +288,7 @@ namespace Files.App
 					Ioc.Default.GetRequiredService<IAppThemeModeService>().SetAppThemeMode(this, callThemeModeChangedEvent: false);
 				}
 
+#if !DESKTOP_MACOS
 				if (SystemBackdrop is null && !OperatingSystem.IsLinux())
 				{
 					// Initialize the active material directly instead of transitioning from its inactive fallback.
@@ -295,6 +296,7 @@ namespace Files.App
 					backdrop.SetInputActive(true);
 					SystemBackdrop = backdrop;
 				}
+#endif
 
 				return rootFrame;
 			}
@@ -423,8 +425,10 @@ namespace Files.App
 		/// </summary>
 		internal Frame? EnsureRootFrame()
 		{
+#if !DESKTOP_MACOS
 			if (!OperatingSystem.IsLinux())
 				SystemBackdrop ??= new AppSystemBackdrop();
+#endif
 			return EnsureWindowIsInitialized();
 		}
 

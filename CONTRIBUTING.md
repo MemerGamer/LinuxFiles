@@ -16,17 +16,15 @@ Treat file operations, clipboard, drag/drop, previews, archives, settings persis
 
 ## Build and validation
 
-Install the .NET 10 SDK and [Linux desktop dependencies](.github/README.md#building-from-source). Linux builds default to the pinned Uno Wayland fork; obtain the public release packages before restoring. See [Wayland package setup](docs/linux-port/wayland-packages.md) and its publisher/build handoff. Run affected builds first, sequentially:
+Install the .NET 10 SDK and [Linux desktop dependencies](.github/README.md#building-from-source). Linux builds default to official Uno's native Wayland host; packages restore from nuget.org. Run affected builds first, sequentially:
 
 ```sh
-build/fetch-uno-wayland.sh
-build/clear-uno-wayland-cache.sh
 dotnet build src/Files.App -f net10.0-desktop
 dotnet build tests/Files.Platform.Tests
 dotnet test --project tests/Files.Platform.Tests/Files.Platform.Tests.csproj --no-build
 ```
 
-The build opt-out is `-p:UseUnoWayland=false` (also pass it to a separate restore); `scripts/linux/publish.sh --x11` publishes without the fork. Runtime `UNO_SKIA_HOST=x11|wayland|auto` selects a host in fork-enabled builds. Use a fresh package version for fork changes; never replace published NuGet packages.
+The Wayland opt-out is `-p:UseUnoWayland=false` (also pass it to a separate restore); `scripts/linux/publish.sh --x11` publishes without the Wayland host. Runtime `UNO_SKIA_HOST=x11|wayland|auto` selects a host in Wayland-enabled builds.
 
 Use `scripts/linux/headless-run.sh` for UI checks on a private Xvfb display with a throwaway home. It covers X11 fallback; native Wayland additionally needs a private nested/headless compositor and the checks in the Wayland handoff. Never launch checks against the user's display or alter desktop settings. Clean up started processes, inspect screenshots before sharing, and never commit private home data or screenshots. If the desktop toolchain is unavailable, use focused reference searches and state which checks were not run.
 

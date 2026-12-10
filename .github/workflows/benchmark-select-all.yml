@@ -44,10 +44,6 @@ jobs:
       with:
         global-json-file: global.json
 
-    #  7.2 official-Uno trial (#227): the fork downloader steps are removed; packages restore from nuget.org.
-    #  Restore them when reverting to the fork cohort: test-fetch-uno-wayland.py, fetch-uno-wayland.sh and
-    #  clear-uno-wayland-cache.sh before the first build.
-
     - name: Cache NuGet packages
       uses: actions/cache@v4
       with:

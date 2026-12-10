@@ -1,8 +1,8 @@
 # Clipboard and drag & drop of files (W-CLIP)
 
-Uno 6.7's X11 host cannot publish file lists on the clipboard (`X11ClipboardExtension` offers text, URI and HTML only) and
-`X11DragDropExtension.StartNativeDrag` throws `NotImplementedException`. Files uses its own X connection for clipboard file lists, and
-for outgoing drags when `FilesUnoX11NativeDrag=false` (the fork packages from `6.7.135-wayland.7` have Uno's own source, below).
+Uno's X11 host cannot publish file lists on the clipboard (`X11ClipboardExtension` offers text, URI and HTML only) and
+`X11DragDropExtension.StartNativeDrag` does not start an X11 drag. Files uses its own X connection for clipboard file lists, and
+for outgoing drags on X11 (`FilesUnoX11NativeDrag` defaults to `false`; the fork's X11 drag source was never upstreamed, see below).
 
 ## Pieces
 
@@ -49,17 +49,18 @@ handler exit the app (that was the reported crash). Uno then ends its own drag w
 
 ## Uno's own X11 drag source (`FilesUnoX11NativeDrag`)
 
-The MemerGamer/uno branch `wayland/host-x11dnd` gives Uno's X11 host an XDND v5 source, built like the Wayland host's
-outgoing drag: it takes the drag as soon as Uno's drag starts (`IImmediateDragDropExtension`), moves the pointer grab to a private
+This was fork-only (retired): the MemerGamer/uno branch `wayland/host-x11dnd` gave Uno's X11 host an XDND v5 source, built like the
+Wayland host's outgoing drag: it takes the drag as soon as Uno's drag starts (`IImmediateDragDropExtension`), moves the pointer grab to a private
 X connection (drag icon window from the DragView snapshot, copy/move/link/no-drop cursors, Escape and Shift/Ctrl through a keyboard
 grab), routes the pointer back into Uno while it is over the window the drag started in, and offers `text/uri-list` plus the text
 targets. Files then only has to put the file list into `e.Data`, as on Wayland (`DesktopFileDragHelper.StartDrag`).
 
-Packages from `6.7.135-wayland.7` (alpha8) contain it, and `FilesUnoX11NativeDrag` (Directory.Packages.props) defaults to
-`true`: `UNO_X11_NATIVE_DRAG` skips `StartExternalDrag` on X11. Build with `-p:FilesUnoX11NativeDrag=false` against older packages
-(up to `6.7.135-wayland.6`); Files then starts its own X11 drag source, and that path and `DesktopRuntimeGuards` stay for them.
+The fork packages from `6.7.135-wayland.7` (alpha8) on contained it, with `FilesUnoX11NativeDrag` (Directory.Packages.props)
+defaulting to `true`. The branch was never upstreamed, so since the move to official Uno (#247) the property defaults to `false`:
+Files always starts its own X11 drag source, and that path and `DesktopRuntimeGuards` stay. Flip it to `true` only if a future
+official build gains the source.
 
-Verified with a LinuxFiles build using `-p:FilesUnoX11NativeDrag=true` and the branch's `Uno.UI.Runtime.Skia.X11.dll`:
+Verified with a LinuxFiles build using `-p:FilesUnoX11NativeDrag=true` and the fork's `Uno.UI.Runtime.Skia.X11.dll`:
 - private Xvfb with a GTK3 drop target: copy, Shift move, Escape, a rejecting target (no-drop cursor), drop onto a folder in the
   same window, and out to the target and back into the window;
 - nested KWin with XWayland and a Wayland-native Dolphin: Copy Here from the drop menu, Shift move, Escape, out and back.
@@ -75,10 +76,11 @@ For incoming folder drops, Files uses the source's explicit Copy, Move, or Link 
 supported by the destination), or a single allowed action (`Copy`, `Move`, or `Link` when the destination supports it;
 otherwise rejected) when the source offers only one. When multiple actions are allowed without a single explicit request,
 Files preserves the pre-existing default (move on the same drive, copy across drives, copy for archives) so X11 does not
-regress: before `6.7.135-wayland.8` the Uno X11 host kept the `XdndPosition` request internal, so a dual-action source
-requesting Move arrived with `RequestedOperation = None` and `Copy | Move` allowed. From `6.7.135-wayland.8`
-(MemerGamer/uno#1) the X11 host exposes the XDND requested action on `DataView.RequestedOperation`, so an explicit Copy,
-Move or Link request from an X11 source is honoured; the default above remains for sources that send none. The Wayland host
+regress: the fork X11 hosts before `6.7.135-wayland.8` kept the `XdndPosition` request internal, so a dual-action source
+requesting Move arrived with `RequestedOperation = None` and `Copy | Move` allowed. Fork packages from `6.7.135-wayland.8`
+(MemerGamer/uno#1) on exposed the XDND requested action on `DataView.RequestedOperation`, so an explicit Copy,
+Move or Link request from an X11 source was honoured; official X11 builds do not expose the action, so the default above
+governs there. The Wayland host
 exposes `wl_data_offer.source_actions` and negotiates the action accepted by Files. `Ctrl` (Copy), `Shift` (Move), and
 `Alt` or `Ctrl+Shift` (Link) override the default when the host reports modifiers and the destination/offer supports that
 action (the native hosts do not generally report external source key states through `DragEventArgs.Modifiers`). The

@@ -72,9 +72,8 @@
     <PackageVersion Include="Markdig" Version="0.38.0" />
     <PackageVersion Include="ColorCode.Core" Version="2.0.15" />
   </ItemGroup>
-  <!--  Trial on official Uno (issue #227): 7.2.0-dev.4 is the first official build with the native Wayland
-       host (upstream 1ee31e1806). The fork packages (MemerGamer/uno) are gone; nuget.wayland.config,
-       build/fetch-uno-wayland.sh and the pin file are inert leftovers kept for an easy revert.  -->
+  <!--  Official Uno (issue #227): 7.2.0-dev.4 is the first official build with the native Wayland host
+       (upstream 1ee31e1806); packages restore from nuget.org.  -->
   <PropertyGroup>
     <UnoWaylandVersion Condition="'$(UnoWaylandVersion)' == ''">7.2.0-dev.4</UnoWaylandVersion>
     <!--  The fork's X11 drag-out to other apps (wayland/host-x11dnd) is not upstream yet (official X11 host
@@ -87,7 +86,7 @@
   <!--  No Uno.Sdk 7.2 dev exists on nuget.org yet, so global.json stays on Uno.Sdk 7.1.0-dev.63, whose
        manifest expects Uno.WinUI 7.1.0-dev.701; its UNOB0004/UNOB0005 version check would reject the 7.2
        cohort. Runs before UnoSdkVersionCheck evaluates its condition (the only user of PkgUno_WinUI);
-       emptying the property skips the whole check. Revert this target together with the fork pins.  -->
+       emptying the property skips the whole check.  -->
   <Target Name="_FilesAllowUnoWaylandPackages" BeforeTargets="BeforeBuild;ResolveReferences" Condition="'$(UsingUnoSdk)' == 'true' And $([System.IO.Path]::GetFileName($(PkgUno_WinUI))) == '$(UnoWaylandVersion)'">
     <PropertyGroup>
       <PkgUno_WinUI />

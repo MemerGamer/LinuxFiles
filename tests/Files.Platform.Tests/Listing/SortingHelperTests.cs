@@ -88,6 +88,29 @@ namespace Files.Platform.Tests.Listing
 			=> AssertNewOrderMatchesLegacy(SortOption.FileTag);
 
 		[TestMethod]
+		public void Order_ByFileTag_UsesTheFirstShownTag()
+		{
+			// Upstream 6d34292a0: the assigned order of an item's tags doesn't matter, only the tag list order does
+			var previous = SortingHelper.TagOrderProvider;
+			try
+			{
+				SortingHelper.TagOrderProvider = () => new Dictionary<string, int> { ["a"] = 0, ["b"] = 1, ["c"] = 2 };
+				var onlyB = MakeItem(name: "a.txt", size: 1, modified: BaseTime, tags: new[] { "b" });
+				var cThenA = MakeItem(name: "z.txt", size: 1, modified: BaseTime, tags: new[] { "c", "a" });
+
+				var ordered = SortingHelper.OrderFileList([onlyB, cThenA], SortOption.FileTag, SortDirection.Ascending, true, false).ToList();
+				CollectionAssert.AreEqual(new[] { cThenA, onlyB }, ordered);
+
+				var compare = SortingHelper.GetSortComparison(SortOption.FileTag, SortDirection.Ascending, true, false);
+				Assert.IsTrue(compare(cThenA, onlyB) < 0);
+			}
+			finally
+			{
+				SortingHelper.TagOrderProvider = previous;
+			}
+		}
+
+		[TestMethod]
 		public void Order_MatchesLegacyChain_ForPath()
 			=> AssertNewOrderMatchesLegacy(SortOption.Path);
 

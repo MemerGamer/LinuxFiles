@@ -48,6 +48,11 @@ drag (7-15 of 118 configures vs 4-6) and records layout 20.7 -> 16.0-17.3 ms med
 pacing gain (3.6 ms per sampled step on an X11-only artifact) did not reproduce on the combined wayland.9 head
 (MemerGamer/uno#2).
 
+Follow-up (2026-12-11, official Uno 7.2.0-dev.4, dispatchable CI benchmark): the stale fork-era resize numbers are
+superseded by [investigations/resize-benchmark.md](resize-benchmark.md) — headless frame-submission gaps stay at the
+33 ms capture tick in Details, Grid and burst pacing, the UI-thread stall probe records nothing during Details resize,
+and the forced root relayout in `WindowEx.AppWindow_Changed` is a no-op (~0.01 ms median over hundreds of resize events).
+
 ## Findings
 
 1. **Rendering backend.** `RenderingBackendSelector` picks Uno's software renderer when no GPU node exists or

@@ -78,6 +78,8 @@ jobs:
           /tmp/lf-bench/out/run-*/app.log
           /tmp/lf-bench/out/run-*/timing.jsonl
           /tmp/lf-bench/out/run-*/frames.md5
+          /tmp/lf-bench/out/run-*/ffmpeg-capture.log
+          /tmp/lf-bench/out/run-*/xvfb.log
           /tmp/lf-bench/out/run-*/final.png
           /tmp/lf-bench/out/summary.md
         if-no-files-found: warn

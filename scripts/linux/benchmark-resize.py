@@ -135,10 +135,11 @@ def start_capture(rundir):
 	md5_path = rundir / "frames.md5"
 	capture_start = time.time()
 	handle = open(md5_path, "wb")
+	capture_log = open(rundir / "ffmpeg-capture.log", "wb")
 	proc = subprocess.Popen(
 		["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "x11grab", "-framerate", str(CAPTURE_FPS),
 		 "-video_size", SCREEN, "-i", os.environ["DISPLAY"], "-f", "framemd5", "-"],
-		stdout=handle, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+		stdout=handle, stderr=capture_log, stdin=subprocess.DEVNULL)
 	return proc, handle, capture_start, md5_path
 
 
@@ -150,7 +151,6 @@ def stop_capture(proc, handle):
 		proc.kill()
 		proc.wait(timeout=15)
 	handle.close()
-
 
 def window_geometry(window_id):
 	result = xdotool("getwindowgeometry", "--shell", window_id)
@@ -471,7 +471,7 @@ def main():
 	if command == "seed":
 		seed(arguments[0], int(arguments[1]))
 	elif command == "measure":
-		measure(arguments[0], arguments[1], arguments[2], arguments[3], int(arguments[4]))
+		measure(Path(arguments[0]), arguments[1], Path(arguments[2]), arguments[3], int(arguments[4]))
 	else:
 		raise SystemExit(f"unknown subcommand {command}")
 	return 0

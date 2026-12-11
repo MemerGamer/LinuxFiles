@@ -72,8 +72,12 @@ namespace Files.App.Data.Items
 
 		private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
 		{
+			using var configureTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("resize.configure", true);
 			if (!args.DidSizeChange || relayoutQueued)
+			{
+				configureTrace.Complete("skipped");
 				return;
+			}
 
 			relayoutQueued = true;
 			DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -81,6 +85,9 @@ namespace Files.App.Data.Items
 				relayoutQueued = false;
 				if (base.Content is FrameworkElement root)
 				{
+					// Traced so the resize benchmark (scripts/linux/benchmark-resize.py) can attribute
+					// UI-thread cost to this forced synchronous pass (issue #162)
+					using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("resize.relayout", true);
 					root.InvalidateMeasure();
 					root.InvalidateArrange();
 					root.UpdateLayout();

@@ -1,0 +1,85 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Headless window-resize benchmark for the Linux desktop app (issue #162; workflow_dispatch only).
+# A synthetic drag (4 shrink/grow cycles of 40 xdotool windowsize steps, ~12 ms apart) resizes the
+# main window over a seeded 1,500-item Details folder on a private Xvfb display while one
+# background ffmpeg x11grab framemd5 capture runs at 30 fps. scripts/linux/benchmark-resize.py
+# reports frame-submission gaps (p50/p95/max per cycle), the UI-thread stall probe records inside
+# the resize window and the traced resize.configure / resize.relayout scopes. Runner numbers are
+# not directly comparable with the local (Ryzen 7 5800X) cohorts in
+# docs/linux-port/investigations/ui-slowness.md.
+
+name: Resize benchmark (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'bench/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resize-benchmark
+  cancel-in-progress: false
+
+jobs:
+
+  benchmark-resize:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Install headless benchmark dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus xdotool libgl1 libgl1-mesa-dri
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.App (Debug desktop)
+      run: dotnet build src/Files.App/Files.App.csproj -f net10.0-desktop -m:1 /nodeReuse:false
+
+    - name: Run the resize benchmark
+      run: |
+        # Ubuntu's ffmpeg reads a byte from inherited stdin when run without -nostdin (see
+        # benchmark-select-all.yml); the measured app is untouched, this only fixes the harness.
+        sed -i 's/ffmpeg -loglevel error/ffmpeg -nostdin -loglevel error/' scripts/linux/headless-run.sh
+        python3 scripts/linux/benchmark-resize.py --output /tmp/lf-bench/out
+
+    - name: Summarise into the job summary
+      if: always()
+      run: python3 scripts/linux/benchmark-resize.py --summarize --output /tmp/lf-bench/out >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload benchmark evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: resize-benchmark
+        path: |
+          /tmp/lf-bench/out/run-*/app.log
+          /tmp/lf-bench/out/run-*/timing.jsonl
+          /tmp/lf-bench/out/run-*/frames.md5
+          /tmp/lf-bench/out/run-*/ffmpeg-capture.log
+          /tmp/lf-bench/out/run-*/xvfb.log
+          /tmp/lf-bench/out/run-*/final.png
+          /tmp/lf-bench/out/summary.md
+        if-no-files-found: warn

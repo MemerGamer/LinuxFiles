@@ -43,8 +43,9 @@ namespace Files.App.Utils.Storage
 	public sealed class SelectedItemsBatch
 	{
 		// Resolved once per process; null when the runtime's private shape is not what we expect.
+		// Collection<T> declares "items" as IList<T> (it holds a List<T> at runtime).
 		private static readonly FieldInfo? InnerListField =
-			FindField(typeof(ObservableCollection<object>), "items", typeof(List<object>));
+			FindField(typeof(ObservableCollection<object>), "items", typeof(IList<object>));
 
 		private static readonly FieldInfo? CollectionChangedField =
 			FindField(typeof(ObservableCollection<object>), "CollectionChanged", typeof(NotifyCollectionChangedEventHandler));

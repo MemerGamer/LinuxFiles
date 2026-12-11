@@ -199,3 +199,44 @@ jobs:
           /tmp/lf-bench/out/summary.txt
           /tmp/lf-bench/out/*.png
         if-no-files-found: warn
+
+  # Same checks as ci-linux's platform-test step, on a separate runner so it cannot
+  # touch the measured job. Perf branches pushed from environments where the ci-linux
+  # push trigger does not fire still get their tests built and run this way.
+  validate-platform-tests:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: benchmark-select-all
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build and test platform test projects (if any)
+      shell: bash
+      run: |
+        shopt -s nullglob
+        projects=(tests/*.Platform.Tests/*.csproj tests/*.Linux.Tests/*.csproj)
+        if [ ${#projects[@]} -eq 0 ]; then
+          echo "No platform test projects found; skipping."
+          exit 0
+        fi
+        for project in "${projects[@]}"; do
+          dotnet build "$project" -c Release -warnaserror
+          dotnet test --project "$project" -c Release --no-build
+        done

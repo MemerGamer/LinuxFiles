@@ -22,7 +22,6 @@ Runner numbers are not directly comparable with the local (Ryzen 7 5800X) cohort
 docs/linux-port/investigations/ui-slowness.md.
 """
 
-import argparse
 import json
 import math
 import os
@@ -452,24 +451,29 @@ def summarize(output):
 
 
 def main():
-	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--output", type=Path, default=Path("/tmp/lf-bench/out"))
-	parser.add_argument("--summarize", action="store_true")
-	parser.add_argument("args", nargs="*", help="subcommand arguments: seed HOME COUNT | measure JSONL TARGET RUNDIR APPLOG RUN")
-	known, rest = parser.parse_known_args()
-	if known.summarize:
-		summarize(known.output)
+	# Explicit argv handling: argparse with nargs="*" swallowed the subcommand into known.args and
+	# left the rest empty, so the exec'd "measure"/"seed" invocations fell through into
+	# run_benchmark and recursed (each level launching another headless-run.sh)
+	argv = sys.argv[1:]
+	output = Path("/tmp/lf-bench/out")
+	if "--output" in argv:
+		index = argv.index("--output")
+		output = Path(argv[index + 1])
+		del argv[index:index + 2]
+	if "--summarize" in argv:
+		argv.remove("--summarize")
+		summarize(output)
 		return 0
-	if not rest:
-		failures = run_benchmark(known.output, RUNS)
+	if not argv:
+		failures = run_benchmark(output, RUNS)
 		return 1 if failures == RUNS else 0
-	command, *arguments = rest
+	command, *arguments = argv
 	if command == "seed":
 		seed(arguments[0], int(arguments[1]))
 	elif command == "measure":
 		measure(arguments[0], arguments[1], arguments[2], arguments[3], int(arguments[4]))
 	else:
-		parser.error(f"unknown subcommand {command}")
+		raise SystemExit(f"unknown subcommand {command}")
 	return 0
 
 

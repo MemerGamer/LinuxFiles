@@ -306,22 +306,27 @@ namespace Files.App.Views.Layouts
 			var removed = ListViewBase.SelectedItems.ToList();
 			if (removed.Count > 0 && ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended)
 			{
+				if (!IsRangeSelectionImplemented)
+				{
+					// Official Uno: no working DeselectRange. SelectedItems.Clear() would raise one Reset whose
+					// handler resolves an items-source lookup per removed item; ApplyBulkSelection replaces the
+					// whole list with one collection notification instead.
+					ApplyBulkSelection([], removed, "clear-selection");
+					return;
+				}
+
 				isApplyingBulkSelection = true;
 				try
 				{
 					using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
 						? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("clear-selection.control-mutation", DispatcherQueue.HasThreadAccess)
 						: default;
-					// Official Uno handles the Clear() Reset by filtering the old selection through items-source
-					// Contains and looking up each removed item's container.
 					using var lookup = BeginItemsSourceIndexLookup();
 					// The fork's DeselectRange (Uno 6.7.135-wayland.11) clears the flat item space in one pass
-					// and raises a single SelectionChanged, while SelectedItems.Clear() removes items one by
-					// one. On the desktop grouped path the range also passes over the synthesized headers,
-					// which are never selected, so they cannot change.
-					if (IsRangeSelectionImplemented)
-						ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
-					// DeselectRange only reaches items still in Items (and is a no-op on official Uno); drop anything left over.
+					// and raises a single SelectionChanged. On the desktop grouped path the range also passes
+					// over the synthesized headers, which are never selected, so they cannot change.
+					ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
+					// Drop anything DeselectRange missed (synthesized headers are never selected).
 					if (ListViewBase.SelectedItems.Count > 0)
 						ListViewBase.SelectedItems.Clear();
 				}
@@ -372,11 +377,19 @@ namespace Files.App.Views.Layouts
 					? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin($"{operation}.control-mutation", DispatcherQueue.HasThreadAccess)
 					: default;
 				using var lookup = BeginItemsSourceIndexLookup();
-				if (removed.Count != 0)
-					ListViewBase.SelectedItems.Clear();
+				if (ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended
+					&& TryApplySelectionBySingleNotification(added, removed))
+				{
+					// The whole list was replaced with one collection notification.
+				}
+				else
+				{
+					if (removed.Count != 0)
+						ListViewBase.SelectedItems.Clear();
 
-				foreach (var item in added)
-					ListViewBase.SelectedItems.Add(item);
+					foreach (var item in added)
+						ListViewBase.SelectedItems.Add(item);
+				}
 			}
 			finally
 			{
@@ -384,6 +397,70 @@ namespace Files.App.Views.Layouts
 			}
 
 			RaiseAggregateSelectionChanged(removed, added, operation);
+		}
+
+		/// <summary>
+		/// Replaces ListViewBase.SelectedItems with the final selection through one collection notification
+		/// instead of one SelectedItems mutation per item. Official Uno (7.2, Skia) has no working
+		/// SelectAll/SelectRange, and its per-mutation handler re-copies the whole selection and resolves a
+		/// ContainerFromItem-style scan (linear over the realized containers) per item, which makes an
+		/// n-item bulk selection O(n²) even with the items-source index lookup open. The handler derives its
+		/// container bookkeeping from the notification's items rather than from the collection, so the
+		/// notification carries only the realized containers' items; unrealized items have no container to
+		/// update and are picked up by container preparation from SelectedItems when scrolled into view.
+		/// Returns false when the caller should keep the per-item mutation (internals unavailable).
+		/// </summary>
+		private bool TryApplySelectionBySingleNotification(List<object> added, List<object> removed)
+		{
+			var batch = SelectedItemsBatch.Begin(ListViewBase.SelectedItems as ObservableCollection<object>, ListViewBase);
+			if (batch is null)
+				return false;
+
+			var addedSet = added.Count > 0 ? added.ToHashSet(ReferenceEqualityComparer.Instance) : null;
+			var removedSet = removed.Count > 0 ? removed.ToHashSet(ReferenceEqualityComparer.Instance) : null;
+			var selectedSet = ListViewBase.SelectedItems.ToHashSet(ReferenceEqualityComparer.Instance);
+
+			// Final selection in flat item order: keep what stays selected, drop what is removed. Synthesized
+			// group headers are never part of the selection.
+			List<object> finalSelection = [];
+			foreach (var item in ListViewBase.Items)
+			{
+				if (item is not ListedItem)
+					continue;
+
+				if (removedSet?.Contains(item) != true
+					&& (addedSet?.Contains(item) == true || selectedSet.Contains(item)))
+				{
+					finalSelection.Add(item);
+				}
+			}
+
+			// Realized containers mirror the items the notification describes.
+			List<object> notificationAdded = [];
+			List<object> notificationRemoved = [];
+			if (ListViewBase.ItemsPanelRoot is { } panel)
+			{
+				foreach (var child in panel.Children)
+				{
+					var item = ListViewBase.ItemFromContainer(child);
+					if (item is null)
+						continue;
+
+					if (addedSet?.Contains(item) == true)
+						notificationAdded.Add(item);
+					else if (removedSet?.Contains(item) == true)
+						notificationRemoved.Add(item);
+				}
+			}
+
+			// Keep at least one item per populated side so the subscriber still runs its bookkeeping when
+			// nothing is realized; unrealized items fail the container lookups harmlessly.
+			if (notificationAdded.Count == 0 && added.Count > 0)
+				notificationAdded.Add(added[0]);
+			if (notificationRemoved.Count == 0 && removed.Count > 0)
+				notificationRemoved.Add(removed[0]);
+
+			return batch.Complete(finalSelection, notificationAdded, notificationRemoved);
 		}
 
 		private void RaiseAggregateSelectionChanged(List<object> removed, List<object> added, string operation)

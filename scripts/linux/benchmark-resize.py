@@ -58,9 +58,16 @@ TRACE_PATTERN = re.compile(r"\[files-trace\] id=\d+ parent=-?\d+ operation=(\S+)
 STALL_PATTERN = re.compile(r"\[files-ui\] t=(\d+) stall-ms=([0-9.]+)")
 
 
-def xdotool(*args, check=True):
-	return subprocess.run(["xdotool", *args], check=check, stdin=subprocess.DEVNULL,
-						  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+def xdotool(*args, check=True, timeout=30):
+	"""Every call is time-bounded: a stuck xdotool must not hang the exec'd measure helper, whose
+	own death is what lets headless-run.sh (and its 300 s `timeout` wrapper) move on."""
+	try:
+		return subprocess.run(["xdotool", *args], check=check, timeout=timeout,
+							  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+	except subprocess.TimeoutExpired:
+		if check:
+			raise
+		return None
 
 
 def frame_md5():
@@ -68,7 +75,7 @@ def frame_md5():
 	result = subprocess.run(
 		["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "x11grab", "-video_size", SCREEN,
 		 "-i", os.environ["DISPLAY"], "-frames:v", "1", "-f", "md5", "-"],
-		stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+		stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=60)
 	return result.stdout.decode().strip().removeprefix("MD5:").strip()
 
 
@@ -105,7 +112,9 @@ def wait_settled(deadline_seconds, minimum_change=True):
 
 def navigate_to(target):
 	window_id = wait_for_window()
-	xdotool("windowfocus", "--sync", window_id)
+	# No --sync here: xdotool windowfocus --sync can block forever with no window manager on the
+	# private display, which once hung a whole runner job past its 45-minute limit
+	xdotool("windowfocus", window_id)
 	time.sleep(1.0)
 	wait_settled(SETTLE_DEADLINE, minimum_change=False)
 	xdotool("key", "ctrl+l")
@@ -255,6 +264,11 @@ def write_record(jsonl, record):
 
 
 def measure(jsonl, target, rundir, applog, run):
+	# Watchdog: headless-run.sh's actions loop waits on this exec'd helper, and its `timeout 300s`
+	# wrapper cannot kill it through the subshell; if any call below wedges, exit hard so the
+	# run is at least marked failed and later runs still execute
+	signal.signal(signal.SIGALRM, lambda *_: os._exit(97))
+	signal.alarm(240)
 	window_id = navigate_to(target)
 	width, height = window_geometry(window_id)
 	write_record(jsonl, {"run": run, "kind": "meta", "window": f"{width}x{height}", "items": COUNT})

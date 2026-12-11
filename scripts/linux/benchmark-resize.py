@@ -39,6 +39,8 @@ COUNT = 1500
 SCREEN = "1600x1000"
 CAPTURE_FPS = 30
 RESIZE_CYCLES = 4
+GRID_CYCLES = 2
+BURST_CYCLES = 2
 STEPS_PER_ROUND = 40
 STEP_SLEEP = 0.012
 IDLE_SECONDS = 2.0
@@ -158,26 +160,27 @@ def window_geometry(window_id):
 	return int(values["WIDTH"]), int(values["HEIGHT"])
 
 
-def resize_round(window_id, width_from, height_from, dx, dy):
-	"""STEPS_PER_ROUND windowsize steps of (dx, dy) each, ~STEP_SLEEP apart; returns wall window."""
+def resize_round(window_id, width_from, height_from, dx, dy, step_sleep=STEP_SLEEP):
+	"""STEPS_PER_ROUND windowsize steps of (dx, dy) each; step_sleep 0 makes a burst."""
 	steps = 0
 	start = time.time()
 	for index in range(1, STEPS_PER_ROUND + 1):
 		xdotool("windowsize", window_id, str(width_from + index * dx), str(height_from + index * dy))
 		steps += 1
-		time.sleep(STEP_SLEEP)
+		if step_sleep:
+			time.sleep(step_sleep)
 	return start, time.time(), steps
 
 
-def run_resize_cycles(window_id, width, height):
-	"""RESIZE_CYCLES shrink/grow cycles; returns the list of (start, end, steps) wall windows."""
-	cycles = []
-	for _ in range(RESIZE_CYCLES):
-		start, mid, steps_down = resize_round(window_id, width, height, -SHRINK_X_TOTAL // STEPS_PER_ROUND, -SHRINK_Y_TOTAL // STEPS_PER_ROUND)
-		_, end, steps_up = resize_round(window_id, width - SHRINK_X_TOTAL, height - SHRINK_Y_TOTAL, SHRINK_X_TOTAL // STEPS_PER_ROUND, SHRINK_Y_TOTAL // STEPS_PER_ROUND)
-		cycles.append((start, end, steps_down + steps_up))
+def run_resize_cycles(window_id, width, height, cycles=RESIZE_CYCLES, step_sleep=STEP_SLEEP):
+	"""Shrink/grow cycles; returns the list of (start, end, steps) wall windows."""
+	cycles_out = []
+	for _ in range(cycles):
+		start, _, steps_down = resize_round(window_id, width, height, -SHRINK_X_TOTAL // STEPS_PER_ROUND, -SHRINK_Y_TOTAL // STEPS_PER_ROUND, step_sleep)
+		_, end, steps_up = resize_round(window_id, width - SHRINK_X_TOTAL, height - SHRINK_Y_TOTAL, SHRINK_X_TOTAL // STEPS_PER_ROUND, SHRINK_Y_TOTAL // STEPS_PER_ROUND, step_sleep)
+		cycles_out.append((start, end, steps_down + steps_up))
 		time.sleep(0.5)
-	return cycles
+	return cycles_out
 
 
 def parse_framemd5(path):
@@ -286,7 +289,20 @@ def measure(jsonl, target, rundir, applog, run):
 		idle_start = time.time()
 		time.sleep(IDLE_SECONDS)
 		idle_end = time.time()
-		cycles = run_resize_cycles(window_id, width, height)
+		phase_sets = {}
+		phase_sets["details"] = run_resize_cycles(window_id, width, height)
+		# Grid mode: AdaptiveGridView recalculates its columns on every width change, so a drag
+		# exercises a different relayout path than Details
+		xdotool("key", "ctrl+shift+4")
+		time.sleep(2.0)
+		wait_settled(SETTLE_DEADLINE, minimum_change=False)
+		phase_sets["grid"] = run_resize_cycles(window_id, width, height, cycles=GRID_CYCLES)
+		# Burst: no sleep between steps, so configure events stream as fast as xdotool can send
+		# them, approximating a real drag's pacing
+		xdotool("key", "ctrl+shift+1")
+		time.sleep(2.0)
+		wait_settled(SETTLE_DEADLINE, minimum_change=False)
+		phase_sets["burst"] = run_resize_cycles(window_id, width, height, cycles=BURST_CYCLES, step_sleep=0.0)
 		phases_end = time.time()
 		time.sleep(0.5)
 	finally:
@@ -298,36 +314,41 @@ def measure(jsonl, target, rundir, applog, run):
 						 "distinct_frames": idle_distinct, "gap_ms_p50": round(pct(gaps, 0.5), 1),
 						 "gap_ms_p95": round(pct(gaps, 0.95), 1), "gap_ms_max": round(max(gaps), 1) if gaps else 0.0})
 
-	aggregated = []
-	total_steps = 0
-	total_seconds = 0.0
-	for index, (start, end, steps) in enumerate(cycles, start=1):
-		gaps, distinct = gaps_for_window(frames, capture_start, start, end)
-		total_steps += steps
-		total_seconds += end - start
-		write_record(jsonl, {"run": run, "kind": "gaps", "phase": f"cycle-{index}",
-							 "seconds": round(end - start, 2), "steps_sent": steps,
-							 "distinct_frames": distinct, "n_gaps": len(gaps),
-							 "gap_ms_p50": round(pct(gaps, 0.5), 1), "gap_ms_p95": round(pct(gaps, 0.95), 1),
-							 "gap_ms_max": round(max(gaps), 1) if gaps else 0.0})
-		aggregated.extend(gaps)
-
 	stalls, traces = parse_app_log(applog)
-	resize_window = (cycles[0][0], cycles[-1][1])
-	resize_stalls = [lateness for timestamp, lateness in stalls if resize_window[0] * 1000 <= timestamp <= resize_window[1] * 1000]
-	write_record(jsonl, {"run": run, "kind": "stalls", "count": len(resize_stalls),
-						 "sum_ms": round(sum(resize_stalls), 1), "ms_p95": round(pct(resize_stalls, 0.95), 1),
-						 "ms_max": round(max(resize_stalls), 1) if resize_stalls else 0.0})
+	for set_name, set_cycles in phase_sets.items():
+		aggregated = []
+		distinct_total = 0
+		total_steps = 0
+		total_seconds = 0.0
+		for index, (start, end, steps) in enumerate(set_cycles, start=1):
+			gaps, distinct = gaps_for_window(frames, capture_start, start, end)
+			total_steps += steps
+			total_seconds += end - start
+			write_record(jsonl, {"run": run, "kind": "cycle", "set": set_name, "phase": f"{set_name}-cycle-{index}",
+								 "seconds": round(end - start, 2), "steps_sent": steps,
+								 "distinct_frames": distinct, "n_gaps": len(gaps),
+								 "gap_ms_p50": round(pct(gaps, 0.5), 1), "gap_ms_p95": round(pct(gaps, 0.95), 1),
+								 "gap_ms_max": round(max(gaps), 1) if gaps else 0.0})
+			aggregated.extend(gaps)
+			distinct_total += distinct
+		set_stalls = [lateness for timestamp, lateness in stalls
+					   if any(set_start * 1000 <= timestamp <= set_end * 1000 for set_start, set_end, _ in set_cycles)]
+		write_record(jsonl, {"run": run, "kind": "gaps", "phase": set_name,
+							 "seconds": round(total_seconds, 2), "steps_sent": total_steps,
+							 "distinct_frames": distinct_total,
+							 "gap_ms_p50": round(pct(aggregated, 0.5), 1), "gap_ms_p95": round(pct(aggregated, 0.95), 1),
+							 "gap_ms_max": round(max(aggregated), 1) if aggregated else 0.0})
+		write_record(jsonl, {"run": run, "kind": "stalls", "phase": set_name, "count": len(set_stalls),
+							 "sum_ms": round(sum(set_stalls), 1), "ms_p95": round(pct(set_stalls, 0.95), 1),
+							 "ms_max": round(max(set_stalls), 1) if set_stalls else 0.0})
 
 	for operation in sorted(traces):
 		stats = trace_stats(traces[operation])
 		write_record(jsonl, {"run": run, "kind": "trace", "operation": operation, **{key: round(value, 2) if isinstance(value, float) else value for key, value in stats.items()}})
 
-	distinct_total = sum(entry[1] for entry in (gaps_for_window(frames, capture_start, start, end) for start, end, _ in cycles))
-	submit_rate = distinct_total / total_seconds if total_seconds else 0.0
 	write_record(jsonl, {"run": run, "kind": "summary", "steps_sent": total_steps,
 						 "resize_seconds": round(total_seconds, 2), "distinct_frames": distinct_total,
-						 "submit_rate_hz": round(submit_rate, 1),
+						 "submit_rate_hz": round(distinct_total / total_seconds, 1) if total_seconds else 0.0,
 						 "gap_ms_p50": round(pct(aggregated, 0.5), 1), "gap_ms_p95": round(pct(aggregated, 0.95), 1),
 						 "gap_ms_max": round(max(aggregated), 1) if aggregated else 0.0})
 
@@ -414,24 +435,28 @@ def summarize(output):
 				grouped.setdefault(key, []).append(record)
 		lines.append(f"### {label}")
 		lines.append("")
-		lines.append("| phase | runs | p50 | p95 | max |")
-		lines.append("| --- | --- | --- | --- | --- |")
+		lines.append("| phase | runs | p50 | p95 | max | distinct frames (median) |")
+		lines.append("| --- | --- | --- | --- | --- | --- |")
 		for key in sorted(grouped):
 			entries = grouped[key]
+			distinct = statistics.median(entry.get("distinct_frames", 0) for entry in entries)
 			lines.append(f"| {key} | {len(entries)} | "
 						 f"{statistics.median(entry['gap_ms_p50'] for entry in entries):.1f} | "
 						 f"{statistics.median(entry['gap_ms_p95'] for entry in entries):.1f} | "
-						 f"{max(entry['gap_ms_max'] for entry in entries):.1f} |")
+						 f"{max(entry['gap_ms_max'] for entry in entries):.1f} | {distinct:.0f} |")
 		lines.append("")
 
 	stalls = [record for record in records if record["kind"] == "stalls"]
 	if stalls:
 		lines += ["### UI-thread stall probe during resize (ms)", "",
-				  "| runs | count (median) | sum (median) | p95 (median) | max |", "| --- | --- | --- | --- | --- |",
-				  f"| {len(stalls)} | {statistics.median(entry['count'] for entry in stalls):.0f} | "
-				  f"{statistics.median(entry['sum_ms'] for entry in stalls):.1f} | "
-				  f"{statistics.median(entry['ms_p95'] for entry in stalls):.1f} | "
-				  f"{max(entry['ms_max'] for entry in stalls):.1f} |", ""]
+				  "| phase | count (median) | sum (median) | p95 (median) | max |", "| --- | --- | --- | --- | --- |"]
+		for phase in sorted({record["phase"] for record in stalls}):
+			entries = [record for record in stalls if record["phase"] == phase]
+			lines.append(f"| {phase} | {statistics.median(entry['count'] for entry in entries):.0f} | "
+						 f"{statistics.median(entry['sum_ms'] for entry in entries):.1f} | "
+						 f"{statistics.median(entry['ms_p95'] for entry in entries):.1f} | "
+						 f"{max(entry['ms_max'] for entry in entries):.1f} |")
+		lines.append("")
 
 	traces = [record for record in records if record["kind"] == "trace"]
 	if traces:

@@ -181,18 +181,24 @@ def run_resize_cycles(window_id, width, height):
 
 
 def parse_framemd5(path):
+	"""Lines are `stream#, dts, pts, duration, size, hash` (Lavf60, Ubuntu 24.04); pts is an
+	integer in the stream timebase, read from the #tb header (1/30 for x11grab at CAPTURE_FPS)."""
 	frames = []
+	timebase = 1.0 / CAPTURE_FPS
 	try:
 		with open(path, errors="replace") as handle:
 			for line in handle:
+				if line.startswith("#tb"):
+					match = re.search(r"1/(\d+)", line)
+					if match:
+						timebase = 1.0 / float(match[1])
 				if line.startswith("#") or not line.strip():
 					continue
 				cols = [col.strip() for col in line.split(",")]
-				# frame, media_type, stream, pts, pts_time, checksum count, checksum
 				if len(cols) < 6:
 					continue
 				try:
-					pts_time = float(cols[4])
+					pts_time = float(cols[2]) * timebase
 				except ValueError:
 					continue
 				frames.append((pts_time, cols[-1].split()[0].lower()))
@@ -269,6 +275,9 @@ def measure(jsonl, target, rundir, applog, run):
 	signal.signal(signal.SIGALRM, lambda *_: os._exit(97))
 	signal.alarm(240)
 	window_id = navigate_to(target)
+	# Let the tail of the navigation's icon hydration settle so the idle control window really
+	# measures idle
+	time.sleep(1.5)
 	width, height = window_geometry(window_id)
 	write_record(jsonl, {"run": run, "kind": "meta", "window": f"{width}x{height}", "items": COUNT})
 

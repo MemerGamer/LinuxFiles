@@ -110,20 +110,26 @@ namespace Files.App.Utils.Storage
 			for (var i = 0; i < finalContents.Count; i++)
 				_innerList.Add(finalContents[i]);
 
+			// The IList-taking ctor overloads only apply to types implementing the NON-generic IList;
+			// an IList<object> argument silently binds to the single-item (object) overloads and the whole
+			// list would reach the subscriber wrapped as one changed item. object[] implements IList.
+			object[] newItems = notificationNewItems.Cast<object>().ToArray();
+			object[] oldItems = notificationOldItems.Cast<object>().ToArray();
+
 			NotifyCollectionChangedEventArgs args;
-			if (notificationNewItems.Count > 0 && notificationOldItems.Count > 0)
+			if (newItems.Length > 0 && oldItems.Length > 0)
 			{
-				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, notificationNewItems, notificationOldItems);
+				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, newItems, oldItems);
 			}
-			else if (notificationNewItems.Count > 0)
+			else if (newItems.Length > 0)
 			{
-				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, notificationNewItems);
+				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, newItems);
 			}
 			else
 			{
 				// Removals only (and the empty case): describe the removals so the subscriber updates
 				// the realized containers; with neither list populated nothing observed changes anyway.
-				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, notificationOldItems, -1);
+				args = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, oldItems, -1);
 			}
 
 			// Deliver the one notification to every subscriber exactly like the collection itself would.

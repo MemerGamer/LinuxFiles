@@ -73,6 +73,7 @@ namespace Files.Platform.Tests.Listing
 			var final = new List<object> { "c", "d", "e" };
 			var notificationNew = new List<object> { "d", "e" };
 			var notificationOld = new List<object> { "a", "b" };
+			subscriber.Events.Clear(); // the setup notifications are not under test
 
 			var batch = SelectedItemsBatch.Begin(collection, subscriber)!;
 			Assert.IsTrue(batch.Complete(final, notificationNew, notificationOld));
@@ -117,6 +118,7 @@ namespace Files.Platform.Tests.Listing
 			Fill(collection, "a", "b", "c");
 
 			var notificationOld = new List<object> { "a", "b" };
+			subscriber.Events.Clear(); // the setup notifications are not under test
 
 			var batch = SelectedItemsBatch.Begin(collection, subscriber)!;
 			Assert.IsTrue(batch.Complete(new List<object> { "c" }, new List<object>(), notificationOld));
@@ -172,6 +174,7 @@ namespace Files.Platform.Tests.Listing
 				final.Add($"item-{i}");
 
 			var batch = SelectedItemsBatch.Begin(collection, subscriber)!;
+			subscriber.Events.Clear(); // the setup notifications are not under test
 			Assert.IsTrue(batch.Complete(final, new List<object> { final[0] }, new List<object> { "old-1" }));
 
 			CollectionAssert.AreEqual(final, collection.ToList());

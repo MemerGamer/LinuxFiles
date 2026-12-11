@@ -59,6 +59,40 @@ Local cohort, same harness as the 2026-12-08 baseline above (before on `main`, a
 - CI cohort (run 47940926010 on `bench/invert-clear`): clear-selection **460.4 → 52.2 ms warm median** (cold 498.4 → 70.3), invert-selection enabled and measured — cold 46.7 ms (deselect 10,003), warm 38.4 ms (none → all) — and warm select-all 16.7 ms against the 21.9 ms before-cohort (single-runner runs, treat the delta as instance variance; `clear-selection.control-mutation` warm median 4.7 ms).
 - Checks: `dotnet build src/Files.App -f net10.0-desktop` clean; `Files.Platform.Tests` 1,678 passed / 0 failed / 12 skipped (direct DLL execution; `dotnet test` handshake still blocked by the sandbox named-pipe denial).
 
+### Official Uno 7.2: one-notification replacement (2026-12-11, `perf/select-all-official-uno`)
+
+PR #302 made select-all correct on official Uno (7.2.0-dev.4) and removed the O(n²) items-source scans with `BeginIndexLookup`, but the CI warm median stayed at ~130 ms against the fork's ~22 ms. The remaining cost sits inside Uno's `ListViewBase.OnSelectedItemsCollectionChanged`, which runs per `SelectedItems` mutation:
+
+- `_oldSelectedItems.Clear(); _oldSelectedItems.AddRange(SelectedItems)` re-copies the whole selection on every add — O(selection) per add, O(n²/2) reference copies in total (~5·10⁷ at 10k items);
+- `TryUpdateSelectorItemIsSelected` and the internal `OnSelectionChanged` handler resolve a `ContainerFromItem`/`ContainerFromIndex` per changed item, and Uno's `ContainerFromIndexInner` scans the materialized containers linearly;
+- one public `SelectionChanged` dispatch per item.
+
+With the index lookup open the app-side `Contains`/`IndexOf` are O(1), so the per-item path has no way left to win: ~87 ms of the ~102–159 ms CI warm medians (runs 48802190815, 48811007101) were the mutation phase.
+
+The `SelectedItemsBatch` helper replaces the whole list with one collection notification. It fills the ObservableCollection's underlying list directly (bypassing the per-item notifications) and raises the stored `CollectionChanged` delegates exactly once, with `Add`/`Remove`/`Replace` args describing only the realized containers' items — Uno's handler derives its container bookkeeping from the notification's items, not from the collection, and unrealized items have no container to update; they are picked up by container preparation when scrolled into view. Select-all and invert route through it on official Uno (`ApplyBulkSelection` in `BaseGroupableLayoutPage`), and clear on official Uno now also routes there instead of `SelectedItems.Clear()`, whose single Reset walked every removed item for container lookups. The fork's `SelectAll`/`DeselectRange`/`SelectRange` paths are untouched, `Single`/`None` modes keep the per-item mutation, and `Begin()` returns null (callers fall back per item) unless the framework internals resolve and the ListViewBase subscription is found.
+
+Two pitfalls found and fixed while building this:
+
+1. `Collection<T>` declares its inner list as `IList<T>` (holding `List<T>` at runtime); matching on `List<T>` rejected the field and silently disabled the fast path (fail-safe, caught by tests).
+2. `IList<object>` does not implement the non-generic `IList`, so `new NotifyCollectionChangedEventArgs(Add, IList<object>)` silently binds to the single-item `(action, object?)` overload — the whole list reached the subscriber wrapped as ONE changed item, which Uno's handler then filtered out. `Complete` materializes `object[]` snapshots, which bind to the multi-item overloads.
+
+### Measured (2026-12-11, official Uno 7.2 CI pair)
+
+Same-window benchmark pair (`benchmark-select-all.yml`), 10,003 items, Details view, Xvfb, ubuntu-24.04; warm medians in ms (cold in parentheses). Runner instances differ between the two runs of a pair; only same-window pairs are compared.
+
+| Metric | `main` af8ea56f8 (run 48811007101) | this branch 844d2aac5 (run 48811063105) |
+|---|---|---|
+| select-all | 158.6 (211.4) | **25.3 (32.5)** |
+| select-all.control-mutation | 141.7 (189.3) | **4.8 (8.1)** |
+| select-all.page-refresh | 13.8 (19.4) | 18.0 (21.6) |
+| clear-selection | 131.1 (189.5) | **48.7 (92.7)** |
+| clear-selection.control-mutation | 95.3 (117.0) | **6.0 (7.3)** |
+| invert-selection (warm) | 146.0 | **27.7** |
+
+Warm select-all drops ~6.3× to 25.3 ms — within noise of the fork's native range APIs (~21.9 ms CI, measured 2026-12-08). The mutation phase falls from 141.7 ms to 4.8 ms; what remains is the page refresh (checkbox/theme pass over realized children, status bar, toolbar publication), which is O(realized) and unchanged by design. Clear-selection lands at 48.7 ms against the fork's one-pass `DeselectRange` (~52.2 ms CI), invert at 27.7 ms against the fork's 38.4 ms.
+
+Correctness in the same runs: screenshots after the cold Ctrl+A, nine warm header-checkbox cycles and both invert invocations show the Details header checkbox checked, every realized row selected, `10003 items selected` in the status bar, an empty selection after inverting away, and all 10,003 items selected again after inverting back. `Files.Platform.Tests` gains `SelectedItemsBatchTests` (9 tests, all passing on CI via the new `validate-platform-tests` job); the only failures in that job are 3 pre-existing sandbox tests expecting `bwrap`, which the runner does not provide and which are untouched by this change.
+
 ## Headless verification and screenshots
 
 On a machine that can run Uno desktop:

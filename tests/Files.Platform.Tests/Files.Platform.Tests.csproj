@@ -82,6 +82,7 @@
         <Compile Include="../../src/Files.App/Helpers/MacOSBackdropPolicy.cs" Link="Windowing/MacOSBackdropPolicy.cs" />
         <Compile Include="../../src/Files.App/Views/Shells/BaseShellPage.Navigation.cs" Link="Navigation/BaseShellPage.Navigation.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Collection/SortingHelper.cs" Link="Listing/SortingHelper.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Collection/SelectedItemsBatch.cs" Link="Listing/SelectedItemsBatch.cs" />
         <Compile Include="../../src/Files.App/Helpers/NaturalStringComparer.cs" Link="Listing/NaturalStringComparer.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortOption.cs" Link="Listing/SortOption.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortDirection.cs" Link="Listing/SortDirection.cs" />

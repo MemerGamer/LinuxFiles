@@ -2,8 +2,8 @@
 # Licensed under the MIT License.
 
 # Abstract:
-#   This CI builds the platform-neutral projects on Linux. It is executed on
-#   pushes to main and linux/** branches, (push runs also report on PRs).
+#   This CI builds the platform-neutral projects on Linux and runs the platform
+#   tests. It is executed on pull requests and pushes to main and linux/**.
 #   It is skipped if files not directly related to source code maintenance
 #   are updated.
 
@@ -14,6 +14,14 @@ on:
     branches:
       - main
       - 'linux/**'
+    paths-ignore:
+      - 'assets/**'
+      - 'builds/**'
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    branches:
+      - main
     paths-ignore:
       - 'assets/**'
       - 'builds/**'

@@ -7,6 +7,7 @@ using SharpCompress.Common;
 using SharpCompress.Compressors.Deflate;
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,6 +19,10 @@ namespace Files.Platform.Posix.Archives
 
 		/// <inheritdoc/>
 		public Task<Stream> OpenEntryAsync(string archivePath, string entryPath, string? password = null, CancellationToken cancellationToken = default)
+			=> OpenEntryAsync(archivePath, entryPath, password, null, cancellationToken);
+
+		/// <inheritdoc/>
+		public Task<Stream> OpenEntryAsync(string archivePath, string entryPath, string? password, Encoding? fileNameEncoding, CancellationToken cancellationToken = default)
 		{
 			return Task.Run<Stream>(() =>
 			{
@@ -26,7 +31,7 @@ namespace Files.Platform.Posix.Archives
 					throw new FileNotFoundException();
 				try
 				{
-					using var archive = OpenArchive(archivePath, password, null, BrowsingLimits.MaxTotalBytes, cancellationToken);
+					using var archive = OpenArchive(archivePath, password, fileNameEncoding, BrowsingLimits.MaxTotalBytes, cancellationToken);
 					var guard = new ExtractionGuard(BrowsingLimits, null, new FileInfo(archivePath).Length, cancellationToken);
 					var buffer = new byte[81920];
 					long count = 0;

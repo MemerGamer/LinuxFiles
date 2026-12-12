@@ -125,6 +125,7 @@ namespace Files.App.Helpers
 			});
 
 			_ = Task.Run(FileTagsHelper.UpdateTagsDb);
+			_ = Task.Run(() => SafetyExtensions.IgnoreExceptions(() => LayoutPreferencesManager.GetDatabaseManagerInstance().EnsureScrubbed()));
 
 			_ = Task.Run(async () =>
 			{
@@ -403,6 +404,7 @@ namespace Files.App.Helpers
 			// Storable path resolution
 			services.AddStorables();
 			services.AddFtpStorables();
+			Files.App.Storage.Archives.ArchiveEncodingCache.DefaultDetector = StorageArchiveService.DetectEncodingFromNameBytes;
 			Files.App.Storage.Archives.ArchiveServiceCollectionExtensions.AddArchiveStorables(services);
 			services.AddSingleton<Files.Platform.Abstractions.Archives.IArchivePasswordPrompt, Files.App.Actions.ArchivePasswordPrompt>();
 			services.AddSingleton<Files.Platform.Abstractions.Volumes.IVolumePassphrasePrompt, Files.App.Utils.VolumePassphrasePrompt>();

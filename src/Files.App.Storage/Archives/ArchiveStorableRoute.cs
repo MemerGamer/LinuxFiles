@@ -7,6 +7,7 @@ using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Files.Core.Storage.Contracts;
@@ -15,10 +16,26 @@ using OwlCore.Storage;
 namespace Files.App.Storage.Archives
 {
 	/// <summary>Routes archive roots and members before the local file system route.</summary>
-	public sealed class ArchiveStorableRoute(IArchiveService service, IArchivePasswordPrompt? passwordPrompt = null) : IStorableRoute
+	public sealed class ArchiveStorableRoute : IStorableRoute
 	{
+		private readonly IArchiveService service;
+		private readonly IArchivePasswordPrompt? passwordPrompt;
+		private readonly Func<byte[], Encoding?>? encodingDetector;
+
 		// Session-only; avoids re-prompting on every navigation into an encrypted archive
 		private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> passwords = new(StringComparer.Ordinal);
+
+		public ArchiveStorableRoute(IArchiveService service, IArchivePasswordPrompt? passwordPrompt = null)
+			: this(service, passwordPrompt, null)
+		{
+		}
+
+		public ArchiveStorableRoute(IArchiveService service, IArchivePasswordPrompt? passwordPrompt, Func<byte[], Encoding?>? encodingDetector)
+		{
+			this.service = service;
+			this.passwordPrompt = passwordPrompt;
+			this.encodingDetector = encodingDetector;
+		}
 
 		public int Order => 100;
 
@@ -39,7 +56,7 @@ namespace Files.App.Storage.Archives
 					var attributes = File.GetAttributes(container);
 					if (attributes.HasFlag(FileAttributes.Directory))
 						continue;
-					var context = new ArchiveContext(container, service, passwordPrompt, passwords);
+					var context = new ArchiveContext(container, service, passwordPrompt, passwords, encodingDetector);
 					var entryPath = ArchiveContext.Normalize(path[end..].TrimStart('/'));
 					var listing = await context.ListAsync(cancellationToken).ConfigureAwait(false);
 					if (entryPath.Length == 0)

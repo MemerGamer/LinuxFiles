@@ -104,6 +104,7 @@ namespace Files.App.Services.Settings
 				settingsSerializer,
 				jsonSettingsSerializer,
 				UserSettingsJsonSerializationContext.Default);
+			FtpSettingsScrubber.ScrubUserSettings(JsonSettingsDatabase);
 		}
 
 		public override object ExportSettings()
@@ -134,6 +135,7 @@ namespace Files.App.Services.Settings
 
 			if (!settingsImport.IsEmpty() && base.ImportSettings(settingsImport))
 			{
+				FtpSettingsScrubber.ScrubUserSettings(JsonSettingsDatabase);
 				foreach (var item in settingsImport)
 				{
 					RaiseOnSettingChangedEvent(this, new SettingChangedEventArgs(item.Key, item.Value));

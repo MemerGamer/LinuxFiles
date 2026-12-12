@@ -29,6 +29,12 @@ namespace Files.App.Utils.FileTags
 		private string DatabasePath
 			=> _databasePath ?? Path.Combine(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.IAppDataPaths>().DataDirectory, "filetags.json");
 
+		public void EnsureScrubbed()
+		{
+			lock (_gate)
+				_ = Load();
+		}
+
 		public void SetTags(string filePath, ulong? frn, string[] tags) => SetTags(filePath, frn, tags, xattrStale: false);
 
 		/// <summary>
@@ -37,19 +43,22 @@ namespace Files.App.Utils.FileTags
 		/// </summary>
 		public void SetTags(string filePath, ulong? frn, string[] tags, bool xattrStale)
 		{
+			if (!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(filePath, out var scrubbed) || string.IsNullOrEmpty(scrubbed))
+				return;
+
 			lock (_gate)
 			{
 				var entries = Load();
 				var keep = tags.Length > 0 || xattrStale;
 				var changed = !keep
-					? entries.Remove(filePath)
-					: !entries.TryGetValue(filePath, out var current)
+					? entries.Remove(scrubbed)
+					: !entries.TryGetValue(scrubbed, out var current)
 						|| current.XattrStale != xattrStale
 						|| !current.Tags.SequenceEqual(tags, StringComparer.Ordinal);
 				if (!changed && !_dirty)
 					return;
 				if (keep && changed)
-					entries[filePath] = new TaggedFile { FilePath = filePath, Tags = (string[])tags.Clone(), XattrStale = xattrStale };
+					entries[scrubbed] = new TaggedFile { FilePath = scrubbed, Tags = (string[])tags.Clone(), XattrStale = xattrStale };
 
 				Save(entries);
 			}
@@ -128,11 +137,7 @@ namespace Files.App.Utils.FileTags
 			lock (_gate)
 			{
 				var entries = new Dictionary<string, TaggedFile>(StringComparer.Ordinal);
-				foreach (var tag in tags ?? [])
-				{
-					if (!string.IsNullOrEmpty(tag.FilePath) && (tag.Tags.Length > 0 || tag.XattrStale))
-						entries[tag.FilePath] = tag;
-				}
+				AddScrubbedTags(entries, tags);
 
 				var current = Load();
 				if (!_dirty && current.Count == entries.Count && entries.All(pair =>
@@ -156,17 +161,14 @@ namespace Files.App.Utils.FileTags
 				return _entries;
 
 			var entries = new Dictionary<string, TaggedFile>(StringComparer.Ordinal);
+			var scrubbedAny = false;
 			try
 			{
 				var path = DatabasePath;
 				if (File.Exists(path))
 				{
 					var list = JsonSerializer.Deserialize(File.ReadAllText(path), AppJsonSerializerContext.Default.TaggedFileArray);
-					foreach (var tag in list ?? [])
-					{
-						if (!string.IsNullOrEmpty(tag.FilePath) && (tag.Tags.Length > 0 || tag.XattrStale))
-							entries[tag.FilePath] = tag;
-					}
+					scrubbedAny = AddScrubbedTags(entries, list);
 				}
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -174,7 +176,55 @@ namespace Files.App.Utils.FileTags
 				App.Logger?.LogWarning(ex, "Could not read the file tags database; starting empty.");
 			}
 
+			if (scrubbedAny)
+			{
+				Save(entries);
+				return entries;
+			}
+
 			return _entries = entries;
+		}
+
+		private static bool AddScrubbedTags(Dictionary<string, TaggedFile> entries, TaggedFile[]? list)
+		{
+			var modified = false;
+			foreach (var tag in list ?? [])
+			{
+				if (tag is null || string.IsNullOrEmpty(tag.FilePath) || (tag.Tags.Length == 0 && !tag.XattrStale))
+					continue;
+
+				if (!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(tag.FilePath, out var scrubbed) || string.IsNullOrEmpty(scrubbed))
+				{
+					modified = true;
+					continue;
+				}
+
+				var entry = tag;
+				if (!string.Equals(scrubbed, tag.FilePath, StringComparison.Ordinal))
+				{
+					entry = new TaggedFile
+					{
+						FilePath = scrubbed,
+						Frn = tag.Frn,
+						Tags = tag.Tags,
+						XattrStale = tag.XattrStale,
+					};
+					modified = true;
+				}
+
+				if (entries.TryGetValue(scrubbed, out var existing))
+				{
+					existing.Tags = existing.Tags.Concat(entry.Tags).Distinct(StringComparer.Ordinal).ToArray();
+					existing.XattrStale |= entry.XattrStale;
+					modified = true;
+				}
+				else
+				{
+					entries[scrubbed] = entry;
+				}
+			}
+
+			return modified;
 		}
 
 		private void Save(Dictionary<string, TaggedFile> entries)

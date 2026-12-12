@@ -58,6 +58,10 @@ namespace Files.Platform.Abstractions.Archives
 		/// <summary>Opens one safe entry as a caller-owned, read-only stream with fixed browsing size and ratio limits.</summary>
 		Task<Stream> OpenEntryAsync(string archivePath, string entryPath, string? password = null, CancellationToken cancellationToken = default);
 
+		/// <summary>Opens one safe entry as a caller-owned, read-only stream with fixed browsing size and ratio limits, using <paramref name="fileNameEncoding"/> when matching entry names.</summary>
+		Task<Stream> OpenEntryAsync(string archivePath, string entryPath, string? password, Encoding? fileNameEncoding, CancellationToken cancellationToken = default)
+			=> OpenEntryAsync(archivePath, entryPath, password, cancellationToken);
+
 		/// <summary>Whether existing archives can be modified through this service.</summary>
 		bool CanWriteEntries => false;
 

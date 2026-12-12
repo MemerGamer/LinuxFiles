@@ -40,7 +40,21 @@ namespace Files.App.Storage
 		/// </summary>
 		/// <returns>The address without user info, or <see langword="null"/> if it may contain a password that can't be separated safely.</returns>
 		public static string? ExtractUrlCredential(string path)
+			=> ScrubOrExtractCredential(path, remember: true);
+
+		/// <summary>
+		/// Removes embedded user info from a persisted FTP address without caching its credentials.
+		/// Addresses that aren't FTP are returned unchanged.
+		/// </summary>
+		/// <returns>The address without user info, or <see langword="null"/> if it may contain a password that can't be separated safely.</returns>
+		public static string? ScrubUrlCredential(string? path)
+			=> ScrubOrExtractCredential(path, remember: false);
+
+		private static string? ScrubOrExtractCredential(string? path, bool remember)
 		{
+			if (string.IsNullOrEmpty(path))
+				return path;
+
 			var address = path.Trim();
 			if (!FtpUrl.IsFtpScheme(address))
 				return path;
@@ -51,7 +65,9 @@ namespace Files.App.Storage
 			if (url.UserName is null)
 				return path;
 
-			RememberUrlCredential(url);
+			if (remember)
+				RememberUrlCredential(url);
+
 			return url.ToId();
 		}
 

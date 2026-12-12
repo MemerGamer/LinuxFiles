@@ -936,6 +936,13 @@ namespace Files.App.ViewModels.UserControls
 				return;
 			}
 
+			if (Files.App.Storage.FtpManager.ExtractUrlCredential(currentInput) is not { } address)
+			{
+				await NavigationItemGuard.ShowInvalidItemAsync(shellPage, FileSystemStatusCode.NotFound);
+				return;
+			}
+			currentInput = address;
+
 			var isFtp = FtpHelpers.IsFtpPath(currentInput);
 
 			var normalizedInput = NormalizePathInput(currentInput, isFtp);
@@ -1077,6 +1084,13 @@ namespace Files.App.ViewModels.UserControls
 				}
 				else
 				{
+					if (Files.App.Storage.FtpUrl.IsFtpScheme(pathText.TrimStart()))
+					{
+						if (Files.App.Storage.FtpManager.ScrubUrlCredential(pathText) is not { } scrubbedPath)
+							return false;
+						pathText = scrubbedPath;
+					}
+
 					var isFtp = FtpHelpers.IsFtpPath(pathText);
 					pathText = NormalizePathInput(pathText, isFtp);
 					var expandedPath = StorageFileExtensions.GetResolvedPath(pathText, isFtp);

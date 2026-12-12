@@ -128,6 +128,9 @@ namespace Files.App.Utils.Serialization.Implementation
 			return GetFreshSettings();
 		}
 
+		internal virtual IDictionary<string, JsonElement> GetSettingsSnapshot()
+			=> ExportSettings();
+
 		protected JsonElement GetElementFromValue<TValue>(TValue? value)
 		{
 			return JsonSettingsSerializer.SerializeToElement(value, GetRequiredTypeInfo<TValue>());

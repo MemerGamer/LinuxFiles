@@ -18,16 +18,30 @@ namespace Files.App.Helpers
 	{
 		private readonly object _gate = new();
 		private List<LayoutPreferencesFileEntry>? _entries;
+		private readonly string? _databasePath;
 
-		private static string DatabasePath
-			=> Path.Combine(Ioc.Default.GetRequiredService<IAppDataPaths>().DataDirectory, "layoutpreferences.json");
+		public LayoutPreferencesDatabase() { }
+
+		internal LayoutPreferencesDatabase(string databasePath) => _databasePath = databasePath;
+
+		private string DatabasePath
+			=> _databasePath ?? Path.Combine(Ioc.Default.GetRequiredService<IAppDataPaths>().DataDirectory, "layoutpreferences.json");
+
+		public void EnsureScrubbed()
+		{
+			lock (_gate)
+				_ = Load();
+		}
 
 		public LayoutPreferencesItem? GetPreferences(string filePath, ulong? frn)
 		{
+			if (!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(filePath, out var scrubbed) || string.IsNullOrEmpty(scrubbed))
+				return null;
+
 			lock (_gate)
 			{
 				var entries = Load();
-				var entry = Find(entries, filePath, true, out var changed);
+				var entry = Find(entries, scrubbed, true, out var changed);
 				if (changed)
 					Save(entries);
 				return entry?.Preferences;
@@ -36,10 +50,13 @@ namespace Files.App.Helpers
 
 		public void SetPreferences(string filePath, ulong? frn, LayoutPreferencesItem? preferencesItem)
 		{
+			if (!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(filePath, out var scrubbed) || string.IsNullOrEmpty(scrubbed))
+				return;
+
 			lock (_gate)
 			{
 				var entries = Load();
-				var existing = Find(entries, filePath, false, out _);
+				var existing = Find(entries, scrubbed, false, out _);
 
 				if (preferencesItem is null)
 				{
@@ -48,12 +65,12 @@ namespace Files.App.Helpers
 				}
 				else if (existing is null)
 				{
-					entries.Add(new LayoutPreferencesFileEntry { FilePath = filePath, FileId = GetId(filePath), Preferences = preferencesItem });
+					entries.Add(new LayoutPreferencesFileEntry { FilePath = scrubbed, FileId = GetId(scrubbed), Preferences = preferencesItem });
 				}
 				else
 				{
 					existing.Preferences = preferencesItem;
-					existing.FileId = GetId(filePath) ?? existing.FileId;
+					existing.FileId = GetId(scrubbed) ?? existing.FileId;
 				}
 
 				Save(entries);
@@ -73,13 +90,19 @@ namespace Files.App.Helpers
 			lock (_gate)
 			{
 				var entries = new List<LayoutPreferencesFileEntry>();
+				var seen = new HashSet<string>(StringComparer.Ordinal);
 				foreach (var item in items ?? [])
 				{
-					if (string.IsNullOrEmpty(item.FilePath))
+					if (item is null ||
+						!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(item.FilePath, out var scrubbed) ||
+						string.IsNullOrEmpty(scrubbed) ||
+						!seen.Add(scrubbed))
+					{
 						continue;
+					}
 
 					RepairColumnWidths(item.LayoutPreferencesManager);
-					entries.Add(new LayoutPreferencesFileEntry { FilePath = item.FilePath, FileId = GetId(item.FilePath), Preferences = item.LayoutPreferencesManager });
+					entries.Add(new LayoutPreferencesFileEntry { FilePath = scrubbed, FileId = GetId(scrubbed), Preferences = item.LayoutPreferencesManager });
 				}
 
 				Save(entries);
@@ -138,11 +161,14 @@ namespace Files.App.Helpers
 				return _entries;
 
 			var entries = new List<LayoutPreferencesFileEntry>();
+			var scrubbedAny = false;
 			try
 			{
 				var path = DatabasePath;
 				if (File.Exists(path))
 					entries = JsonSerializer.Deserialize(File.ReadAllText(path), AppJsonSerializerContext.Default.ListLayoutPreferencesFileEntry) ?? entries;
+
+				scrubbedAny = ScrubEntries(entries);
 
 				foreach (var entry in entries)
 					RepairColumnWidths(entry.Preferences);
@@ -152,7 +178,65 @@ namespace Files.App.Helpers
 				App.Logger?.LogWarning(ex, "Could not read the layout preferences database; starting empty.");
 			}
 
+			if (scrubbedAny)
+			{
+				Save(entries);
+				return entries;
+			}
+
 			return _entries = entries;
+		}
+
+		private static bool ScrubEntries(List<LayoutPreferencesFileEntry> entries)
+		{
+			if (entries.Count == 0)
+				return false;
+
+			var changed = false;
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+
+			// Keep entries that already had no credentials if scrubbing another entry collides with them.
+			foreach (var entry in entries)
+			{
+				if (entry is not null && !string.IsNullOrEmpty(entry.FilePath) && !Files.App.Storage.FtpPersistedPathScrubber.MayContainFtpCredential(entry.FilePath))
+					seen.Add(entry.FilePath);
+			}
+
+			for (var i = 0; i < entries.Count; i++)
+			{
+				var entry = entries[i];
+				if (entry is null)
+				{
+					entries.RemoveAt(i--);
+					changed = true;
+					continue;
+				}
+
+				if (!Files.App.Storage.FtpPersistedPathScrubber.MayContainFtpCredential(entry.FilePath))
+					continue;
+
+				if (!Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(entry.FilePath, out var scrubbed) || string.IsNullOrEmpty(scrubbed))
+				{
+					entries.RemoveAt(i--);
+					changed = true;
+					continue;
+				}
+
+				if (!string.Equals(scrubbed, entry.FilePath, StringComparison.Ordinal))
+				{
+					if (!seen.Add(scrubbed))
+					{
+						entries.RemoveAt(i--);
+					}
+					else
+					{
+						entry.FilePath = scrubbed;
+					}
+					changed = true;
+				}
+			}
+
+			return changed;
 		}
 
 		// Earlier builds saved every column width as 0 (the GridLength round trip), which renders Details rows empty.

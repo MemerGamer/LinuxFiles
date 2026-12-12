@@ -12,6 +12,11 @@ namespace Files.App.Helpers
 		private static readonly Lazy<LayoutPreferencesDatabase> dbInstance = new(() => new());
 
 		// Methods
+		public void EnsureScrubbed()
+		{
+			dbInstance.Value.EnsureScrubbed();
+		}
+
 		public LayoutPreferencesItem? GetPreferences(string filePath, ulong? frn = null)
 		{
 			return dbInstance.Value.GetPreferences(filePath, frn);

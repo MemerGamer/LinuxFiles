@@ -129,7 +129,7 @@ namespace Files.App.Helpers
 			}
 			catch (Exception ex)
 			{
-				App.Logger.LogWarning(ex, "Failed to open {Path}", path);
+				App.Logger.LogWarning(ex, "Failed to open {Path}", LogPathHelper.RedactPath(path));
 				return false;
 			}
 		}
@@ -256,7 +256,7 @@ namespace Files.App.Helpers
 
 					desktop = entry is null ? DesktopState.Invalid : DesktopState.Valid;
 					if (entry is null)
-						App.Logger.LogWarning("Rejected desktop file {Path}: {Error}", target, error);
+						App.Logger.LogWarning("Rejected desktop file {Path}: {Error}", LogPathHelper.RedactPath(target), error);
 				}
 				else
 				{
@@ -359,7 +359,7 @@ namespace Files.App.Helpers
 			// this check and the exec in the launched process, which would need write access to the file's directory.
 			async Task<bool> ChangedAsync()
 			{
-				App.Logger.LogWarning("File changed before it was opened: {Path}", target);
+				App.Logger.LogWarning("File changed before it was opened: {Path}", LogPathHelper.RedactPath(target));
 				await DialogDisplayHelper.ShowDialogAsync(Strings.DesktopFileChangedTitle.GetLocalizedResource(), Strings.DesktopFileChangedText.GetLocalizedFormatResource(DisplaySanitizer.Field(target)));
 				return false;
 			}

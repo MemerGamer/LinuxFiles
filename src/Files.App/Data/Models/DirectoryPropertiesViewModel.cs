@@ -19,6 +19,7 @@ namespace Files.App.ViewModels.UserControls
 		private CurrentInstanceViewModel? InstanceViewModel => ContentPageContext.ShellPage?.InstanceViewModel;
 		private CurrentInstanceViewModel? _subscribedInstanceViewModel;
 		private bool isDisposed;
+		private bool _isUpdatingZipEncodingState;
 
 		// The first branch will always be the active one.
 		public const int ACTIVE_BRANCH_INDEX = 0;
@@ -110,7 +111,7 @@ namespace Files.App.ViewModels.UserControls
 				{
 					return;
 				}
-				if (SetProperty(ref _SelectedZipEncoding, value))
+				if (SetProperty(ref _SelectedZipEncoding, value) && !_isUpdatingZipEncodingState)
 					_ = OnZipEncodingChangedAsync(value);
 			}
 		}
@@ -268,22 +269,30 @@ namespace Files.App.ViewModels.UserControls
 				}
 
 				var detected = await StorageArchiveService.DetectEncodingAsync(containerPath);
-				if (detected is not null)
+				_isUpdatingZipEncodingState = true;
+				try
 				{
-					instanceVM.ZipEncodingName = detected.WebName;
-					EncodingItem? ZipEncodingItem = ZipEncodingOptions.FirstOrDefault(e =>
-						e.Encoding?.WebName.Equals(detected.WebName, StringComparison.OrdinalIgnoreCase) == true);
-					if(ZipEncodingItem == null)
+					if (detected is not null)
 					{
-						ZipEncodingItem = new EncodingItem(detected, detected.EncodingName);
+						instanceVM.ZipEncodingName = detected.WebName;
+						EncodingItem? ZipEncodingItem = ZipEncodingOptions.FirstOrDefault(e =>
+							e.Encoding?.CodePage == detected.CodePage);
+						if (ZipEncodingItem == null)
+						{
+							ZipEncodingItem = new EncodingItem(detected, detected.EncodingName);
+							ZipEncodingOptions.Add(ZipEncodingItem);
+						}
+						SelectedZipEncoding = ZipEncodingItem;
 					}
-				    ZipEncodingOptions.Add(ZipEncodingItem);
-					SelectedZipEncoding = ZipEncodingItem;
+					else
+					{
+						instanceVM.ZipEncodingName = null;
+						SelectedZipEncoding = ZipEncodingOptions.FirstOrDefault(e => e.Encoding is null);
+					}
 				}
-				else
+				finally
 				{
-					instanceVM.ZipEncodingName = null;
-					SelectedZipEncoding = ZipEncodingOptions.FirstOrDefault(e => e.Encoding is null);
+					_isUpdatingZipEncodingState = false;
 				}
 
 				IsZipEncodingSelectorVisible = true;
@@ -301,7 +310,7 @@ namespace Files.App.ViewModels.UserControls
 				return false;
 
 			EncodingItem? match = encoding is not null
-				? ZipEncodingOptions.FirstOrDefault(e => e.Encoding == encoding)
+				? ZipEncodingOptions.FirstOrDefault(e => e.Encoding?.CodePage == encoding.CodePage)
 				: ZipEncodingOptions.FirstOrDefault(e => e.Encoding is null);
 
 			if (match is null && encoding is not null)
@@ -312,7 +321,15 @@ namespace Files.App.ViewModels.UserControls
 
 			if (match is not null)
 			{
-				SelectedZipEncoding = match;
+				_isUpdatingZipEncodingState = true;
+				try
+				{
+					SelectedZipEncoding = match;
+				}
+				finally
+				{
+					_isUpdatingZipEncodingState = false;
+				}
 				IsZipEncodingSelectorVisible = true;
 				return true;
 			}
@@ -355,7 +372,8 @@ namespace Files.App.ViewModels.UserControls
 			if (oldEncoding is null || newEncoding is null)
 				return null;
 
-			if (string.Equals(workingDir, containerPath, StringComparison.OrdinalIgnoreCase))
+			var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+			if (string.Equals(workingDir, containerPath, comparison))
 				return null;
 
 			var relativePath = workingDir.Substring(containerPath.Length).Trim('\\', '/');
@@ -372,7 +390,12 @@ namespace Files.App.ViewModels.UserControls
 					var rawBytes = oldEncoding.GetBytes(components[i]);
 					convertedComponents[i] = newEncoding.GetString(rawBytes);
 				}
-				return containerPath + "\\" + string.Join("\\", convertedComponents) + "\\";
+
+				if (OperatingSystem.IsWindows())
+					return containerPath + "\\" + string.Join("\\", convertedComponents) + "\\";
+
+				var sep = System.IO.Path.DirectorySeparatorChar.ToString();
+				return containerPath + sep + string.Join(sep, convertedComponents);
 			}
 			catch
 			{

@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
+using Files.App.Storage.Archives;
 using Files.Platform.Abstractions.Archives;
 using Files.Platform.Abstractions.FileOperations;
 using Files.Shared.Helpers;
@@ -264,22 +265,38 @@ namespace Files.App.Services
 				return null;
 			}
 
+			if (ArchiveEncodingCache.TryGetForContext(archiveFilePath, out var cachedEncoding, out var isUserChosen) &&
+				(isUserChosen || cachedEncoding is not null))
+			{
+				return cachedEncoding;
+			}
+
 			try
 			{
 				var nameBytes = await ArchiveService.ReadUndeterminedZipEntryNameBytesAsync(archiveFilePath);
 				if (nameBytes is not { Length: > 0 })
+				{
+					ArchiveEncodingCache.SetDetectedEncoding(archiveFilePath, null, isUndetermined: false);
 					return null;
+				}
 
-				var detection = await Task.Run(() => CharsetDetector.DetectFromBytes(nameBytes));
-				return detection.Detected is { Confidence: > 0.5f, Encoding: { } encoding }
-					? encoding
-					: null;
+				var detected = await Task.Run(() => DetectEncodingFromNameBytes(nameBytes));
+				ArchiveEncodingCache.SetDetectedEncoding(archiveFilePath, detected, isUndetermined: true);
+				return detected;
 			}
 			catch (Exception ex)
 			{
 				App.Logger.LogWarning(ex, "Could not detect zip filename encoding.");
 				return null;
 			}
+		}
+
+		internal static Encoding? DetectEncodingFromNameBytes(byte[] nameBytes)
+		{
+			var detection = CharsetDetector.DetectFromBytes(nameBytes);
+			return detection.Detected is { Confidence: > 0.5f, Encoding: { } encoding }
+				? encoding
+				: null;
 		}
 
 		private static ArchiveFormat ToPlatformFormat(ArchiveFormats format) => format switch

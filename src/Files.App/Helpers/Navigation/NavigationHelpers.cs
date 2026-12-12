@@ -90,6 +90,18 @@ namespace Files.App.Helpers
 
 		public static async Task AddNewTabByParamAsync(Type type, object? tabViewItemArgs, int atIndex = -1, bool switchToNewTab = true)
 		{
+			if (tabViewItemArgs is string pathArg)
+			{
+				tabViewItemArgs = Files.App.Storage.FtpManager.ExtractUrlCredential(pathArg) ?? "Home";
+			}
+			else if (tabViewItemArgs is PaneNavigationArguments paneArgs)
+			{
+				if (paneArgs.LeftPaneNavPathParam is { } left)
+					paneArgs.LeftPaneNavPathParam = Files.App.Storage.FtpManager.ExtractUrlCredential(left) ?? "Home";
+				if (paneArgs.RightPaneNavPathParam is { } right)
+					paneArgs.RightPaneNavPathParam = Files.App.Storage.FtpManager.ExtractUrlCredential(right);
+			}
+
 			var tabItem = new Files.App.UserControls.TabBar.TabBarItem()
 			{
 				Header = null,
@@ -420,10 +432,10 @@ namespace Files.App.Helpers
 
 		public static Task<bool> OpenPathInNewWindowAsync(string? path)
 		{
-			if (string.IsNullOrWhiteSpace(path))
+			if (string.IsNullOrWhiteSpace(path) || Files.App.Storage.FtpManager.ExtractUrlCredential(path) is not { } safePath)
 				return Task.FromResult(false);
 
-			var folderUri = new Uri($"files-dev:?folder={Uri.EscapeDataString(path)}");
+			var folderUri = new Uri($"files-dev:?folder={Uri.EscapeDataString(safePath)}");
 
 			return Launcher.LaunchUriAsync(folderUri).AsTask();
 		}

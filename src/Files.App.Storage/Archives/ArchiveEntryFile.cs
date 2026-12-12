@@ -37,13 +37,16 @@ namespace Files.App.Storage.Archives
 			return Task.FromResult<IFolder?>(parent);
 		}
 
-		public Task<Stream> OpenStreamAsync(FileAccess accessMode, CancellationToken cancellationToken = default)
+		public async Task<Stream> OpenStreamAsync(FileAccess accessMode, CancellationToken cancellationToken = default)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			// LINUX-TODO(archives): entry modification remains disabled behind IArchiveService.CanWriteEntries.
 			if (accessMode != FileAccess.Read)
 				throw new NotSupportedException("Archive browsing is read-only.");
-			return context.WithPasswordAsync(password => context.Service.OpenEntryAsync(context.Path, Entry.Path, password, cancellationToken), cancellationToken);
+			var encoding = await context.EnsureEncodingAsync(cancellationToken).ConfigureAwait(false);
+			return await context.WithPasswordAsync(
+				password => context.Service.OpenEntryAsync(context.Path, Entry.Path, password, encoding, cancellationToken),
+				cancellationToken).ConfigureAwait(false);
 		}
 	}
 }

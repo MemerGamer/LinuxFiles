@@ -73,10 +73,19 @@ namespace Files.Platform.Tests.Windowing
 				var owned = false;
 				try
 				{
-					for (var i = 0; i < 50 && !OwnsDisplay(xvfb, display); i++)
-						Thread.Sleep(100);
+					var ready = false;
+					for (var i = 0; i < 50; i++)
+					{
+						if (OwnsDisplay(xvfb, display) && CanOpenDisplay($":{display}"))
+						{
+							ready = true;
+							break;
+						}
 
-					if (!OwnsDisplay(xvfb, display))
+						Thread.Sleep(100);
+					}
+
+					if (!ready)
 						continue;
 
 					owned = true;
@@ -117,10 +126,29 @@ namespace Files.Platform.Tests.Windowing
 			start.ArgumentList.Add($":{display}");
 			start.ArgumentList.Add("-nolisten");
 			start.ArgumentList.Add("tcp");
+			start.ArgumentList.Add("-noreset");
 			start.ArgumentList.Add("-screen");
 			start.ArgumentList.Add("0");
 			start.ArgumentList.Add("320x200x24");
 			return Process.Start(start);
+		}
+
+		private static bool CanOpenDisplay(string displayName)
+		{
+			try
+			{
+				XInitThreads();
+				var display = XOpenDisplay(displayName);
+				if (display == 0)
+					return false;
+
+				XCloseDisplay(display);
+				return true;
+			}
+			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+			{
+				return false;
+			}
 		}
 
 		private static bool OwnsDisplay(Process xvfb, int display)
@@ -167,5 +195,14 @@ namespace Files.Platform.Tests.Windowing
 
 		[System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "unsetenv", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf8)]
 		private static partial int UnsetNativeEnv(string name);
+
+		[System.Runtime.InteropServices.LibraryImport("libX11.so.6")]
+		private static partial int XInitThreads();
+
+		[System.Runtime.InteropServices.LibraryImport("libX11.so.6", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf8)]
+		private static partial nint XOpenDisplay(string name);
+
+		[System.Runtime.InteropServices.LibraryImport("libX11.so.6")]
+		private static partial int XCloseDisplay(nint display);
 	}
 }

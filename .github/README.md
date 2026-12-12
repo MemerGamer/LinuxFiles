@@ -4,7 +4,7 @@
 
 # LinuxFiles
 
-LinuxFiles is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. Alpha15 prefers native Wayland through the official Uno 7.2.0-dev.4 packages and falls back to X11/XWayland, without Windows or Wine.
+LinuxFiles is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. Alpha16 prefers native Wayland through the official Uno 7.2.0-dev.4 packages and falls back to X11/XWayland, without Windows or Wine.
 
 Based on [Files](https://github.com/files-community/Files) by the [Files Community](https://github.com/files-community) and its [contributors](https://github.com/files-community/Files/graphs/contributors), this fork is not affiliated with or endorsed by the Files Community. LinuxFiles has no Windows support or upstream sync. Individual upstream fixes may be brought over selectively with attribution; see the [upstream policy](../docs/linux-port/upstream-policy.md).
 
@@ -23,7 +23,7 @@ See the [showcase](../docs/linux-port/SHOWCASE.md) for screenshots and [packagin
 
 ## Known limits
 
-- The native Wayland host is new; please report compositor, scaling, input or packaging issues. Audio/video previews on Wayland and X11 need optional `mpv` (libmpv), with play/pause, seek and volume; nothing is decoded until Play, and network, scripts and playlists are disabled. HTML previews need optional `webkit2gtk-4.1` for scrollable snapshots in WebKit's bubblewrap sandbox, with JavaScript off and no network; without the sandbox they fall back to text ([#198](https://github.com/MemerGamer/LinuxFiles/pull/198)). The Nix flake includes the libraries and sandbox tools for these previews. Touch-started drags are untested; Wayland has no "link" drag action. On X11, LinuxFiles starts its own drag source for drags to other apps, and drops from other apps arrive as copies, never moves; the X11 fallback was not tested by hand for alpha15. Force X11/XWayland with `UNO_SKIA_HOST=x11`; see [Troubleshooting](#troubleshooting).
+- The native Wayland host is new; please report compositor, scaling, input or packaging issues. Audio/video previews on Wayland and X11 need optional `mpv` (libmpv), with play/pause, seek and volume; nothing is decoded until Play, and network, scripts and playlists are disabled. HTML previews need optional `webkit2gtk-4.1` for scrollable snapshots in WebKit's bubblewrap sandbox, with JavaScript off and no network; without the sandbox they fall back to text ([#198](https://github.com/MemerGamer/LinuxFiles/pull/198)). The Nix flake includes the libraries and sandbox tools for these previews. Touch-started drags are untested; Wayland has no "link" drag action. On X11, LinuxFiles starts its own drag source for drags to other apps, and drops from other apps arrive as copies, never moves; the X11 fallback was not tested by hand for alpha16. Force X11/XWayland with `UNO_SKIA_HOST=x11`; see [Troubleshooting](#troubleshooting).
 - AT-SPI accessibility is not implemented. X11/XWayland fallback can show soft text under fractional compositor scaling. Since alpha13 (official Uno 7.2), text uses Uno's default grayscale antialiasing and does not follow desktop font settings; the forked Uno's LCD text and its `UNO_SKIA_TEXT_*` settings are gone.
 - Tags use Linux extended attributes and a local database. Extended-attribute writes can fail on read-only files or unsupported filesystems; alpha4 preserves edits in the database across reloads and restarts, but those edits cannot be written back to the file when xattrs fail.
 - Release packages target x86_64. arm64 publishing is wired but untested. Network/MTP browsing requires a working GVfs session.
@@ -31,12 +31,12 @@ See the [showcase](../docs/linux-port/SHOWCASE.md) for screenshots and [packagin
 
 ## Install
 
-[![Latest release](https://img.shields.io/github/v/release/MemerGamer/LinuxFiles?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha15)
+[![Latest release](https://img.shields.io/github/v/release/MemerGamer/LinuxFiles?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha16)
 
 > [!NOTE]
-> **0.1.0-alpha15 is the fifteenth public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
+> **0.1.0-alpha16 is the sixteenth public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
 
-Grab the assets from the [0.1.0-alpha15 release page](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha15). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
+Grab the assets from the [0.1.0-alpha16 release page](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha16). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
 
 ### Arch Linux (AUR)
 
@@ -63,12 +63,12 @@ programs.linuxfiles = {
 };
 ```
 
-This installs a patched helper, a matching polkit action and trusted deployment manifest, and enables the pkexec wrapper. A session authentication agent is required. The flake pins alpha15. Alpha15 supports this opt-in. A runtime-capability assertion rejects incompatible or unmarked package overrides. See [Nix packaging details](../docs/linux-port/packaging.md#nix-flake).
+This installs a patched helper, a matching polkit action and trusted deployment manifest, and enables the pkexec wrapper. A session authentication agent is required. The flake pins alpha15 until the alpha16 tarballs and checksums are published. Alpha15 supports this opt-in. A runtime-capability assertion rejects incompatible or unmarked package overrides. See [Nix packaging details](../docs/linux-port/packaging.md#nix-flake).
 
 ### AppImage
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha15/Files-x86_64.AppImage
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha16/Files-x86_64.AppImage
 chmod +x Files-x86_64.AppImage
 ./Files-x86_64.AppImage
 ```
@@ -78,7 +78,7 @@ Root actions remain disabled in the AppImage. Administrators can separately [pro
 ### Flatpak bundle
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha15/Files-x86_64.flatpak
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha16/Files-x86_64.flatpak
 flatpak install --user ./Files-x86_64.flatpak
 flatpak run io.github.memergamer.LinuxFiles
 ```
@@ -88,7 +88,7 @@ The bundle needs the `org.freedesktop.Platform//25.08` runtime and a configured 
 ### Tarball
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha15/files-linux-x64.tar.gz
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha16/files-linux-x64.tar.gz
 tar xzf files-linux-x64.tar.gz
 ./linux-x64/Files                      # run it in place
 ```

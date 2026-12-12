@@ -4,6 +4,24 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha16 - 2026-12-12
+
+Sixteenth public alpha, a bug-fix release for alpha15 ([#322](https://github.com/MemerGamer/LinuxFiles/pull/322)). Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Fixes
+
+- **Phones and network shares no longer act on the system drive.** Renaming a phone or a network share in its Properties window could change the label of your system partition instead (new in alpha15; files were not touched). Eject on one tried to unmount the system drive, and Format could open the disk utility on it. These commands now only act on the drive you picked, and Eject disconnects the phone.
+- **FTP addresses on the command line open as FTP.** They were treated as local paths, so `files ftp://user:password@host` failed and could save the password in the session file. The password is now kept in memory for the session only.
+- **Calculate folder sizes** no longer raises an error when you leave the folder while it runs.
+- Zip name detection rejects a crafted Zip64 offset that could wrap around its bounds check.
+
+### Known limitations
+
+- The fixes are covered by automated tests and code review, not yet tested by hand in a running app. The alpha15 limitations below still apply.
+- The Nix flake pins alpha15 until the alpha16 tarballs are published.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha16.md).
+
 ## 0.1.0-alpha15 - 2026-12-12
 
 Fifteenth public alpha, restoring fast bulk selection on official Uno, closing major Linux gaps in trash restore, D-Bus Properties, media metadata, drive renaming and zip encoding detection, and bringing over the rest of upstream cherry-pick pass 9. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).

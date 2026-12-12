@@ -28,6 +28,12 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.0-alpha16" date="2026-12-12" type="development">
+      <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha16</url>
+      <description>
+        <p>Bug-fix release for alpha15. Renaming a phone or a network share in its Properties window could change the label of the system partition instead; rename, eject and format now only act on the drive you picked. FTP addresses on the command line open as FTP and their passwords are not saved. Leaving a folder while its folder sizes are calculated no longer raises an error.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha15" date="2026-12-12" type="development">
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha15</url>
       <description>

@@ -18,7 +18,7 @@ Sixteenth public alpha, a bug-fix release for alpha15 ([#322](https://github.com
 ### Known limitations
 
 - The fixes are covered by automated tests and code review, not yet tested by hand in a running app. The alpha15 limitations below still apply.
-- The Nix flake pins alpha15 until the alpha16 tarballs are published.
+- The Nix flake pins alpha16.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha16.md).
 

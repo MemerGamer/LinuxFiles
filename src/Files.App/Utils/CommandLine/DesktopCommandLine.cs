@@ -1,6 +1,9 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Data.Enums;
+using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace Files.App.Utils.CommandLine
@@ -109,6 +112,10 @@ namespace Files.App.Utils.CommandLine
 		{
 			if (string.IsNullOrWhiteSpace(value))
 				return null;
+
+			// Not a local path. The password is taken out here, before the address can reach a tab or session restore.
+			if (Files.App.Storage.FtpUrl.IsFtpScheme(value))
+				return Files.App.Storage.FtpManager.ExtractUrlCredential(value);
 
 			if (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
 				return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.IsFile ? Normalize(uri.LocalPath) : null;

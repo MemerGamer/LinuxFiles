@@ -47,6 +47,10 @@ namespace Files.App.Actions
 				foreach (var folder in folders.TakeWhile(_ => !cts.IsCancellationRequested))
 					await viewModel.CalculateFolderSizeAsync(folder, cts.Token);
 			}
+			catch (OperationCanceledException) when (cts.IsCancellationRequested)
+			{
+				// The user left the location
+			}
 			finally
 			{
 				viewModel.WorkingDirectoryModified -= cancel;

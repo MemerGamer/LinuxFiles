@@ -212,7 +212,7 @@ namespace Files.App.Utils.Storage
 			=> UnmountedPathPrefix + volumeId;
 
 		/// <summary>
-		/// Finds the UDisks2 volume for a mount point, a path inside a mount, or the pseudo path of an unmounted volume.
+		/// Finds the UDisks2 volume for a mount point or the pseudo path of an unmounted volume. Drives UDisks2 doesn't manage (phones, network shares) have none.
 		/// </summary>
 		public static async Task<VolumeInfo?> FindVolumeAsync(string? path)
 		{
@@ -228,13 +228,7 @@ namespace Files.App.Utils.Storage
 					return volumes.FirstOrDefault(v => v.Id == id);
 				}
 
-				var full = path.Length > 1 ? path.TrimEnd('/') : path;
-				return volumes
-					.SelectMany(v => v.MountPoints.Select(m => (Volume: v, Mount: m)))
-					.Where(x => x.Mount == "/" || full == x.Mount || full.StartsWith(x.Mount + "/", StringComparison.Ordinal))
-					.OrderByDescending(x => x.Mount.Length)
-					.Select(x => x.Volume)
-					.FirstOrDefault();
+				return VolumeLookup.FindByMountPoint(volumes, path);
 			}
 			catch (Exception ex)
 			{

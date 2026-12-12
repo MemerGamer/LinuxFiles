@@ -1,6 +1,10 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Data.Enums;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Files.App.Utils.CommandLine
 {
 	/// <summary>

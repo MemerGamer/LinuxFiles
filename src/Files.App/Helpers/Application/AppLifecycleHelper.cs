@@ -125,6 +125,7 @@ namespace Files.App.Helpers
 			});
 
 			_ = Task.Run(FileTagsHelper.UpdateTagsDb);
+			_ = Task.Run(() => SafetyExtensions.IgnoreExceptions(() => LayoutPreferencesManager.GetDatabaseManagerInstance().EnsureScrubbed()));
 
 			_ = Task.Run(async () =>
 			{

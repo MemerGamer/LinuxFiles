@@ -83,21 +83,28 @@ namespace Files.App.Services.Desktop
 		}
 
 		/// <summary>
-		/// Drops Windows shell: pins that leaked in from default settings; the Recycle Bin pseudo-path is kept once, in canonical casing.
+		/// Drops Windows shell: pins that leaked in from default settings and scrubs any stored FTP user info;
+		/// the Recycle Bin pseudo-path is kept once, in canonical casing.
 		/// </summary>
 		private static List<string> SanitizePinned(List<string> stored)
 		{
 			var result = new List<string>();
 			foreach (var path in stored)
 			{
+				if (string.IsNullOrEmpty(path))
+					continue;
+
 				if (string.Equals(path, Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.OrdinalIgnoreCase))
 				{
 					if (!result.Contains(Constants.UserEnvironmentPaths.RecycleBinPath))
 						result.Add(Constants.UserEnvironmentPaths.RecycleBinPath);
 				}
-				else if (!path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && !result.Contains(path))
+				else if (!path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) &&
+					Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(path, out var scrubbed) &&
+					!string.IsNullOrEmpty(scrubbed) &&
+					!result.Contains(scrubbed))
 				{
-					result.Add(path);
+					result.Add(scrubbed);
 				}
 			}
 
@@ -167,8 +174,12 @@ namespace Files.App.Services.Desktop
 			var pinned = Read();
 			foreach (var folderPath in folderPaths)
 			{
-				if (!pinned.Contains(folderPath))
-					pinned.Add(folderPath);
+				if (Files.App.Storage.FtpPersistedPathScrubber.TryScrubPath(folderPath, out var scrubbed) &&
+					!string.IsNullOrEmpty(scrubbed) &&
+					!pinned.Contains(scrubbed))
+				{
+					pinned.Add(scrubbed);
+				}
 			}
 			Write(pinned);
 
@@ -200,10 +211,11 @@ namespace Files.App.Services.Desktop
 
 		public async Task SaveAsync(string[] items)
 		{
-			Write(items);
+			var cleaned = SanitizePinned([.. items]);
+			Write(cleaned);
 
 			await App.QuickAccessManager.Model.LoadAsync();
-			App.QuickAccessManager.UpdateQuickAccessWidget?.Invoke(this, new ModifyQuickAccessEventArgs(items, true)
+			App.QuickAccessManager.UpdateQuickAccessWidget?.Invoke(this, new ModifyQuickAccessEventArgs([.. cleaned], true)
 			{
 				Reorder = true
 			});

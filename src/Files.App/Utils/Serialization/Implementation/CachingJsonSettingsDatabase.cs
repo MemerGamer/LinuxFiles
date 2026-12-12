@@ -87,6 +87,15 @@ namespace Files.App.Utils.Serialization.Implementation
 			});
 		}
 
+		internal override IDictionary<string, JsonElement> GetSettingsSnapshot()
+		{
+			lock (_cacheLock)
+			{
+				_settingsCache ??= GetFreshSettings();
+				return new Dictionary<string, JsonElement>(_settingsCache, StringComparer.Ordinal);
+			}
+		}
+
 		public override bool ImportSettings(object? import)
 		{
 			lock (_cacheLock)

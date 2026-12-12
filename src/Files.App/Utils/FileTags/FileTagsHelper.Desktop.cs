@@ -208,6 +208,8 @@ namespace Files.App.Utils.FileTags
 		{
 			// Windows re-resolves moved files through their file reference numbers; Linux has none.
 			// Entries of files that are missing are kept on purpose: the file may live on a drive that is not mounted right now.
+			// Ensure any legacy FTP addresses with embedded user info are scrubbed on startup.
+			GetDbInstance().EnsureScrubbed();
 		}
 
 		public static ulong? GetFileFRN(string filePath) => null;

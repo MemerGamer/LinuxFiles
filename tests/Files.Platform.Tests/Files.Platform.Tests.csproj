@@ -46,7 +46,7 @@
         <Compile Include="../../src/Files.App/ViewModels/UserControls/Previews/PreviewCodeTokenizer.cs" Link="Previews/PreviewCodeTokenizer.cs" />
         <Compile Include="../../src/Files.App/ViewModels/UserControls/Previews/PreviewImageDecoder.cs" Link="Previews/PreviewImageDecoder.cs" />
         <Compile Include="../../src/Files.App.Storage/Storables/Routes/*.cs" LinkBase="Storables/Routes" />
-        <Compile Include="../../src/Files.App.Storage/Ftp/FtpUrl.cs;../../src/Files.App.Storage/Ftp/FtpManager.cs;../../src/Files.App.Storage/Ftp/FtpStorableRoute.cs;../../src/Files.App.Storage/Ftp/FtpClientFactory.cs" LinkBase="Storables/Ftp" />
+        <Compile Include="../../src/Files.App.Storage/Ftp/FtpUrl.cs;../../src/Files.App.Storage/Ftp/FtpManager.cs;../../src/Files.App.Storage/Ftp/FtpPersistedPathScrubber.cs;../../src/Files.App.Storage/Ftp/FtpStorableRoute.cs;../../src/Files.App.Storage/Ftp/FtpClientFactory.cs" LinkBase="Storables/Ftp" />
         <Compile Include="../../src/Files.App/Data/Enums/FilesystemItemType.cs" Link="Storables/FilesystemItemType.cs" />
         <Compile Include="../../src/Files.App/Utils/CommandLine/PropertiesRequest.cs" Link="Navigation/PropertiesRequest.cs" />
         <Compile Include="../../src/Files.App/Utils/CommandLine/DesktopCommandLine.cs;../../src/Files.App/Utils/CommandLine/ParsedCommand.cs;../../src/Files.App/Utils/CommandLine/ParsedCommands.cs;../../src/Files.App/Data/Enums/ParsedCommandType.cs" LinkBase="Navigation/CommandLine" />
@@ -64,6 +64,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="../../src/Files.App/Utils/Serialization/FtpSettingsScrubber.cs" Link="Settings/FtpSettingsScrubber.cs" />
+        <Compile Include="../../src/Files.Shared/Utils/Logger/LogPathHelper.cs" Link="Logging/LogPathHelper.cs" />
         <Compile Include="../../src/Files.App/Utils/Serialization/ISettingsSerializer.cs" Link="Settings/ISettingsSerializer.cs" />
         <Compile Include="../../src/Files.App/Utils/Serialization/IJsonSettingsSerializer.cs" Link="Settings/IJsonSettingsSerializer.cs" />
         <Compile Include="../../src/Files.App/Utils/Serialization/IJsonSettingsDatabase.cs" Link="Settings/IJsonSettingsDatabase.cs" />

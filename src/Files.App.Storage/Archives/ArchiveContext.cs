@@ -15,10 +15,17 @@ using OwlCore.Storage;
 
 namespace Files.App.Storage.Archives
 {
-	internal sealed class ArchiveContext(string path, IArchiveService service, IArchivePasswordPrompt? prompt, System.Collections.Concurrent.ConcurrentDictionary<string, string>? passwordCache = null)
+	internal sealed class ArchiveContext(
+		string path,
+		IArchiveService service,
+		IArchivePasswordPrompt? prompt,
+		System.Collections.Concurrent.ConcurrentDictionary<string, string>? passwordCache = null,
+		Func<byte[], Encoding?>? encodingDetector = null)
 	{
 		private string? password = passwordCache is not null && passwordCache.TryGetValue(path, out var cached) ? cached : null;
 		private Dictionary<string, ArchiveEntryInfo>? entries;
+		private Encoding? activeEncoding;
+		private bool encodingResolved;
 		private readonly SemaphoreSlim gate = new(1, 1);
 		public string Path { get; } = path;
 		public IArchiveService Service { get; } = service;
@@ -49,12 +56,77 @@ namespace Files.App.Storage.Archives
 			finally { gate.Release(); }
 		}
 
+		internal async Task<Encoding?> EnsureEncodingAsync(CancellationToken cancellationToken)
+		{
+			if (encodingResolved)
+				return activeEncoding;
+
+			if (ArchiveEncodingCache.TryGetForContext(Path, out var cachedEncoding, out _))
+			{
+				activeEncoding = cachedEncoding;
+				encodingResolved = true;
+				return activeEncoding;
+			}
+
+			await ListAsync(cancellationToken).ConfigureAwait(false);
+			return activeEncoding;
+		}
+
 		public async Task<Dictionary<string, ArchiveEntryInfo>> ListAsync(CancellationToken cancellationToken)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
 			if (entries is { } cached)
 				return cached;
-			var listing = await WithPasswordAsync(password => Service.ListForBrowsingAsync(Path, password, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+
+			ArchiveListing listing;
+			if (ArchiveEncodingCache.TryGetForContext(Path, out var cachedEncoding, out _))
+			{
+				activeEncoding = cachedEncoding;
+				encodingResolved = true;
+				listing = await WithPasswordAsync(
+					password => Service.ListForBrowsingAsync(Path, password, cachedEncoding, cancellationToken),
+					cancellationToken).ConfigureAwait(false);
+			}
+			else
+			{
+				listing = await WithPasswordAsync(
+					password => Service.ListForBrowsingAsync(Path, password, null, cancellationToken),
+					cancellationToken).ConfigureAwait(false);
+
+				Encoding? resolvedEncoding = null;
+				if (IsZipContainer(Path))
+				{
+					if (HasNonAscii(listing.Entries))
+					{
+						var nameBytes = await Service.ReadUndeterminedZipEntryNameBytesAsync(Path, cancellationToken).ConfigureAwait(false);
+						if (nameBytes is { Length: > 0 })
+						{
+							var detector = encodingDetector ?? ArchiveEncodingCache.DefaultDetector;
+							resolvedEncoding = detector?.Invoke(nameBytes);
+							ArchiveEncodingCache.SetDetectedEncoding(Path, resolvedEncoding, isUndetermined: true);
+
+							if (resolvedEncoding is not null)
+							{
+								listing = await WithPasswordAsync(
+									password => Service.ListForBrowsingAsync(Path, password, resolvedEncoding, cancellationToken),
+									cancellationToken).ConfigureAwait(false);
+							}
+						}
+						else
+						{
+							ArchiveEncodingCache.SetDetectedEncoding(Path, null, isUndetermined: false);
+						}
+					}
+					else
+					{
+						ArchiveEncodingCache.SetDetectedEncoding(Path, null, isUndetermined: false);
+					}
+				}
+
+				activeEncoding = resolvedEncoding;
+				encodingResolved = true;
+			}
+
 			var result = new Dictionary<string, ArchiveEntryInfo>(StringComparer.Ordinal);
 			foreach (var entry in listing.Entries)
 			{
@@ -80,6 +152,23 @@ namespace Files.App.Storage.Archives
 			}
 			entries = result;
 			return result;
+		}
+
+		private static bool IsZipContainer(string path)
+			=> string.Equals(System.IO.Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase);
+
+		private static bool HasNonAscii(IReadOnlyList<ArchiveEntryInfo> entries)
+		{
+			foreach (var entry in entries)
+			{
+				foreach (var c in entry.Path)
+				{
+					if (c > 0x7F)
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		internal static string Normalize(string value)

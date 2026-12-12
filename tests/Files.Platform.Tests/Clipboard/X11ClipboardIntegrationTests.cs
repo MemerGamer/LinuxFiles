@@ -82,8 +82,8 @@ namespace Files.Platform.Tests.Clipboard
 			RequireXvfb();
 			using var first = new LinuxClipboardService();
 			using var second = new LinuxClipboardService();
-			var notified = new TaskCompletionSource();
-			await first.SetFilesAsync(["/one"], ClipboardOperation.Copy);
+			var notified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			Assert.IsTrue(await first.SetFilesAsync(["/one"], ClipboardOperation.Copy), Diagnose(first));
 			first.ContentChanged += (_, _) => notified.TrySetResult();
 
 			Assert.IsTrue(await second.SetFilesAsync(["/two"], ClipboardOperation.Cut), Diagnose(second));
@@ -100,7 +100,7 @@ namespace Files.Platform.Tests.Clipboard
 			RequireXvfb();
 			using var owner = new LinuxClipboardService();
 			using var reader = new LinuxClipboardService();
-			await owner.SetFilesAsync(["/tmp/x"], ClipboardOperation.Copy);
+			Assert.IsTrue(await owner.SetFilesAsync(["/tmp/x"], ClipboardOperation.Copy), Diagnose(owner));
 
 			await owner.ClearAsync();
 

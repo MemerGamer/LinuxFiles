@@ -61,7 +61,7 @@ namespace Files.Platform.Posix.FileOperations
 				options?.FollowSymlinks ?? false,
 				destinationDirectory,
 				cancellationToken,
-				(source, context, sourceParent, destinationParent) => CopyTopLevelAsync(source, destinationDirectory, context, sourceParent, destinationParent!)),
+				(original, source, context, sourceParent, destinationParent) => CopyTopLevelAsync(source, options?.DestinationName?.Invoke(original), destinationDirectory, context, sourceParent, destinationParent!)),
 				CancellationToken.None);
 		}
 
@@ -84,7 +84,7 @@ namespace Files.Platform.Posix.FileOperations
 					false,
 					destinationDirectory,
 					cancellationToken,
-					(source, context, sourceParent, destinationParent) => MoveTopLevelAsync(source, destinationDirectory, context, sameDevice, sourceParent, destinationParent!));
+					(original, source, context, sourceParent, destinationParent) => MoveTopLevelAsync(source, options?.DestinationName?.Invoke(original), destinationDirectory, context, sameDevice, sourceParent, destinationParent!));
 			},
 			CancellationToken.None);
 		}
@@ -103,7 +103,7 @@ namespace Files.Platform.Posix.FileOperations
 				false,
 				null,
 				cancellationToken,
-				(path, context, sourceParent, _) => DeleteEntryAsync(path, context, sourceParent)),
+				(_, path, context, sourceParent, _) => DeleteEntryAsync(path, context, sourceParent)),
 				CancellationToken.None);
 		}
 
@@ -170,7 +170,7 @@ namespace Files.Platform.Posix.FileOperations
 			bool follow,
 			string? destinationDirectory,
 			CancellationToken cancellationToken,
-			Func<string, FileOperationContext, DirectoryHandle, DirectoryHandle?, Task<Outcome>> operation)
+			Func<string, string, FileOperationContext, DirectoryHandle, DirectoryHandle?, Task<Outcome>> operation)
 		{
 			var context = new FileOperationContext(options, cancellationToken, _hooks);
 			var results = new List<FileOperationItemResult>(sources.Count);
@@ -274,7 +274,7 @@ namespace Files.Platform.Posix.FileOperations
 					Outcome outcome;
 					try
 					{
-						outcome = preparationFailures[i] ?? await operation(path, context, sourceParents[i]!, destinationParent).ConfigureAwait(false);
+						outcome = preparationFailures[i] ?? await operation(original, path, context, sourceParents[i]!, destinationParent).ConfigureAwait(false);
 					}
 					catch (OperationCanceledException)
 					{

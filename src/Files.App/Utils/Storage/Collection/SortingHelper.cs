@@ -190,10 +190,9 @@ namespace Files.App.Utils.Storage
 						sortKey = GetSortKey(compareInfo, item.SyncStatusString);
 						break;
 					case SortOption.FileTag:
-						// Order by the position of the first tag in the user's tag list; unknown tags come last,
+						// Order by the position of the first shown tag in the user's tag list; unknown tags come last,
 						// untagged items are separated by the EmptyTag flag so their key never matters
-						var tagUid = item.FileTags?.FirstOrDefault();
-						longKey = tagUid is { Length: > 0 } ? tagOrder!.GetValueOrDefault(tagUid, int.MaxValue) : 0L;
+						longKey = GetTagPosition(item, tagOrder!);
 						break;
 					case SortOption.Path:
 						sortKey = GetSortKey(compareInfo, item.ItemPath);
@@ -484,7 +483,7 @@ namespace Files.App.Utils.Storage
 						result = x.LongKey.CompareTo(y.LongKey);
 						break;
 					case SortOption.FileTag:
-						// The position of the first tag in the user's tag list (see BuildSortEntries)
+						// The position of the first shown tag in the user's tag list (see BuildSortEntries)
 						result = x.LongKey.CompareTo(y.LongKey);
 						break;
 					case SortOption.FileType:
@@ -521,6 +520,13 @@ namespace Files.App.Utils.Storage
 		// The position of every tag in the user's tag list, keyed by its uid; the list order is the tag priority
 		private static IReadOnlyDictionary<string, int> GetTagOrder()
 			=> TagOrderProvider?.Invoke() ?? new Dictionary<string, int>();
+
+		// Tags are shown in the order of the tag list, so the first shown tag is the one with the lowest position.
+		// An empty first tag counts as untagged everywhere else (EmptyTag, HasEmptyTag), and untagged items have to tie
+		private static int GetTagPosition(ListedItem item, IReadOnlyDictionary<string, int> tagOrder)
+			=> item.FileTags is [{ Length: > 0 }, ..] uids
+				? uids.Min(uid => tagOrder.GetValueOrDefault(uid ?? string.Empty, int.MaxValue))
+				: 0;
 
 		private static byte[]? GetSortKey(CompareInfo compareInfo, string? value)
 			=> value is null ? null : compareInfo.GetSortKey(value).KeyData;
@@ -574,15 +580,9 @@ namespace Files.App.Utils.Storage
 					case SortOption.SyncStatus:
 						return CompareCultureNullFirst(compareInfo, x.SyncStatusString, y.SyncStatusString);
 					case SortOption.FileTag:
-						// The position of the first tag in the user's tag list (see BuildSortEntries); untagged items are
+						// The position of the first shown tag in the user's tag list (see BuildSortEntries); untagged items are
 						// separated by HasEmptyTag before this runs, and unknown tags tie at the fallback position
-						int TagKey(ListedItem item)
-						{
-							var uid = item.FileTags?.FirstOrDefault();
-							return uid is { Length: > 0 } ? tagOrder!.GetValueOrDefault(uid, int.MaxValue) : 0;
-						}
-
-						return TagKey(x).CompareTo(TagKey(y));
+						return GetTagPosition(x, tagOrder!).CompareTo(GetTagPosition(y, tagOrder!));
 					case SortOption.Path:
 						return CompareCultureNullFirst(compareInfo, x.ItemPath, y.ItemPath);
 					case SortOption.OriginalFolder:

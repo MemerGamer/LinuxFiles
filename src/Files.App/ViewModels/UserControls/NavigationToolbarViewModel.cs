@@ -602,6 +602,12 @@ namespace Files.App.ViewModels.UserControls
 
 			var sourceShellPage = shellPage;
 			var currentPath = PathComponents.LastOrDefault()?.Path;
+			if (Files.App.Storage.FtpManager.ExtractUrlCredential(path) is not { } address)
+			{
+				await NavigationItemGuard.ShowInvalidItemAsync(sourceShellPage, FileSystemStatusCode.NotFound);
+				return false;
+			}
+			path = address;
 			var isFtp = FtpHelpers.IsFtpPath(path);
 			var normalizedInput = NormalizePathInput(path, isFtp);
 			if (currentPath is not null && currentPath.Equals(normalizedInput, StringComparison.OrdinalIgnoreCase) ||

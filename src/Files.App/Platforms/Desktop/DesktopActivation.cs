@@ -3,12 +3,14 @@
 
 using Files.App.Data.EventArguments;
 using Files.App.Utils.CommandLine;
+using Files.App.Utils.Storage;
 using Files.App.ViewModels;
 using Files.App.Views;
 using Files.Platform.Abstractions.Instance;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Media.Animation;
 using System.IO;
+using Windows.Storage;
 
 namespace Files.App
 {
@@ -29,9 +31,12 @@ namespace Files.App
 					return new DesktopLaunchOptions(request.Arguments, [], false, false);
 
 				case InstanceRequestKind.ShowItems:
-				case InstanceRequestKind.ShowItemProperties:
-					// LINUX-TODO(properties): ShowItemProperties should also open the properties dialog for the item; for now it only reveals it
 					return new DesktopLaunchOptions([], request.Arguments, false, false);
+
+				case InstanceRequestKind.ShowItemProperties:
+					// The items are also revealed, so the cap applies to the tabs as well as to the windows
+					var items = PropertiesRequest.Select(request.Arguments, path => File.Exists(path) || Directory.Exists(path));
+					return new DesktopLaunchOptions([], items, false, false) { Properties = items };
 
 				default:
 					return DesktopCommandLine.Parse(request.Arguments, request.WorkingDirectory);
@@ -70,6 +75,69 @@ namespace Files.App
 				await OpenTargetAsync(target);
 
 			window.Activate();
+
+			if (options.Properties.Count > 0)
+				await OpenPropertiesAsync(options.Properties);
+		}
+
+		private static async Task OpenPropertiesAsync(IReadOnlyList<string> paths)
+		{
+			try
+			{
+				var context = Ioc.Default.GetRequiredService<IContentPageContext>();
+
+				// A tab opened just above has no shell page until it is loaded
+				IShellPage? shellPage = null;
+				for (var i = 0; i < 50 && shellPage?.ShellViewModel is null; i++)
+				{
+					await Task.Delay(100);
+					shellPage = context.ShellPage;
+				}
+
+				if (shellPage?.ShellViewModel is null)
+				{
+					App.Logger.LogWarning("No page was ready to show the requested properties.");
+					return;
+				}
+
+				foreach (var path in paths)
+					FilePropertiesHelpers.OpenPropertiesWindow(CreateItem(path), shellPage);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Failed to show the requested properties.");
+			}
+		}
+
+		// The properties pages read the rest from the path; the listing of the tab may not be ready yet
+		private static ListedItem CreateItem(string path)
+		{
+			var isFolder = Directory.Exists(path);
+			FileSystemInfo info = isFolder ? new DirectoryInfo(path) : new FileInfo(path);
+			var name = Path.GetFileName(path) is { Length: > 0 } fileName ? fileName : path;
+			var extension = isFolder ? null : Path.GetExtension(path);
+			var typeName = isFolder ? Strings.Folder.GetLocalizedResource() : FileTypesHelper.GetLocalizedTypeName(extension!);
+
+			var item = new ListedItem(null)
+			{
+				PrimaryItemAttribute = isFolder ? StorageItemTypes.Folder : StorageItemTypes.File,
+				ItemPath = path,
+				ItemNameRaw = name,
+				FileExtension = extension,
+				ItemType = string.IsNullOrEmpty(typeName) ? Strings.File.GetLocalizedResource() : typeName,
+				ItemDateModifiedReal = info.LastWriteTime,
+				ItemDateCreatedReal = info.CreationTime,
+				ItemDateAccessedReal = info.LastAccessTime,
+			};
+
+			// A broken link has no length of its own
+			if (info is FileInfo { Exists: true } file)
+			{
+				item.FileSizeBytes = file.Length;
+				item.FileSize = file.Length.ToSizeString();
+			}
+
+			return item;
 		}
 
 		private static List<PaneNavigationArguments> BuildTargets(DesktopLaunchOptions options)

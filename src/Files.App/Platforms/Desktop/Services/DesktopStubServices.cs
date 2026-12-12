@@ -41,7 +41,8 @@ namespace Files.App.Services.Desktop
 		public bool SetCompatibilityOptionsForPath(string filePath, WindowsCompatibilityOptions options) => false;
 	}
 
-	// LINUX-TODO(new-item): back the "New" menu with ITemplatesService (user Templates folder) instead of the ShellNew entries
+	// Linux has no ShellNew registry entries. The "New" menu lists the user's Templates folder through ITemplatesService
+	// (ContentPageContextFlyoutFactory.Desktop.cs); only the "New item" dialog, which reads this service, has no templates.
 	internal sealed class DesktopAddItemService : IAddItemService
 	{
 		public Task InitializeAsync() => Task.CompletedTask;

@@ -259,70 +259,132 @@ namespace Files.App.Utils.Storage
 			var cancelled = false;
 			long baseItems = 0, baseBytes = 0;
 
-			// Items going to the same folder with the same conflict policy share one service call (and one progress run)
-			foreach (var group in entries.GroupBy(e => (Dir: Path.GetDirectoryName(e.Dest.TrimEnd('/')) ?? "/", e.Collision)))
+			// Items leaving the trash also lose their .trashinfo, which a plain move would leave behind
+			var restored = 0;
+			if (move && _trash.CanRestoreToPath)
 			{
-				var items = group.ToList();
-				var matching = items.Where(e => Path.GetFileName(e.Dest.TrimEnd('/')) == Path.GetFileName(e.Src.Path.TrimEnd('/'))).ToList();
-				var renamed = items.Where(e => !matching.Contains(e)).ToList();
-
-				foreach (var batch in new[] { matching, renamed })
+				// Asked once per folder: the check looks up every trash folder, and a move can have thousands of items
+				var folders = new Dictionary<string, bool>(StringComparer.Ordinal);
+				bool IsInTrash(string path)
 				{
-					if (batch.Count == 0)
-						continue;
+					var folder = Path.GetDirectoryName(path.TrimEnd('/')) ?? "/";
+					if (!folders.TryGetValue(folder, out var inTrash))
+						folders[folder] = inTrash = _trash.IsUnderTrash(folder);
+					return inTrash;
+				}
 
-					var adapter = new ProgressAdapter(fsProgress, baseItems, baseBytes);
-					var options = OptionsFor(group.Key.Collision, adapter);
-					var paths = batch.Select(e => e.Src.Path).ToList();
-
-					var results = move
-						? await _fileOperations.MoveAsync(paths, group.Key.Dir, options, cancellationToken)
-						: await _fileOperations.CopyAsync(paths, group.Key.Dir, options, cancellationToken);
-
-					baseItems += adapter.Items;
-					baseBytes += adapter.Bytes;
-
-					foreach (var result in results)
+				var leaving = entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList();
+				if (leaving.Count > 0)
+				{
+					var trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);
+					foreach (var entry in leaving)
 					{
-						var entry = batch.FirstOrDefault(e => e.Src.Path == result.Source);
-						if (entry.Src is null)
+						// Something inside a trashed folder has no .trashinfo of its own and is moved as usual
+						if (!trashed.TryGetValue(entry.Src.Path.TrimEnd('/'), out var item))
 							continue;
 
-						if (result.Status == FileOperationStatus.Cancelled)
+						entries.Remove(entry);
+						if (cancellationToken.IsCancellationRequested)
 						{
 							cancelled = true;
 							continue;
 						}
 
-						if (!result.Succeeded)
+						var behavior = entry.Collision switch
 						{
-							if (result.Status == FileOperationStatus.Failed)
-								firstFailure ??= result;
+							FileNameConflictResolveOptionType.ReplaceExisting => TrashRestoreConflictBehavior.Replace,
+							FileNameConflictResolveOptionType.GenerateNewName => TrashRestoreConflictBehavior.KeepBoth,
+							_ => TrashRestoreConflictBehavior.Fail,
+						};
+
+						TrashOperationResult result;
+						try
+						{
+							result = await _trash.RestoreToAsync(item, entry.Dest, behavior, cancellationToken);
+						}
+						catch (OperationCanceledException)
+						{
+							cancelled = true;
 							continue;
 						}
 
-						var resultPath = result.ResultPath ?? entry.Dest;
-
-						// The service keeps source names; apply the requested name when it differs
-						if (batch == renamed)
+						if (result.Succeeded && result.ResultPath is not null)
 						{
-							// LINUX-TODO(fileops): a pre-existing item with the source name in the destination can clash with this staging step
-							var rename = await _fileOperations.RenameAsync(resultPath, Path.GetFileName(entry.Dest.TrimEnd('/')), options: OptionsFor(FileNameConflictResolveOptionType.None, null), cancellationToken: cancellationToken);
-							if (rename.Succeeded && rename.ResultPath is not null)
-								resultPath = rename.ResultPath;
-							else
-								firstFailure ??= rename;
+							FileTagsHelper.UpdatePath(entry.Src.Path, result.ResultPath, true, result.XattrStale);
+							if (entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting && result.ResultPath == entry.Dest)
+								overwritten = true;
+
+							restored++;
+							doneSources.Add(entry.Src);
+							doneDestinations.Add(FromResult(result.ResultPath, entry.Src.ItemType));
+							WarnAboutRestore([result]);
+							await RemoveFromViewAsync(entry.Src.Path);
+						}
+						else
+						{
+							App.Logger.LogWarning("Moving an item out of the trash failed: {Message}", result.ErrorMessage);
+							FileOperationErrorKind? kind = behavior is TrashRestoreConflictBehavior.Fail && Path.Exists(entry.Dest)
+								? FileOperationErrorKind.AlreadyExists
+								: null;
+							firstFailure ??= new FileOperationItemResult(entry.Src.Path, FileOperationStatus.Failed, ErrorKind: kind, ErrorMessage: result.ErrorMessage);
 						}
 
-						if (entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting && resultPath == entry.Dest)
-							overwritten = true;
-
-						doneSources.Add(entry.Src);
-						doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
-
-						if (move)
-							await RemoveFromViewAsync(entry.Src.Path);
+						fsProgress.AddProcessedItemsCount(1);
+						fsProgress.Report();
 					}
+				}
+			}
+
+			// Items going to the same folder with the same conflict policy share one service call (and one progress run)
+			foreach (var group in entries.GroupBy(e => (Dir: Path.GetDirectoryName(e.Dest.TrimEnd('/')) ?? "/", e.Collision)))
+			{
+				var batch = group.ToList();
+
+				// The requested names, which can differ from the source names
+				var names = new Dictionary<string, string>(StringComparer.Ordinal);
+				foreach (var e in batch)
+					names[e.Src.Path] = Path.GetFileName(e.Dest.TrimEnd('/'));
+
+				var adapter = new ProgressAdapter(fsProgress, baseItems, baseBytes);
+				var options = OptionsFor(group.Key.Collision, adapter) with { DestinationName = path => names.GetValueOrDefault(path) };
+				var paths = batch.Select(e => e.Src.Path).ToList();
+
+				var results = move
+					? await _fileOperations.MoveAsync(paths, group.Key.Dir, options, cancellationToken)
+					: await _fileOperations.CopyAsync(paths, group.Key.Dir, options, cancellationToken);
+
+				baseItems += adapter.Items;
+				baseBytes += adapter.Bytes;
+
+				foreach (var result in results)
+				{
+					var entry = batch.FirstOrDefault(e => e.Src.Path == result.Source);
+					if (entry.Src is null)
+						continue;
+
+					if (result.Status == FileOperationStatus.Cancelled)
+					{
+						cancelled = true;
+						continue;
+					}
+
+					if (!result.Succeeded)
+					{
+						if (result.Status == FileOperationStatus.Failed)
+							firstFailure ??= result;
+						continue;
+					}
+
+					var resultPath = result.ResultPath ?? entry.Dest;
+
+					if (entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting && resultPath == entry.Dest)
+						overwritten = true;
+
+					doneSources.Add(entry.Src);
+					doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
+
+					if (move)
+						await RemoveFromViewAsync(entry.Src.Path);
 				}
 			}
 
@@ -343,7 +405,12 @@ namespace Files.App.Utils.Storage
 			if (doneSources.Count == 0 || overwritten)
 				return null; // Cannot undo overwrite operation
 
-			return new StorageHistory(move ? FileOperationType.Move : FileOperationType.Copy, doneSources, doneDestinations);
+			// Undoing a restore puts the items back into the trash with fresh metadata; a mix cannot be undone in one step
+			if (restored > 0 && restored != doneSources.Count)
+				return null;
+
+			var type = restored > 0 ? FileOperationType.Restore : move ? FileOperationType.Move : FileOperationType.Copy;
+			return new StorageHistory(type, doneSources, doneDestinations);
 		}
 
 
@@ -487,10 +554,34 @@ namespace Files.App.Utils.Storage
 			StatusCenterItemProgressModel fsProgress = new(progress, true, FileSystemStatusCode.InProgress, source.Count);
 			fsProgress.Report();
 
-			// LINUX-TODO(trash): the trash spec restores to the original location only; a differing destination is not honoured.
 			var paths = source.Select(s => s.Path).ToHashSet();
 			var items = (await _trash.ListAsync(cancellationToken)).Where(i => paths.Contains(i.TrashedPath)).ToList();
-			var results = await _trash.RestoreAsync(items, TrashRestoreConflictBehavior.KeepBoth, cancellationToken);
+
+			// Where each item should go, when that is not where it came from
+			var elsewhere = new Dictionary<string, string>(StringComparer.Ordinal);
+			if (_trash.CanRestoreToPath)
+			{
+				foreach (var (src, dest) in source.Zip(destination))
+				{
+					var item = items.FirstOrDefault(i => i.TrashedPath == src.Path);
+					if (item is not null && !string.IsNullOrEmpty(dest) && !string.Equals(dest.TrimEnd('/'), item.OriginalPath.TrimEnd('/'), StringComparison.Ordinal))
+						elsewhere[item.TrashedPath] = dest;
+				}
+			}
+
+			var results = new List<TrashOperationResult>();
+			var cancelled = false;
+			try
+			{
+				results.AddRange(await _trash.RestoreAsync(items.Where(i => !elsewhere.ContainsKey(i.TrashedPath)).ToList(), TrashRestoreConflictBehavior.KeepBoth, cancellationToken));
+				foreach (var item in items.Where(i => elsewhere.ContainsKey(i.TrashedPath)))
+					results.Add(await _trash.RestoreToAsync(item, elsewhere[item.TrashedPath], TrashRestoreConflictBehavior.KeepBoth, cancellationToken));
+			}
+			catch (OperationCanceledException)
+			{
+				// What was already restored is still recorded below
+				cancelled = true;
+			}
 
 			var movedSources = new List<IStorageItemWithPath>();
 			var movedDestinations = new List<IStorageItemWithPath>();
@@ -505,16 +596,25 @@ namespace Files.App.Utils.Storage
 				movedDestinations.Add(FromResult(result.ResultPath ?? result.Item?.OriginalPath ?? string.Empty, src.ItemType));
 			}
 
-			var warned = results.Where(r => r.Succeeded && !string.IsNullOrEmpty(r.ErrorMessage)).ToList();
-			if (warned.Count > 0)
-			{
-				App.Logger.LogWarning("Trash restore completed with {Count} cleanup warning(s): {Message}", warned.Count, warned[0].ErrorMessage);
-				StatusCenterHelper.AddCard_RestoreWarning(warned.Select(r => r.ResultPath ?? r.Item?.OriginalPath).OfType<string>());
-			}
+			WarnAboutRestore(results);
 
-			fsProgress.ReportStatus(movedSources.Count == results.Count && movedSources.Count > 0 ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
+			foreach (var failure in results.Where(r => !r.Succeeded))
+				App.Logger.LogWarning("Trash restore failed: {Message}", failure.ErrorMessage);
+
+			fsProgress.ReportStatus(!cancelled && movedSources.Count == results.Count && movedSources.Count > 0 ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
 
 			return movedSources.Count == 0 ? null : new StorageHistory(FileOperationType.Restore, movedSources, movedDestinations);
+		}
+
+		// A successful restore can still report that something was left behind in the trash
+		private static void WarnAboutRestore(IReadOnlyList<TrashOperationResult> results)
+		{
+			var warned = results.Where(r => r.Succeeded && !string.IsNullOrEmpty(r.ErrorMessage)).ToList();
+			if (warned.Count == 0)
+				return;
+
+			App.Logger.LogWarning("Trash restore completed with {Count} cleanup warning(s): {Message}", warned.Count, warned[0].ErrorMessage);
+			StatusCenterHelper.AddCard_RestoreWarning(warned.Select(r => r.ResultPath ?? r.Item?.OriginalPath).OfType<string>());
 		}
 
 		public void Dispose()

@@ -328,67 +328,53 @@ namespace Files.App.Utils.Storage
 			// Items going to the same folder with the same conflict policy share one service call (and one progress run)
 			foreach (var group in entries.GroupBy(e => (Dir: Path.GetDirectoryName(e.Dest.TrimEnd('/')) ?? "/", e.Collision)))
 			{
-				var items = group.ToList();
-				var matching = items.Where(e => Path.GetFileName(e.Dest.TrimEnd('/')) == Path.GetFileName(e.Src.Path.TrimEnd('/'))).ToList();
-				var renamed = items.Where(e => !matching.Contains(e)).ToList();
+				var batch = group.ToList();
 
-				foreach (var batch in new[] { matching, renamed })
+				// The requested names, which can differ from the source names
+				var names = new Dictionary<string, string>(StringComparer.Ordinal);
+				foreach (var e in batch)
+					names[e.Src.Path] = Path.GetFileName(e.Dest.TrimEnd('/'));
+
+				var adapter = new ProgressAdapter(fsProgress, baseItems, baseBytes);
+				var options = OptionsFor(group.Key.Collision, adapter) with { DestinationName = path => names.GetValueOrDefault(path) };
+				var paths = batch.Select(e => e.Src.Path).ToList();
+
+				var results = move
+					? await _fileOperations.MoveAsync(paths, group.Key.Dir, options, cancellationToken)
+					: await _fileOperations.CopyAsync(paths, group.Key.Dir, options, cancellationToken);
+
+				baseItems += adapter.Items;
+				baseBytes += adapter.Bytes;
+
+				foreach (var result in results)
 				{
-					if (batch.Count == 0)
+					var entry = batch.FirstOrDefault(e => e.Src.Path == result.Source);
+					if (entry.Src is null)
 						continue;
 
-					var adapter = new ProgressAdapter(fsProgress, baseItems, baseBytes);
-					var options = OptionsFor(group.Key.Collision, adapter);
-					var paths = batch.Select(e => e.Src.Path).ToList();
-
-					var results = move
-						? await _fileOperations.MoveAsync(paths, group.Key.Dir, options, cancellationToken)
-						: await _fileOperations.CopyAsync(paths, group.Key.Dir, options, cancellationToken);
-
-					baseItems += adapter.Items;
-					baseBytes += adapter.Bytes;
-
-					foreach (var result in results)
+					if (result.Status == FileOperationStatus.Cancelled)
 					{
-						var entry = batch.FirstOrDefault(e => e.Src.Path == result.Source);
-						if (entry.Src is null)
-							continue;
-
-						if (result.Status == FileOperationStatus.Cancelled)
-						{
-							cancelled = true;
-							continue;
-						}
-
-						if (!result.Succeeded)
-						{
-							if (result.Status == FileOperationStatus.Failed)
-								firstFailure ??= result;
-							continue;
-						}
-
-						var resultPath = result.ResultPath ?? entry.Dest;
-
-						// The service keeps source names; apply the requested name when it differs
-						if (batch == renamed)
-						{
-							// LINUX-TODO(fileops): a pre-existing item with the source name in the destination can clash with this staging step
-							var rename = await _fileOperations.RenameAsync(resultPath, Path.GetFileName(entry.Dest.TrimEnd('/')), options: OptionsFor(FileNameConflictResolveOptionType.None, null), cancellationToken: cancellationToken);
-							if (rename.Succeeded && rename.ResultPath is not null)
-								resultPath = rename.ResultPath;
-							else
-								firstFailure ??= rename;
-						}
-
-						if (entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting && resultPath == entry.Dest)
-							overwritten = true;
-
-						doneSources.Add(entry.Src);
-						doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
-
-						if (move)
-							await RemoveFromViewAsync(entry.Src.Path);
+						cancelled = true;
+						continue;
 					}
+
+					if (!result.Succeeded)
+					{
+						if (result.Status == FileOperationStatus.Failed)
+							firstFailure ??= result;
+						continue;
+					}
+
+					var resultPath = result.ResultPath ?? entry.Dest;
+
+					if (entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting && resultPath == entry.Dest)
+						overwritten = true;
+
+					doneSources.Add(entry.Src);
+					doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
+
+					if (move)
+						await RemoveFromViewAsync(entry.Src.Path);
 				}
 			}
 

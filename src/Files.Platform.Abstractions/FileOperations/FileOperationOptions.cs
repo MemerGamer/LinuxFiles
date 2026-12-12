@@ -23,6 +23,12 @@ namespace Files.Platform.Abstractions.FileOperations
 		/// <summary>Called after each completed move or deletion (null destination). Recursive denotes an entire renamed/deleted tree; xattrStale denotes a copy-based move.</summary>
 		public Action<string, string?, bool, bool>? PathChanged { get; init; }
 
+		/// <summary>
+		/// Gets the name a copied or moved source (as passed to the operation) gets in the destination folder;
+		/// <see langword="null"/> keeps its own name. Conflicts are then those of the new name.
+		/// </summary>
+		public Func<string, string?>? DestinationName { get; init; }
+
 		/// <summary>Copies the content of symbolic links instead of recreating the links. Defaults to <see langword="false"/>.</summary>
 		public bool FollowSymlinks { get; init; }
 	}

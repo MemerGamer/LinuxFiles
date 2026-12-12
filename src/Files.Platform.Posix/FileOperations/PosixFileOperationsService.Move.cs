@@ -14,19 +14,24 @@ namespace Files.Platform.Posix.FileOperations
 {
 	public sealed partial class PosixFileOperationsService
 	{
-		private async Task<Outcome> MoveTopLevelAsync(string source, string destinationDirectory, FileOperationContext context, Func<string, string, bool> isSameDevice, DirectoryHandle sourceParent, DirectoryHandle destinationParent)
+		private async Task<Outcome> MoveTopLevelAsync(string source, string? newName, string destinationDirectory, FileOperationContext context, Func<string, string, bool> isSameDevice, DirectoryHandle sourceParent, DirectoryHandle destinationParent)
 		{
+			var name = Path.GetFileName(source);
+			var targetName = newName ?? name;
+			if (FileNameGenerator.Validate(targetName) is { } invalid)
+				return Outcome.Fail(invalid, "The name is not valid for the file system.", source);
+
 			var stat = PosixNative.StatAt(sourceParent.Descriptor, Path.GetFileName(source), source);
 			if (stat.IsDirectory && destinationParent.IsSameOrInside(stat))
 				return Outcome.Fail(FileOperationErrorKind.InvalidDestination, "A folder cannot be moved into itself.", destinationDirectory);
 
-			if (PosixNative.TryStat(sourceParent.Descriptor, out var parentStat) && destinationParent.IsSameEntry(parentStat))
+			if (targetName == name && PosixNative.TryStat(sourceParent.Descriptor, out var parentStat) && destinationParent.IsSameEntry(parentStat))
 			{
 				context.ItemDone(source);
 				return Outcome.Success(source);
 			}
 
-			return await MoveEntryAsync(source, Path.Combine(destinationDirectory, Path.GetFileName(source)), sourceParent, destinationParent, context, isSameDevice).ConfigureAwait(false);
+			return await MoveEntryAsync(source, Path.Combine(destinationDirectory, targetName), sourceParent, destinationParent, context, isSameDevice).ConfigureAwait(false);
 		}
 
 		private async Task<Outcome> MoveEntryAsync(string source, string destination, DirectoryHandle sourceParent, DirectoryHandle destinationParent, FileOperationContext context, Func<string, string, bool> isSameDevice)

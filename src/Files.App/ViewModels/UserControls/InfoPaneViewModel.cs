@@ -239,6 +239,7 @@ namespace Files.App.ViewModels.UserControls
 			}
 
 			var basicModel = new BasicPreviewViewModel(item);
+			using var registration = token.Register(basicModel.LoadCancelledTokenSource.Cancel);
 			await basicModel.LoadAsync();
 
 			control = new BasicPreview(basicModel);
@@ -537,6 +538,7 @@ namespace Files.App.ViewModels.UserControls
 					throw new InvalidOperationException("The preview pane does not have a selected item.");
 
 				var basicModel = new BasicPreviewViewModel(selectedItem);
+				using var registration = token.Register(basicModel.LoadCancelledTokenSource.Cancel);
 				await basicModel.LoadAsync();
 
 				if (token.IsCancellationRequested)

@@ -4,11 +4,13 @@
 using System;
 using Files.Platform.Abstractions;
 using Files.Platform.Abstractions.Launching;
+using Files.Platform.Abstractions.Metadata;
 using Files.Platform.Posix.Archives;
 using Files.Platform.Posix.Enumeration;
 using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.FileStat;
 using Files.Platform.Posix.Launching;
+using Files.Platform.Posix.Metadata;
 using Files.Platform.Posix.Permissions;
 using Files.Platform.Posix.Search;
 using Files.Platform.Posix.Watching;
@@ -36,6 +38,7 @@ namespace Files.Platform.Posix
 				: new DetachedProcessStarter());
 			services.TryAddSingleton<IExecutableService, PosixExecutableService>();
 			services.TryAddSingleton<ITemplatesService, PosixTemplatesService>();
+			services.TryAddSingleton<IMediaMetadataService, PosixMediaMetadataService>();
 
 			return services
 				.AddPosixEnumeration()

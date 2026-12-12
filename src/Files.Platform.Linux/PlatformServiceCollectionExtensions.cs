@@ -2,9 +2,11 @@
 // Licensed under the MIT License.
 
 using Files.Platform.Abstractions;
+using Files.Platform.Abstractions.Metadata;
 using Files.Platform.Linux.Clipboard;
 using Files.Platform.Linux.Icons;
 using Files.Platform.Linux.Launching;
+using Files.Platform.Linux.Metadata;
 using Files.Platform.Linux.Mime;
 using Files.Platform.Linux.Secrets;
 using Files.Platform.Linux.Thumbnails;
@@ -33,6 +35,7 @@ namespace Files.Platform.Linux
 				.AddSingleton<IPlatformCapabilities, LinuxPlatformCapabilities>()
 				.AddSingleton<Files.Platform.Abstractions.Appearance.ISystemAppearanceService, Theme.LinuxSystemAppearanceService>()
 				.AddSingleton<Files.Platform.Abstractions.Appearance.IAppearanceSupport, Windowing.LinuxAppearanceSupport>()
+				.AddSingleton<IMediaMetadataService, LinuxMediaMetadataService>()
 				.AddPosixPlatform()
 				.AddLinuxAppData()
 				.AddLinuxThumbnails()

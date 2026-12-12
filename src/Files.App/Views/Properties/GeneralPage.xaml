@@ -152,9 +152,11 @@
 						x:Name="ItemFileName"
 						x:Load="{x:Bind ViewModel.ItemNameVisibility, Mode=OneWay}"
 						GettingFocus="ItemFileName_GettingFocus"
+						IsReadOnly="{x:Bind ViewModel.IsItemNameReadOnly, Mode=OneWay}"
 						LosingFocus="ItemFileName_LosingFocus"
 						PlaceholderText="{helpers:ResourceString Key=PropertyItemName}"
-						Text="{x:Bind ViewModel.ItemName, Mode=TwoWay}" />
+						Text="{x:Bind ViewModel.ItemName, Mode=TwoWay}"
+						TextChanged="ItemFileName_TextChanged" />
 					<TextBlock
 						x:Name="itemFilesAndFoldersCountValueTop"
 						x:Load="{x:Bind ViewModel.FilesAndFoldersCountVisibility, Mode=OneWay}"

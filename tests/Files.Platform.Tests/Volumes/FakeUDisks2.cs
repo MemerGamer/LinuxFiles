@@ -45,6 +45,9 @@ namespace Files.Platform.Tests.Volumes
 		/// <summary>The passphrases received by <c>Unlock</c>, in order.</summary>
 		public List<string> ReceivedPassphrases { get; } = new();
 
+		/// <summary>The labels received by <c>SetLabel</c>, in order.</summary>
+		public List<(string Path, string Label)> ReceivedLabels { get; } = new();
+
 		public string Path => Root;
 
 		public bool HandlesChildPaths => true;
@@ -88,7 +91,7 @@ namespace Files.Platform.Tests.Volumes
 			};
 		}
 
-		public void AddBlock(string name, string? drive, string? label, string type, ulong size, string[]? mounts, bool system = false, bool ignore = false, bool loop = false)
+		public void AddBlock(string name, string? drive, string? label, string type, ulong size, string[]? mounts, bool system = false, bool ignore = false, bool loop = false, bool readOnly = false)
 		{
 			var interfaces = new Dictionary<string, Dictionary<string, object?>>
 			{
@@ -101,6 +104,7 @@ namespace Files.Platform.Tests.Volumes
 					["Drive"] = new ObjPath(drive is null ? "/" : Root + "/drives/" + drive),
 					["HintSystem"] = system,
 					["HintIgnore"] = ignore,
+					["ReadOnly"] = readOnly,
 				},
 				[UDisks2Parser.FilesystemInterface] = new()
 				{
@@ -248,6 +252,8 @@ namespace Files.Platform.Tests.Volumes
 			var reader = request.GetBodyReader();
 			if (iface == UDisks2Parser.EncryptedInterface && member == "Unlock")
 				return HandleUnlock(context, ref reader);
+			if (iface == UDisks2Parser.FilesystemInterface && member == "SetLabel")
+				return HandleSetLabel(context, ref reader);
 
 			var raw = reader.ReadDictionaryOfStringToVariantValue();
 			var options = raw.ToDictionary(kv => kv.Key, kv => UDisks2Objects.ToClr(kv.Value));
@@ -282,6 +288,34 @@ namespace Files.Platform.Tests.Volumes
 					Objects.Remove(Root + "/block_devices/dm_" + block);
 					Objects[path2][UDisks2Parser.EncryptedInterface]["CleartextDevice"] = new ObjPath("/");
 				}
+			}
+
+			using var empty = context.CreateReplyWriter("");
+			context.Reply(empty.CreateMessage());
+			return ValueTask.CompletedTask;
+		}
+
+		private ValueTask HandleSetLabel(MethodContext context, ref Reader reader)
+		{
+			var label = reader.ReadString();
+			var options = reader.ReadDictionaryOfStringToVariantValue().ToDictionary(kv => kv.Key, kv => UDisks2Objects.ToClr(kv.Value));
+			var path = context.Request.PathAsString ?? "";
+			lock (gate)
+			{
+				Calls.Add(new FakeCall(path, UDisks2Parser.FilesystemInterface, "SetLabel", options));
+				ReceivedLabels.Add((path, label));
+			}
+
+			if (Errors.TryGetValue(UDisks2Parser.FilesystemInterface + ".SetLabel", out var error))
+			{
+				context.ReplyError(error, ErrorMessages.GetValueOrDefault(UDisks2Parser.FilesystemInterface + ".SetLabel", "fake failure"));
+				return ValueTask.CompletedTask;
+			}
+
+			lock (gate)
+			{
+				if (Objects.TryGetValue(path, out var interfaces) && interfaces.TryGetValue(UDisks2Parser.BlockInterface, out var block))
+					block["IdLabel"] = label;
 			}
 
 			using var empty = context.CreateReplyWriter("");

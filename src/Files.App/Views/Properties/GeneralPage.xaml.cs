@@ -3,6 +3,7 @@
 
 using Files.App.ViewModels.Properties;
 using Files.Platform.Abstractions.Permissions;
+using Files.Platform.Abstractions.Volumes;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -21,6 +22,7 @@ namespace Files.App.Views.Properties
 	public sealed partial class GeneralPage : BasePropertiesPage
 	{
 		private readonly DispatcherQueueTimer _updateDateDisplayTimer;
+		private bool _isDriveLabelEdited;
 		public GeneralPage()
 		{
 			InitializeComponent();
@@ -95,9 +97,18 @@ namespace Files.App.Views.Properties
 				ItemFileName.Text = $"{ItemFileName.Text} {letterToken}";
 		}
 
+		private void ItemFileName_TextChanged(object sender, TextChangedEventArgs e)
+		{
+			if (ItemFileName.FocusState != FocusState.Unfocused &&
+				!string.Equals(ItemFileName.Text, ViewModel.OriginalItemName, StringComparison.Ordinal))
+			{
+				_isDriveLabelEdited = true;
+			}
+		}
+
 		// The system can show the drive letter before or after the label, e.g. "(C:) Local Disk" or "Local Disk (C:)"
 		private string? GetDriveLetterToken()
-			=> BaseProperties is DriveProperties properties && properties.Drive.Path is { Length: > 0 } path
+			=> !OperatingSystem.IsLinux() && BaseProperties is DriveProperties properties && properties.Drive.Path is { Length: > 0 } path
 				? $"({path.TrimEnd('\\')})"
 				: null;
 
@@ -126,7 +137,7 @@ namespace Files.App.Views.Properties
 		{
 			return BaseProperties switch
 			{
-				DriveProperties properties => SaveDrive(properties.Drive),
+				DriveProperties properties => await SaveDriveAsync(properties),
 				LibraryProperties properties => await SaveLibraryAsync(properties.Library),
 				CombinedProperties properties => await SaveCombinedAsync(properties.List),
 				FileProperties properties => await SaveBaseAsync(properties.Item),
@@ -147,10 +158,88 @@ namespace Files.App.Views.Properties
 				return false;
 			}
 
-			bool SaveDrive(DriveItem drive)
+			async Task<bool> SaveDriveAsync(DriveProperties properties)
 			{
-				// LINUX-TODO(props): relabeling a volume needs udisks2; the label is read-only for now
-				return false;
+				if (!OperatingSystem.IsLinux())
+					return false;
+
+				if (ViewModel.IsItemNameReadOnly ||
+					!_isDriveLabelEdited ||
+					properties.Volume is not { CanSetLabel: true } volume ||
+					!GetNewName(out var newName))
+				{
+					return true;
+				}
+
+				if (string.Equals(newName, volume.Label, StringComparison.Ordinal))
+				{
+					_isDriveLabelEdited = false;
+					return true;
+				}
+
+				var volumeService = Ioc.Default.GetService<IVolumeService>();
+				if (volumeService is null)
+					return false;
+
+				try
+				{
+					await volumeService.SetLabelAsync(volume.Id, newName, properties.TokenSource.Token);
+					ViewModel.OriginalItemName = newName;
+					_isDriveLabelEdited = false;
+					properties.Drive.Text = newName;
+					properties.Volume = volume with { Label = newName };
+					return true;
+				}
+				catch (OperationCanceledException)
+				{
+					RevertDriveLabel();
+					return false;
+				}
+				catch (VolumeOperationException ex)
+				{
+					RevertDriveLabel();
+
+					if (ex.Error == VolumeError.NotAuthorized &&
+						ex.InnerException?.Message.Contains("Dismissed", StringComparison.Ordinal) == true)
+					{
+						return false;
+					}
+
+					var message = ex.Error switch
+					{
+						VolumeError.NotAuthorized => Strings.DesktopVolumeNotAuthorized.GetLocalizedResource(),
+						VolumeError.Busy => Strings.EjectNotificationErrorDialogBody.GetLocalizedResource(),
+						_ => ex.Message,
+					};
+
+					await new ContentDialog
+					{
+						Title = Strings.DesktopVolumeErrorTitle.GetLocalizedResource(),
+						Content = message,
+						CloseButtonText = Strings.Close.GetLocalizedResource(),
+						XamlRoot = XamlRoot,
+					}.ShowAsync();
+					return false;
+				}
+				catch (ArgumentException ex)
+				{
+					RevertDriveLabel();
+					App.Logger.LogWarning(ex, ex.Message);
+					await new ContentDialog
+					{
+						Title = Strings.DesktopVolumeErrorTitle.GetLocalizedResource(),
+						Content = ex.Message,
+						CloseButtonText = Strings.Close.GetLocalizedResource(),
+						XamlRoot = XamlRoot,
+					}.ShowAsync();
+					return false;
+				}
+
+				void RevertDriveLabel()
+				{
+					_isDriveLabelEdited = false;
+					ViewModel.ItemName = ViewModel.OriginalItemName;
+				}
 			}
 
 			async Task<bool> SaveLibraryAsync(LibraryItem library)

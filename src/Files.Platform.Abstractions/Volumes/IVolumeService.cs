@@ -25,6 +25,7 @@ namespace Files.Platform.Abstractions.Volumes
 	/// <param name="CanEject">The drive can be ejected.</param>
 	/// <param name="CanPowerOff">The drive can be powered off.</param>
 	/// <param name="IsLocked">The volume is an encrypted (LUKS) container that has to be unlocked with a passphrase before it can be mounted.</param>
+	/// <param name="CanSetLabel">The volume has a writable filesystem interface that supports relabeling.</param>
 	public sealed record VolumeInfo(
 		string Id,
 		string Device,
@@ -39,7 +40,8 @@ namespace Files.Platform.Abstractions.Volumes
 		string? DriveId = null,
 		bool CanEject = false,
 		bool CanPowerOff = false,
-		bool IsLocked = false)
+		bool IsLocked = false,
+		bool CanSetLabel = false)
 	{
 		/// <summary>Gets whether the volume is mounted.</summary>
 		public bool IsMounted => MountPoints.Count > 0;
@@ -175,5 +177,10 @@ namespace Files.Platform.Abstractions.Volumes
 		/// <summary>Unmounts every volume on the drive, then powers the drive off (safe to unplug).</summary>
 		/// <exception cref="VolumeOperationException">The operation failed.</exception>
 		Task PowerOffAsync(string volumeId, CancellationToken cancellationToken = default);
+
+		/// <summary>Sets the filesystem label of the volume (polkit may prompt).</summary>
+		/// <exception cref="VolumeOperationException">The operation failed.</exception>
+		Task SetLabelAsync(string volumeId, string label, CancellationToken cancellationToken = default)
+			=> Task.FromException(new VolumeOperationException(VolumeError.NotSupported, "Relabeling volumes is not supported by this backend."));
 	}
 }

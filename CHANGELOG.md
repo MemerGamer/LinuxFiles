@@ -22,7 +22,7 @@ Fifteenth public alpha, restoring fast bulk selection on official Uno, closing m
 - X11/XWayland was not tested by hand for this release. On X11, drops from other apps arrive as copies only, and drags out use LinuxFiles' own drag source.
 - Text uses Uno's default grayscale antialiasing and ignores desktop font settings; the fork's LCD text and `UNO_SKIA_TEXT_*` settings are gone.
 - Audio/video duration and dimensions require `ffprobe` and `bwrap` (Bubblewrap); audio and video previews depend on `mpv`; HTML previews depend on WebKitGTK 4.1 and a working Bubblewrap sandbox.
-- The Nix flake pins alpha14 until the alpha15 tarballs are published.
+- The Nix flake pins alpha15.
 - AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha15.md).

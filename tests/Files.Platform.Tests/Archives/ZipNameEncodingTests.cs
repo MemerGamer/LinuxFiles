@@ -148,6 +148,38 @@ namespace Files.Platform.Tests.Archives
 			Assert.IsNull(result);
 		}
 
+		[TestMethod]
+		public async Task Zip64DirectoryOffsetThatOverflows_IsRejected()
+		{
+			var path = Path.Combine(_dir, "zip64-overflow.zip");
+			using (var writer = new BinaryWriter(File.Create(path)))
+			{
+				writer.Write(0x06064B50u); // Zip64 EOCD signature
+				writer.Write(44UL);        // Record size
+				writer.Write((ushort)45);
+				writer.Write((ushort)45);
+				writer.Write(0u);
+				writer.Write(0u);
+				writer.Write(1UL);
+				writer.Write(1UL);
+				writer.Write(100UL);       // Central directory size
+				writer.Write((ulong)long.MaxValue - 10); // Offset + size wraps around
+				writer.Write(0x07064B50u); // Zip64 locator signature
+				writer.Write(0u);
+				writer.Write(0UL);
+				writer.Write(1u);
+				writer.Write(0x06054B50u); // EOCD signature
+				writer.Write(0u);
+				writer.Write(ushort.MaxValue);
+				writer.Write(ushort.MaxValue);
+				writer.Write(uint.MaxValue);
+				writer.Write(uint.MaxValue);
+				writer.Write((ushort)0);
+			}
+
+			Assert.IsNull(await new PosixArchiveService().ReadUndeterminedZipEntryNameBytesAsync(path));
+		}
+
 		private static void WriteStoredZip(string path, IReadOnlyList<(byte[] NameBytes, ushort Flags, byte[] Data)> entries, byte[]? comment = null)
 		{
 			using var fs = File.Create(path);

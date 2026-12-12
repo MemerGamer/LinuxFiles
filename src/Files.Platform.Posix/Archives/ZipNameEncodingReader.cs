@@ -213,7 +213,7 @@ namespace Files.Platform.Posix.Archives
 			entryCount = totalEntries64;
 			cdSize = (long)cdSize64;
 			cdOffset = (long)cdOffset64;
-			return cdOffset + cdSize <= (long)zip64EocdOffset;
+			return cdOffset <= (long)zip64EocdOffset - cdSize;
 		}
 	}
 }

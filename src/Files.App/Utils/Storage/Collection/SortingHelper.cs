@@ -521,9 +521,10 @@ namespace Files.App.Utils.Storage
 		private static IReadOnlyDictionary<string, int> GetTagOrder()
 			=> TagOrderProvider?.Invoke() ?? new Dictionary<string, int>();
 
-		// Tags are shown in the order of the tag list, so the first shown tag is the one with the lowest position
+		// Tags are shown in the order of the tag list, so the first shown tag is the one with the lowest position.
+		// An empty first tag counts as untagged everywhere else (EmptyTag, HasEmptyTag), and untagged items have to tie
 		private static int GetTagPosition(ListedItem item, IReadOnlyDictionary<string, int> tagOrder)
-			=> item.FileTags is { Length: > 0 } uids
+			=> item.FileTags is [{ Length: > 0 }, ..] uids
 				? uids.Min(uid => tagOrder.GetValueOrDefault(uid ?? string.Empty, int.MaxValue))
 				: 0;
 

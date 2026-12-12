@@ -155,6 +155,17 @@ namespace Files.Platform.Tests.Archives
 		}
 
 		[TestMethod]
+		public void ContainerPathSkipsRealDirectoriesWithArchiveNames()
+		{
+			// Upstream ab6c98519: the archive is the first path component that has an archive extension and isn't a folder
+			var folder = Directory.CreateDirectory(Path.Combine(root, "backup.zip", "v1.tar"));
+			var archive = Path.Combine(folder.FullName, "inner.zip");
+			File.WriteAllText(archive, "");
+
+			Assert.AreEqual(archive, FileExtensionHelpers.GetArchiveContainerPath(archive + "/a.txt"));
+		}
+
+		[TestMethod]
 		public async Task BrowseImplicitDirectoriesAndOpenMembers()
 		{
 			var path = Zip(("dir/sub/a.txt", "alpha"), ("empty/", ""), ("root.txt", "root"));
@@ -266,6 +277,23 @@ namespace Files.Platform.Tests.Archives
 			File.Delete(path);
 			path = Zip(("a/b", "one"), ("a\\b", "two"));
 			Assert.AreEqual(StorableStatus.Error, (await new ArchiveStorableRoute(service).TryGetAsync(path)).Status);
+		}
+
+		[TestMethod]
+		[DataRow("..")]
+		[DataRow("dir/..")]
+		[DataRow("dir/../../outside.txt")]
+		[DataRow("..\\outside.txt")]
+		[DataRow("dir\\..\\..\\outside.txt")]
+		public async Task ParentSegmentsNeverAppearAsBrowsableFolders(string entryName)
+		{
+			// Upstream 84121240f: an entry with a ".." segment must not show up as a folder leading outside the archive.
+			// The fork refuses to browse such an archive at all.
+			var path = Zip(("fine.txt", "ok"), (entryName, "no"));
+			var route = new ArchiveStorableRoute(service);
+
+			Assert.AreEqual(StorableStatus.Error, (await route.TryGetAsync(path)).Status);
+			Assert.AreNotEqual(StorableStatus.Success, (await route.TryGetAsync(path + "/..")).Status);
 		}
 
 		[TestMethod]

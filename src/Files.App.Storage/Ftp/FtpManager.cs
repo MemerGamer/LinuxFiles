@@ -34,6 +34,27 @@ namespace Files.App.Storage
 				Credentials.SetFromUrl(url.GetCredentialKey(), credential);
 		}
 
+		/// <summary>
+		/// Takes the user info out of a typed address so it can't reach history, tab titles or session restore.
+		/// The credential is remembered for this session. Addresses that aren't FTP are returned unchanged.
+		/// </summary>
+		/// <returns>The address without user info, or <see langword="null"/> if it may contain a password that can't be separated safely.</returns>
+		public static string? ExtractUrlCredential(string path)
+		{
+			var address = path.Trim();
+			if (!FtpUrl.IsFtpScheme(address))
+				return path;
+
+			if (!FtpUrl.TryParse(address, out var url))
+				return address.Contains('@') ? null : path;
+
+			if (url.UserName is null)
+				return path;
+
+			RememberUrlCredential(url);
+			return url.ToId();
+		}
+
 		private static readonly HashSet<string> _cleartextApproved = new(StringComparer.OrdinalIgnoreCase);
 
 		/// <summary>

@@ -92,6 +92,7 @@ namespace Files.App.Views.Layouts
 			if (nextBlade is null || arePathsDifferent)
 			{
 				DismissOtherBlades(listView);
+				ColumnHost.Padding = default;
 
 				var (frame, newblade) = CreateAndAddNewBlade();
 
@@ -232,6 +233,21 @@ namespace Files.App.Views.Layouts
 
 			UnhookEvents();
 			CommandsViewModel?.Dispose();
+		}
+
+		// Uno has no system double click time; this is the delay its gesture recognizer uses
+		private static readonly TimeSpan DoubleClickTime = TimeSpan.FromMilliseconds(500);
+
+		private Microsoft.UI.Dispatching.DispatcherQueueTimer? scrollPositionTimer;
+
+		public void DismissOtherBladesInPlace(int index)
+		{
+			// The remaining columns stay where they are while a double click can follow, so its second click lands on the same item
+			ColumnHost.Padding = new(0, 0, ColumnHost.ActiveBlades.Skip(index + 1).Sum(x => x.ActualWidth), 0);
+			DismissOtherBlades(index);
+
+			scrollPositionTimer ??= DispatcherQueue.CreateTimer();
+			scrollPositionTimer.Debounce(() => ColumnHost.Padding = default, DoubleClickTime);
 		}
 
 		private void DismissOtherBlades(ListView listView)

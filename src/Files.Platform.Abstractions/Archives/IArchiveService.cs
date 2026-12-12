@@ -70,6 +70,13 @@ namespace Files.Platform.Abstractions.Archives
 		Task<bool> IsEncryptedAsync(string archivePath, CancellationToken cancellationToken = default);
 
 		/// <summary>
+		/// Reads raw filename bytes of zip entries that lack the UTF-8 flag (bit 11) and contain non-ASCII bytes,
+		/// joined by <c>'\n'</c>. Returns <see langword="null"/> when all entries are UTF-8/ASCII or the archive is not a readable zip.
+		/// </summary>
+		Task<byte[]?> ReadUndeterminedZipEntryNameBytesAsync(string archivePath, CancellationToken cancellationToken = default)
+			=> Task.FromResult<byte[]?>(null);
+
+		/// <summary>
 		/// Extracts everything into <paramref name="destinationFolder"/> (created if missing). Used for "extract here" (the archive's
 		/// folder) and "extract to folder" (any folder, such as <see cref="GetDefaultExtractFolderName"/> below the archive's folder).
 		/// Content is staged in a temporary folder next to the destination and then moved in, asking

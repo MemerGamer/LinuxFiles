@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
+using UtfUnknown;
 using Windows.Storage;
 
 namespace Files.App.Services
@@ -234,15 +235,52 @@ namespace Files.App.Services
 		}
 
 		/// <inheritdoc/>
-		public Task<bool> IsEncodingUndeterminedAsync(string archiveFilePath)
+		public async Task<bool> IsEncodingUndeterminedAsync(string archiveFilePath)
 		{
-			// LINUX-TODO(archives): legacy (non UTF-8) zip file name encoding detection. SharpCompress picks UTF-8/CP437 itself.
-			return Task.FromResult(false);
+			if (string.IsNullOrEmpty(archiveFilePath) ||
+				!SystemIO.Path.GetExtension(archiveFilePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+			{
+				return false;
+			}
+
+			try
+			{
+				var nameBytes = await ArchiveService.ReadUndeterminedZipEntryNameBytesAsync(archiveFilePath);
+				return nameBytes is { Length: > 0 };
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not inspect zip filename encoding.");
+				return false;
+			}
 		}
 
 		/// <inheritdoc/>
-		public Task<Encoding?> DetectEncodingAsync(string archiveFilePath)
-			=> Task.FromResult<Encoding?>(null);
+		public async Task<Encoding?> DetectEncodingAsync(string archiveFilePath)
+		{
+			if (string.IsNullOrEmpty(archiveFilePath) ||
+				!SystemIO.Path.GetExtension(archiveFilePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+			{
+				return null;
+			}
+
+			try
+			{
+				var nameBytes = await ArchiveService.ReadUndeterminedZipEntryNameBytesAsync(archiveFilePath);
+				if (nameBytes is not { Length: > 0 })
+					return null;
+
+				var detection = await Task.Run(() => CharsetDetector.DetectFromBytes(nameBytes));
+				return detection.Detected is { Confidence: > 0.5f, Encoding: { } encoding }
+					? encoding
+					: null;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not detect zip filename encoding.");
+				return null;
+			}
+		}
 
 		private static ArchiveFormat ToPlatformFormat(ArchiveFormats format) => format switch
 		{

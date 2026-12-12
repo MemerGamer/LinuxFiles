@@ -28,6 +28,13 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.0-alpha15" date="2026-12-12" type="development">
+      <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha15</url>
+      <description>
+        <p>Select all, Invert selection and Clear selection on 10,000 items are fast again on official Uno by replacing SelectedItems in one collection-change notification: on GitHub CI benchmarks (10,003 items, warm medians), select-all drops from 158.6 ms to 25.3 ms, invert from 146.0 ms to 27.7 ms, and clear from 131.1 ms to 48.7 ms. Items can be dragged, cut or restored out of the trash to any folder, D-Bus ShowItemProperties opens Properties windows, and renamed copies and moves pass the target name directly without staging under the source name.</p>
+        <p>Image dimensions and audio/video duration (requiring ffprobe and Bubblewrap) appear in Cards view and the Info pane Details tab, writable unlocked drives can be renamed from Properties via UDisks2, and legacy zip filename encodings are detected on extraction. Eleven more upstream fixes add the Calculate folder sizes action and strip passwords typed in FTP addresses before saving history or sessions (clear existing history if you typed one before), alongside .NET 10.0.16 package updates for CVE-2026-128145 (alpha14 packages already shipped with the 10.0.16 runtime). The new trash, drive-rename and media features were tested automatically, not yet by hand. The Nix flake pins alpha14 until the alpha15 tarballs and checksums are published.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha14" date="2026-12-11" type="development">
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha14</url>
       <description>

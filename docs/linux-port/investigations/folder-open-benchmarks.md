@@ -59,6 +59,16 @@ Runs per benchmark: folder-open-10k 3 runs × 3 navigations, folder-open-100k 2 
 hardware (ubuntu-24.04, software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts
 in `ui-slowness.md`; compare runs against each other, not against local numbers.
 
+## Rejected attempt (2026-12-12)
+
+Delaying the first progressive flush by 250 ms and skipping no-op property dispatches was measured over 3 interleaved rounds in CI (base `f1f43bed5`: runs `49010960329`, `49012374289`, `49013678860`; change `1a082aa83`: runs `49011675333`, `49013073712`, `49014379070`):
+
+- `folder-open-10k` cold first correct paint regressed from `0.54 / 0.58 / 0.69 s` to `0.91 / 1.34 / 1.12 s`.
+- Warm `folder-open-100k` settled (`2.44 / 1.89 / 1.40 s` → `1.90 / 0.98 / 1.68 s`) overlapped with runner noise.
+- `sort-change` did not change.
+
+Conclusion: do not delay the first flush; the no-op dispatch part was not measured separately.
+
 ## Run locally
 
 Build using the command in `AGENT-RULES.md`, then:

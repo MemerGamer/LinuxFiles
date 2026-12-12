@@ -4,6 +4,29 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha15 - 2026-12-12
+
+Fifteenth public alpha, restoring fast bulk selection on official Uno, closing major Linux gaps in trash restore, D-Bus Properties, media metadata, drive renaming and zip encoding detection, and bringing over the rest of upstream cherry-pick pass 9. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Fast bulk selection on 10,000 items: **Select all**, **Invert selection** and **Clear selection** now replace `SelectedItems` in a single collection-change notification limited to realized containers ([#313](https://github.com/MemerGamer/LinuxFiles/pull/313)). On GitHub CI Xvfb benchmarks (10,003 items, Details view, warm medians), select-all drops from 158.6 ms to 25.3 ms, invert selection from 146.0 ms to 27.7 ms, and clear selection from 131.1 ms to 48.7 ms.
+- Trash restore to any folder, D-Bus Properties and direct renamed transfers ([#317](https://github.com/MemerGamer/LinuxFiles/pull/317)): items can now be dragged, cut or restored out of the trash to any destination folder (removing `.trashinfo` only after the destination write completes, with undo putting them back into the trash; file-over-file replacements stage a temp file first, while folder conflicts keep both sides). `org.freedesktop.FileManager1.ShowItemProperties` opens Properties windows (up to five existing absolute paths per call), and copies/moves to another name pass the destination name directly instead of staging under the source name.
+- Image dimensions, media duration, drive renaming and zip encoding detection ([#319](https://github.com/MemerGamer/LinuxFiles/pull/319)): image dimensions (via SkiaSharp headers with EXIF orientation) and audio/video duration and dimensions (via `ffprobe` inside a Bubblewrap sandbox) appear in Cards view (Medium and larger) and the Info pane Details tab. Drives can be renamed from Properties via UDisks2 (when writable, non-optical and unlocked, prompting with polkit if needed). Non-UTF-8 filename encodings in old zip archives are detected on extraction (browsing inside a zip still shows raw names).
+- Upstream cherry-picks (pass 9, part 2) and FTP credential safety ([#316](https://github.com/MemerGamer/LinuxFiles/pull/316)): eleven fixes from upstream Files plus revisited checks, adding the **Calculate folder sizes** action, Omnibar focus and chevron-menu keyboard fixes, Info pane selection in Columns layout, delayed column collapse for parent-column double-clicks, sorting by the first shown tag, a narrow drive-root breadcrumb crash fix, and RTL chevron mirroring. Passwords typed in FTP addresses are stripped before saving to history, tab titles or session restore — **old saved entries are not cleaned automatically, so clear your history if you typed an FTP password in an earlier release**.
+- Security and maintenance ([#314](https://github.com/MemerGamer/LinuxFiles/pull/314), [#315](https://github.com/MemerGamer/LinuxFiles/pull/315), [#318](https://github.com/MemerGamer/LinuxFiles/pull/318), [#312](https://github.com/MemerGamer/LinuxFiles/pull/312)): bumped .NET 10.0.x NuGet pins to `10.0.16` and `global.json` SDK to `10.0.116` for CVE-2026-128145 (alpha14's CI packages were already built with runtime `10.0.16`); added the headless CI resize benchmark and official-Uno resize investigation; enabled Linux build and platform tests on pull requests; and updated `flake.nix` to alpha14 with `noextract` fixed in fallback `.SRCINFO` generation.
+
+### Known limitations
+
+- The new trash restore-to-folder, D-Bus `ShowItemProperties`, drive-rename, media metadata, zip encoding detection and pass 9 part 2 UI flows were verified by automated tests and CI builds, not yet tested by hand in a running app.
+- X11/XWayland was not tested by hand for this release. On X11, drops from other apps arrive as copies only, and drags out use LinuxFiles' own drag source.
+- Text uses Uno's default grayscale antialiasing and ignores desktop font settings; the fork's LCD text and `UNO_SKIA_TEXT_*` settings are gone.
+- Audio/video duration and dimensions require `ffprobe` and `bwrap` (Bubblewrap); audio and video previews depend on `mpv`; HTML previews depend on WebKitGTK 4.1 and a working Bubblewrap sandbox.
+- The Nix flake pins alpha14 until the alpha15 tarballs are published.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha15.md).
+
 ## 0.1.0-alpha14 - 2026-12-11
 
 Fourteenth public alpha, focused on faster Linux file copies, removing the retired Uno-fork build plumbing, and more upstream stability fixes. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).

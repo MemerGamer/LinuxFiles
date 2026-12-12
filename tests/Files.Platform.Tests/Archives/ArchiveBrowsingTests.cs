@@ -280,6 +280,23 @@ namespace Files.Platform.Tests.Archives
 		}
 
 		[TestMethod]
+		[DataRow("..")]
+		[DataRow("dir/..")]
+		[DataRow("dir/../../outside.txt")]
+		[DataRow("..\\outside.txt")]
+		[DataRow("dir\\..\\..\\outside.txt")]
+		public async Task ParentSegmentsNeverAppearAsBrowsableFolders(string entryName)
+		{
+			// Upstream 84121240f: an entry with a ".." segment must not show up as a folder leading outside the archive.
+			// The fork refuses to browse such an archive at all.
+			var path = Zip(("fine.txt", "ok"), (entryName, "no"));
+			var route = new ArchiveStorableRoute(service);
+
+			Assert.AreEqual(StorableStatus.Error, (await route.TryGetAsync(path)).Status);
+			Assert.AreNotEqual(StorableStatus.Success, (await route.TryGetAsync(path + "/..")).Status);
+		}
+
+		[TestMethod]
 		public async Task MemberReadsRejectMissingEntriesAndCancellation()
 		{
 			var path = Zip(("a.txt", "a"));

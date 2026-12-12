@@ -2,7 +2,9 @@
 // Licensed under the MIT License.
 
 using Files.Platform.Abstractions.Archives;
+using Files.Platform.Posix.Previews;
 using SharpCompress.Common;
+using SharpCompress.Compressors.Deflate;
 using System;
 using System.IO;
 using System.Threading;
@@ -48,29 +50,32 @@ namespace Files.Platform.Posix.Archives
 						var memberGuard = selected && entry.CompressedSize > 0
 							? new ExtractionGuard(BrowsingLimits, null, entry.CompressedSize, cancellationToken) : null;
 						memberGuard?.CheckDeclared(Math.Max(entry.Size, 0));
-						using var input = open();
-						using var output = new MemoryStream();
-						uint crc = 0;
-						int read;
-						while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+						try
 						{
-							cancellationToken.ThrowIfCancellationRequested();
-							guard.AddBytes(read);
-							memberGuard?.AddBytes(read);
+							using var input = open();
+							using var output = new MemoryStream();
+							uint crc = 0;
+							int read;
+							while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+							{
+								cancellationToken.ThrowIfCancellationRequested();
+								guard.AddBytes(read);
+								memberGuard?.AddBytes(read);
+								if (selected)
+								{
+									output.Write(buffer, 0, read);
+									crc = Crc32.Update(crc, buffer, read);
+								}
+							}
 							if (selected)
 							{
-								output.Write(buffer, 0, read);
-								crc = Crc32.Update(crc, buffer, read);
+								VerifyCrc(entry, crc);
+								return new MemoryStream(output.GetBuffer(), 0, (int)output.Length, writable: false);
 							}
 						}
-						if (selected)
+						catch (Exception ex) when (entry.IsEncrypted && IsWrongPasswordReadException(ex))
 						{
-							try { VerifyCrc(entry, crc); }
-							catch (InvalidDataException ex) when (entry.IsEncrypted)
-							{
-								throw new ArchivePasswordException("The archive password is wrong.", ex);
-							}
-							return new MemoryStream(output.GetBuffer(), 0, (int)output.Length, writable: false);
+							throw new ArchivePasswordException("The archive password is wrong.", ex);
 						}
 					}
 					throw new FileNotFoundException("The archive entry was not found.");
@@ -81,6 +86,10 @@ namespace Files.Platform.Posix.Archives
 				}
 			}, cancellationToken);
 		}
+
+		private static bool IsWrongPasswordReadException(Exception ex)
+			=> ex is CryptographicException or System.Security.Cryptography.CryptographicException or ZlibException or ArchiveException
+				|| (ex is InvalidDataException && ex.Message != PreviewReadStream.LimitMessage);
 
 		private static bool IsLink(EntryData entry)
 			=> entry.LinkTarget is not null || (entry.Attrib is { } attributes && ((attributes >> 16) & 0xF000) == 0xA000);

@@ -214,6 +214,14 @@ jobs:
     - name: Checkout the repository
       uses: actions/checkout@v6
 
+    # The platform tests exercise the X11 clipboard (Xvfb + libX11), SkiaSharp (fontconfig) and the bubblewrap/ffmpeg/poppler thumbnail fallbacks.
+    - name: Install platform test dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core bubblewrap ffmpeg poppler-utils dbus
+        # Ubuntu 24.04 runners block unprivileged user namespaces, which bubblewrap needs.
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v5
       with:

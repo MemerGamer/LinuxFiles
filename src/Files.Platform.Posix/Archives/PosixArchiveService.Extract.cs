@@ -14,6 +14,7 @@ using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.Native;
 using Microsoft.Win32.SafeHandles;
 using SharpCompress.Common;
+using SharpCompress.Compressors.Deflate;
 
 namespace Files.Platform.Posix.Archives
 {
@@ -232,7 +233,7 @@ namespace Files.Platform.Posix.Archives
 			{
 				throw new ArchivePasswordException("The password is wrong.", ex);
 			}
-			catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or ArchiveException or InvalidDataException or NotSupportedException or ArgumentException or OverflowException)
+			catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or ArchiveException or InvalidDataException or NotSupportedException or ArgumentException or OverflowException or ZlibException)
 			{
 				if (!string.IsNullOrEmpty(options.Password) && ex is not IOException and not UnauthorizedAccessException)
 					throw new ArchivePasswordException("The archive could not be read, the password may be wrong.", ex);

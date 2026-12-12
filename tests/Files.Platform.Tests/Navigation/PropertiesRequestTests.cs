@@ -29,5 +29,16 @@ namespace Files.Platform.Tests.Navigation
 
 			CollectionAssert.AreEqual(paths.Take(PropertiesRequest.MaxItems).ToArray(), selected.ToArray());
 		}
+
+		[TestMethod]
+		public void Select_CapsTheNumberOfExistenceChecks()
+		{
+			var checks = 0;
+
+			var selected = PropertiesRequest.Select(Enumerable.Range(0, 1000).Select(i => "/missing" + i), _ => { checks++; return false; });
+
+			Assert.AreEqual(0, selected.Count);
+			Assert.AreEqual(4 * PropertiesRequest.MaxItems, checks);
+		}
 	}
 }

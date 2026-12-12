@@ -154,6 +154,32 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		/// <inheritdoc/>
+		public bool CanRestoreToPath => true;
+
+		/// <inheritdoc/>
+		public Task<TrashOperationResult> RestoreToAsync(TrashItem item, string destination, TrashRestoreConflictBehavior conflictBehavior = TrashRestoreConflictBehavior.Fail, CancellationToken cancellationToken = default)
+		{
+			return Task.Run(async () =>
+			{
+				try
+				{
+					if (string.IsNullOrEmpty(destination) || !Path.IsPathRooted(destination) || destination.Contains('\0'))
+						return TrashOperationResult.Failure(item.TrashedPath, "The destination must be an absolute path.");
+
+					var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+					if (!IsValidEntryName(Path.GetFileName(full)) || IsUnderTrash(Path.GetDirectoryName(full)))
+						return TrashOperationResult.Failure(item.TrashedPath, "The destination is not valid.");
+
+					return await RestoreOneAsync(item, conflictBehavior, cancellationToken, full).ConfigureAwait(false);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+				{
+					return TrashOperationResult.Failure(item.TrashedPath, ex.Message);
+				}
+			}, cancellationToken);
+		}
+
+		/// <inheritdoc/>
 		public Task<IReadOnlyList<TrashOperationResult>> DeletePermanentlyAsync(IEnumerable<TrashItem> items, CancellationToken cancellationToken = default)
 		{
 			var list = items.ToList();
@@ -446,7 +472,7 @@ namespace Files.Platform.Linux.Trash
 
 		#region Restore and delete
 
-		private async Task<TrashOperationResult> RestoreOneAsync(TrashItem item, TrashRestoreConflictBehavior conflictBehavior, CancellationToken cancellationToken)
+		private async Task<TrashOperationResult> RestoreOneAsync(TrashItem item, TrashRestoreConflictBehavior conflictBehavior, CancellationToken cancellationToken, string? chosenDestination = null)
 		{
 			if (!TryGetItemLocation(item, out var location, out var name, out var infoPath))
 				return TrashOperationResult.Failure(item.TrashedPath, "The item is not located in a trash folder.");
@@ -457,17 +483,22 @@ namespace Files.Platform.Linux.Trash
 			if (!files.EntryExists(name))
 				return TrashOperationResult.Failure(item.TrashedPath, "The trashed item no longer exists.");
 
-			// Re-derive the destination from the pinned .trashinfo, never from the caller-supplied item.
-			using var infoStream = OpenMetadataAt(info.Descriptor, name + TrashInfoFile.Extension, infoPath);
-			if (!TrashInfoFile.TryParse(ReadMetadata(infoStream, cancellationToken), out var storedPath, out _))
-				return TrashOperationResult.Failure(item.TrashedPath, "The .trashinfo file is invalid.");
-
-			var destination = ResolveOriginalPath(location, storedPath, out var invalidReason);
+			// A destination chosen by the user needs no metadata; the volume containment below only guards stored paths.
+			var destination = chosenDestination;
 			if (destination is null)
-				return TrashOperationResult.Failure(item.TrashedPath, invalidReason!);
+			{
+				// Re-derive the destination from the pinned .trashinfo, never from the caller-supplied item.
+				using var infoStream = OpenMetadataAt(info.Descriptor, name + TrashInfoFile.Extension, infoPath);
+				if (!TrashInfoFile.TryParse(ReadMetadata(infoStream, cancellationToken), out var storedPath, out _))
+					return TrashOperationResult.Failure(item.TrashedPath, "The .trashinfo file is invalid.");
+
+				destination = ResolveOriginalPath(location, storedPath, out var invalidReason);
+				if (destination is null)
+					return TrashOperationResult.Failure(item.TrashedPath, invalidReason!);
+			}
 
 			var parentPath = RealPath(Path.GetDirectoryName(destination)!);
-			var topPath = location.TopDirectory is null ? null : RealPath(location.TopDirectory);
+			var topPath = location.TopDirectory is null || chosenDestination is not null ? null : RealPath(location.TopDirectory);
 			if (topPath is not null && !MountInfoMountResolver.IsUnder(parentPath, topPath))
 				return TrashOperationResult.Failure(item.TrashedPath, OutsideVolumeMessage);
 
@@ -479,12 +510,26 @@ namespace Files.Platform.Linux.Trash
 				return TrashOperationResult.Failure(item.TrashedPath, OutsideVolumeMessage);
 
 			var destinationName = Path.GetFileName(destination);
+			var replace = false;
 			if (parent.EntryExists(destinationName))
 			{
-				switch (conflictBehavior)
+				// A chosen destination can be any item the user has: replace only a file with a file, atomically and after the
+				// new content is complete, and never delete a folder.
+				var behavior = conflictBehavior;
+				if (chosenDestination is not null && behavior is TrashRestoreConflictBehavior.Replace)
+				{
+					if (PosixNative.StatAt(files.Descriptor, name, item.TrashedPath).IsDirectory ||
+						PosixNative.StatAt(parent.Descriptor, destinationName, destination).IsDirectory)
+						behavior = TrashRestoreConflictBehavior.KeepBoth;
+					else
+						replace = true;
+				}
+
+				switch (behavior)
 				{
 					case TrashRestoreConflictBehavior.Replace:
-						parent.DeleteEntry(destinationName);
+						if (!replace)
+							parent.DeleteEntry(destinationName);
 						break;
 					case TrashRestoreConflictBehavior.KeepBoth:
 						destination = GetUniqueDestination(destination, parent);
@@ -498,13 +543,16 @@ namespace Files.Platform.Linux.Trash
 			_options.BeforeRestoreMove?.Invoke(item.TrashedPath, destination);
 			cancellationToken.ThrowIfCancellationRequested();
 			PosixStat? copiedSource = null;
-			if (!PosixNative.TryRenameAt(files.Descriptor, name, parent.Descriptor, destinationName, false, out var errno, _options.FileOperationsHooks))
+			if (!PosixNative.TryRenameAt(files.Descriptor, name, parent.Descriptor, destinationName, replace, out var errno, _options.FileOperationsHooks))
 			{
 				if (!PosixNative.IsCrossDevice(errno))
 					throw PosixNative.CreateException(errno, destination);
 				var sourceStat = PosixNative.StatAt(files.Descriptor, name, item.TrashedPath);
 				var operations = new PosixFileOperationsService(null, _options.FileOperationsHooks);
-				await operations.CopyRestoreEntryAsync(item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
+				if (replace)
+					await CopyOverFileAsync(operations, item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
+				else
+					await operations.CopyRestoreEntryAsync(item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
 				copiedSource = sourceStat;
 			}
 
@@ -549,6 +597,25 @@ namespace Files.Platform.Linux.Trash
 
 			// Successful restores may carry a cleanup warning in ErrorMessage; ResultPath remains usable.
 			return new TrashOperationResult(item.TrashedPath, true, warning, destination) { XattrStale = copiedSource is not null };
+		}
+
+		// Copies next to the existing file first, so it survives a failed or cancelled copy
+		private async Task CopyOverFileAsync(PosixFileOperationsService operations, string source, string destination, DirectoryHandle files, DirectoryHandle parent, CancellationToken cancellationToken)
+		{
+			var temporaryName = ".files-restore-" + Guid.NewGuid().ToString("N");
+			var temporary = Path.Combine(Path.GetDirectoryName(destination)!, temporaryName);
+			var published = false;
+			try
+			{
+				await operations.CopyRestoreEntryAsync(source, temporary, files, parent, cancellationToken).ConfigureAwait(false);
+				PosixNative.RenameAt(parent.Descriptor, temporaryName, parent.Descriptor, Path.GetFileName(destination), true, destination, _options.FileOperationsHooks);
+				published = true;
+			}
+			finally
+			{
+				if (!published && parent.EntryExists(temporaryName))
+					parent.DeleteEntry(temporaryName);
+			}
 		}
 
 		private TrashOperationResult DeleteOne(TrashItem item)

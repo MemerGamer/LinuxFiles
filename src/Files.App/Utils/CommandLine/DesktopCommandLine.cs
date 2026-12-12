@@ -20,6 +20,11 @@ namespace Files.App.Utils.CommandLine
 		public bool IsEmpty => Paths.Count == 0 && Selects.Count == 0;
 
 		/// <summary>
+		/// Gets the items whose properties windows are opened once the items are shown (FileManager1.ShowItemProperties).
+		/// </summary>
+		public IReadOnlyList<string> Properties { get; init; } = [];
+
+		/// <summary>
 		/// Converts the options to the commands <c>MainWindow</c> already knows how to execute.
 		/// </summary>
 		public ParsedCommands ToParsedCommands()

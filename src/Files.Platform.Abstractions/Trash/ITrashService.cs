@@ -50,6 +50,19 @@ namespace Files.Platform.Abstractions.Trash
 		Task<IReadOnlyList<TrashOperationResult>> RestoreAsync(IEnumerable<TrashItem> items, TrashRestoreConflictBehavior conflictBehavior = TrashRestoreConflictBehavior.Fail, CancellationToken cancellationToken = default);
 
 		/// <summary>
+		/// Gets whether <see cref="RestoreToAsync"/> is implemented.
+		/// </summary>
+		bool CanRestoreToPath => false;
+
+		/// <summary>
+		/// Moves the item out of the trash to <paramref name="destination"/> instead of its original location. The trashed copy is
+		/// only removed once the destination is complete. <see cref="TrashRestoreConflictBehavior.Replace"/> replaces a file with a
+		/// file; when either side is a folder it keeps both, so that no folder is ever deleted.
+		/// </summary>
+		Task<TrashOperationResult> RestoreToAsync(TrashItem item, string destination, TrashRestoreConflictBehavior conflictBehavior = TrashRestoreConflictBehavior.Fail, CancellationToken cancellationToken = default)
+			=> Task.FromResult(TrashOperationResult.Failure(item.TrashedPath, "Restoring to another location is not supported."));
+
+		/// <summary>
 		/// Permanently deletes the items from the trash.
 		/// </summary>
 		Task<IReadOnlyList<TrashOperationResult>> DeletePermanentlyAsync(IEnumerable<TrashItem> items, CancellationToken cancellationToken = default);

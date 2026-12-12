@@ -77,9 +77,14 @@ namespace Files.Platform.Posix.FileOperations
 			}
 		}
 
-		private async Task<Outcome> CopyTopLevelAsync(string source, string destinationDirectory, FileOperationContext context, DirectoryHandle sourceParent, DirectoryHandle destinationParent)
+		private async Task<Outcome> CopyTopLevelAsync(string source, string? newName, string destinationDirectory, FileOperationContext context, DirectoryHandle sourceParent, DirectoryHandle destinationParent)
 		{
 			var name = Path.GetFileName(source);
+			var targetName = newName ?? name;
+			// A name with a separator would place the item outside the destination folder
+			if (FileNameGenerator.Validate(targetName) is { } invalid)
+				return Outcome.Fail(invalid, "The name is not valid for the file system.", source);
+
 			var sourceKind = FileSystemEntry.GetKindAt(sourceParent.Descriptor, name);
 			if (sourceKind == EntryKind.None)
 				return Outcome.Fail(FileOperationErrorKind.NotFound, "The source does not exist.", source);
@@ -94,11 +99,11 @@ namespace Files.Platform.Posix.FileOperations
 					return Outcome.Fail(FileOperationErrorKind.InvalidDestination, "A folder cannot be copied into itself.", destinationDirectory);
 			}
 
-			var destination = Path.Combine(destinationDirectory, name);
+			var destination = Path.Combine(destinationDirectory, targetName);
 			if (PosixNative.TryStat(sourceParent.Descriptor, out var parentStat) && destinationParent.IsSameEntry(parentStat))
 			{
 				// Copying next to the original always keeps both
-				var unique = FileNameGenerator.GenerateUniqueName(name, followedKind == EntryKind.Directory, destinationParent.EntryExists);
+				var unique = FileNameGenerator.GenerateUniqueName(targetName, followedKind == EntryKind.Directory, destinationParent.EntryExists);
 				destination = Path.Combine(destinationDirectory, unique);
 			}
 

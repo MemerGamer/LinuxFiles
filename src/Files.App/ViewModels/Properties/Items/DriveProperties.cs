@@ -1,10 +1,14 @@
+using Files.Platform.Abstractions.Volumes;
 using Microsoft.Extensions.Logging;
+using VolumeInfo = Files.Platform.Abstractions.Volumes.VolumeInfo;
 
 namespace Files.App.ViewModels.Properties
 {
 	internal sealed class DriveProperties : BaseProperties
 	{
 		public DriveItem Drive { get; }
+
+		public VolumeInfo? Volume { get; set; }
 
 		public DriveProperties(
 			SelectedItemsPropertiesViewModel viewModel,
@@ -34,6 +38,9 @@ namespace Files.App.ViewModels.Properties
 
 			ViewModel.ItemName = Drive.Text;
 			ViewModel.OriginalItemName = Drive.Text;
+
+			if (OperatingSystem.IsLinux())
+				ViewModel.IsItemNameReadOnly = true;
 
 			// NOTE: If DriveType enum changes, the corresponding resource keys should change too
 			ViewModel.ItemType = $"DriveType{Drive.Type}".GetLocalizedResource();
@@ -67,6 +74,12 @@ namespace Files.App.ViewModels.Properties
 			if (OperatingSystem.IsLinux())
 			{
 				GetSpecialPropertiesDesktop(drivePath);
+				var volume = await DriveHelpers.FindVolumeAsync(drivePath);
+				await Dispatcher.EnqueueOrInvokeAsync(() =>
+				{
+					Volume = volume;
+					ViewModel.IsItemNameReadOnly = volume is not { CanSetLabel: true };
+				});
 				return;
 			}
 

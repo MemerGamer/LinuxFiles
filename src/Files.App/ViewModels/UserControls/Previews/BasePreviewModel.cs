@@ -1,12 +1,15 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using System.Globalization;
 using System.IO;
 using Files.Core.Storage.Contracts;
+using Files.Platform.Abstractions.Metadata;
 using OwlCore.Storage.System.IO;
 using Files.App.ViewModels.Properties;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Storage;
 
 namespace Files.App.ViewModels.Previews
 {
@@ -93,18 +96,17 @@ namespace Files.App.ViewModels.Previews
 					// Add the details from the preview function, then the system file properties
 					DetailsFromPreview?.ForEach(i => detailsFull.Add(i));
 #if DESKTOP
-					// LINUX-TODO(props): the Windows property system (StorageFile.Properties) does not exist on Uno; show the basic file details.
-					// Rich metadata (EXIF, tags) comes from the properties workstream.
-					List<FileProperty>? props = GetBasicFileDetails();
+					List<FileProperty>? props = await GetDesktopFileDetailsAsync(DetailsFromPreview, LoadCancelledTokenSource.Token);
 #else
 					List<FileProperty>? props = await GetSystemFilePropertiesAsync();
 #endif
 					if (props is not null)
 						detailsFull.AddRange(props);
 				}
-			});
+			}, LoadCancelledTokenSource.Token);
 
-			Item.FileDetails = new System.Collections.ObjectModel.ObservableCollection<FileProperty>(detailsFull);
+			if (!LoadCancelledTokenSource.IsCancellationRequested)
+				Item.FileDetails = new System.Collections.ObjectModel.ObservableCollection<FileProperty>(detailsFull);
 		}
 
 		/// <summary>
@@ -144,12 +146,16 @@ namespace Files.App.ViewModels.Previews
 
 
 #if DESKTOP
-		private List<FileProperty> GetBasicFileDetails()
+		private async Task<List<FileProperty>> GetDesktopFileDetailsAsync(List<FileProperty>? existingDetails, CancellationToken cancellationToken)
 		{
 			var details = new List<FileProperty>();
+			var itemPath = Item.ItemPath;
+			if (string.IsNullOrEmpty(itemPath))
+				return details;
+
 			try
 			{
-				var info = new FileInfo(Item.ItemPath!);
+				var info = new FileInfo(itemPath);
 				if (!info.Exists)
 					return details;
 
@@ -161,10 +167,50 @@ namespace Files.App.ViewModels.Previews
 			catch (Exception ex)
 			{
 				Debug.WriteLine(ex);
+				return details;
+			}
+
+			cancellationToken.ThrowIfCancellationRequested();
+
+			if (Item.PrimaryItemAttribute == StorageItemTypes.File &&
+				!Item.IsShortcut &&
+				!Item.IsFtpItem &&
+				!ZipStorageFolder.IsZipPath(itemPath, includeRoot: false) &&
+				Ioc.Default.GetService<IMediaMetadataService>() is { } metadataService)
+			{
+				var hasDimensions = existingDetails?.Any(p => p.NameResource == "PropertyDimensions") == true;
+				var hasDuration = existingDetails?.Any(p => p.NameResource == "PropertyDuration") == true;
+				if (!hasDimensions || !hasDuration)
+				{
+					try
+					{
+						var metadata = await metadataService.GetMetadataAsync(itemPath, cancellationToken).ConfigureAwait(false);
+						if (metadata is not null)
+						{
+							if (!hasDimensions && metadata.HasDimensions)
+								details.Add(GetFileProperty("PropertyDimensions", $"{metadata.Width} x {metadata.Height}"));
+							if (!hasDuration && metadata.HasDuration)
+								details.Add(GetFileProperty("PropertyDuration", FormatDuration(metadata.Duration!.Value)));
+						}
+					}
+					catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+					{
+						throw;
+					}
+					catch (Exception ex)
+					{
+						Debug.WriteLine(ex);
+					}
+				}
 			}
 
 			return details;
 		}
+
+		private static string FormatDuration(TimeSpan duration)
+			=> duration.Days > 0
+				? $"{duration.Days * 24 + duration.Hours}:{duration:mm\\:ss}"
+				: duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
 #endif
 
 		private sealed partial class DetailsOnlyPreviewModel : BasePreviewModel

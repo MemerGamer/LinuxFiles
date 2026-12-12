@@ -229,6 +229,42 @@ namespace Files.Platform.Linux.Volumes
 		}
 
 		/// <inheritdoc/>
+		public async Task SetLabelAsync(string volumeId, string label, CancellationToken cancellationToken = default)
+		{
+			RequireBlockPath(volumeId);
+			ArgumentNullException.ThrowIfNull(label);
+			if (label.Contains('\0'))
+				throw new ArgumentException("The volume label cannot contain null characters.", nameof(label));
+
+			var bus = await GetConnectionAsync().ConfigureAwait(false)
+				?? throw new VolumeOperationException(VolumeError.Failed, "UDisks2 is not available.");
+
+			MessageBuffer message;
+			using (var writer = bus.GetMessageWriter())
+			{
+				writer.WriteMethodCallHeader(ServiceName, volumeId, UDisks2Parser.FilesystemInterface, "SetLabel", "sa{sv}");
+				writer.WriteString(label);
+				writer.WriteDictionary(new Dictionary<string, VariantValue> { ["auth.no_user_interaction"] = false });
+				message = writer.CreateMessage();
+			}
+
+			try
+			{
+				await bus.CallTracedAsync("dbus.volumes", message, static (Message _, object? _) => (object?)null, null)
+					.WaitAsync(CallTimeout, cancellationToken).ConfigureAwait(false);
+				await Task.Yield();
+			}
+			catch (DBusErrorReplyException ex)
+			{
+				throw Translate(ex);
+			}
+			catch (TimeoutException ex)
+			{
+				throw new VolumeOperationException(VolumeError.Failed, "UDisks2 did not answer.", ex);
+			}
+		}
+
+		/// <inheritdoc/>
 		public void Dispose()
 		{
 			disposed = true;

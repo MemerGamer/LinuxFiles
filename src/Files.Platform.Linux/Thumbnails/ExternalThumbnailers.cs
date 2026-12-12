@@ -236,6 +236,26 @@ namespace Files.Platform.Linux.Thumbnails
 			string inputPath,
 			Func<string, string?>? linkTarget = null,
 			Func<string, bool>? exists = null)
+			=> WrapCore(fileName, arguments, writableDirectory, inputPath, linkTarget, exists);
+
+		/// <summary>
+		/// Wraps a read-only probe command in a minimal sandbox with only <paramref name="inputPath"/> bound read-only.
+		/// </summary>
+		public static (string FileName, IReadOnlyList<string> Arguments) WrapReadOnly(
+			string fileName,
+			IReadOnlyList<string> arguments,
+			string inputPath,
+			Func<string, string?>? linkTarget = null,
+			Func<string, bool>? exists = null)
+			=> WrapCore(fileName, arguments, null, inputPath, linkTarget, exists);
+
+		private static (string FileName, IReadOnlyList<string> Arguments) WrapCore(
+			string fileName,
+			IReadOnlyList<string> arguments,
+			string? writableDirectory,
+			string inputPath,
+			Func<string, string?>? linkTarget,
+			Func<string, bool>? exists)
 		{
 			linkTarget ??= GetLinkTarget;
 			exists ??= static p => File.Exists(p) || Directory.Exists(p);
@@ -271,7 +291,8 @@ namespace Files.Platform.Linux.Thumbnails
 			}
 
 			args.AddRange(["--ro-bind", inputPath, inputPath]);
-			args.AddRange(["--bind", writableDirectory, writableDirectory]);
+			if (!string.IsNullOrEmpty(writableDirectory))
+				args.AddRange(["--bind", writableDirectory, writableDirectory]);
 			args.AddRange(["--chdir", "/", "--", fileName]);
 			args.AddRange(arguments);
 			return ("bwrap", args);

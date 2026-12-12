@@ -173,6 +173,32 @@ namespace Files.Platform.Posix.Archives
 			}
 		}
 
+		/// <inheritdoc/>
+		public Task<byte[]?> ReadUndeterminedZipEntryNameBytesAsync(string archivePath, CancellationToken cancellationToken = default)
+		{
+			return Task.Run(() =>
+			{
+				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				timeout.CancelAfter(QuickScan.Time);
+				try
+				{
+					return ZipNameEncodingReader.ReadUndeterminedEntryNameBytes(archivePath, timeout.Token);
+				}
+				catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+				{
+					throw;
+				}
+				catch (OperationCanceledException)
+				{
+					return null;
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+				{
+					return null;
+				}
+			}, cancellationToken);
+		}
+
 		/// <summary>Streams entry headers without buffering content. Hitting a cap ends the scan and reports it as truncated instead of failing.</summary>
 		private Task<(bool Truncated, bool Solid)> ScanHeadersAsync(string archivePath, string? password, Encoding? encoding, Func<EntryData, bool> visit, ScanLimits limits, CancellationToken cancellationToken)
 		{

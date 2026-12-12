@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.Services.SizeProvider;
+using Files.Platform.Abstractions.Metadata;
 using Files.Shared.Helpers;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
@@ -1640,7 +1641,7 @@ namespace Files.App.ViewModels
 		{
 			try
 			{
-				var extraProperties = await GetExtraProperties(file);
+				var extraProperties = await GetExtraProperties(file, token);
 
 				if (token.IsCancellationRequested)
 					return;
@@ -1651,9 +1652,9 @@ namespace Files.App.ViewModels
 
 				await dispatcherQueue.EnqueueOrInvokeAsync(() =>
 				{
-					item.ImageDimensions = properties["System.Image.Dimensions"]?.ToString() ?? string.Empty;
-					item.FileVersion = properties["System.FileVersion"]?.ToString() ?? string.Empty;
-					item.MediaDuration = ulong.TryParse(properties["System.Media.Duration"]?.ToString(), out ulong duration)
+					item.ImageDimensions = GetPropertyString(properties, "System.Image.Dimensions");
+					item.FileVersion = GetPropertyString(properties, "System.FileVersion");
+					item.MediaDuration = ulong.TryParse(GetPropertyString(properties, "System.Media.Duration"), out ulong duration)
 							? TimeSpan.FromTicks((long)duration).ToString(@"hh\:mm\:ss")
 							: string.Empty;
 
@@ -1749,7 +1750,7 @@ namespace Files.App.ViewModels
 								var fileTag = await ReadFileTagAsync(item.GetRequiredPath());
 
 								// Extended properties open each file; load them in the background on a share
-								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFile);
+								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFile, token);
 
 								var syncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(syncStatus);
 								var isElevationRequired = !syncStatusUI.LoadSyncStatus && await Task.Run(() => CheckElevationRights(item));
@@ -1767,9 +1768,9 @@ namespace Files.App.ViewModels
 									item.FileFRN = fileFRN;
 									item.SetLoadedFileTags(fileTag, tagRevision);
 									item.IsElevationRequired = isElevationRequired;
-									item.ImageDimensions = properties?["System.Image.Dimensions"]?.ToString() ?? string.Empty;
-									item.FileVersion = properties?["System.FileVersion"]?.ToString() ?? string.Empty;
-									item.MediaDuration = ulong.TryParse(properties?["System.Media.Duration"]?.ToString(), out ulong duration)
+									item.ImageDimensions = GetPropertyString(properties, "System.Image.Dimensions");
+									item.FileVersion = GetPropertyString(properties, "System.FileVersion");
+									item.MediaDuration = ulong.TryParse(GetPropertyString(properties, "System.Media.Duration"), out ulong duration)
 											? TimeSpan.FromTicks((long)duration).ToString(@"hh\:mm\:ss")
 											: string.Empty;
 
@@ -1829,7 +1830,7 @@ namespace Files.App.ViewModels
 								var fileTag = await ReadFileTagAsync(item.GetRequiredPath());
 
 								// Folder extended properties only carry drive storage details, irrelevant on a network subfolder
-								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFolder);
+								var extraProperties = isItemNetwork ? null : await GetExtraProperties(matchingStorageFolder, token);
 
 								token.ThrowIfCancellationRequested();
 
@@ -2404,12 +2405,42 @@ namespace Files.App.ViewModels
 		// Fills the drive capacity columns of removable shell folders (SFGAO flags); Windows only
 		partial void ApplyDriveStorageDetails(ListedItem item, IDictionary<string, object> properties);
 
-		private async Task<FilesystemResult<IDictionary<string, object>>?> GetExtraProperties(IStorageItem matchingStorageItem)
+		private bool NeedsMediaMetadata()
+			=> folderSettings.LayoutMode == FolderLayoutModes.CardsView
+			   && UserSettingsService.LayoutSettingsService.CardsViewSize != CardsViewSizeKind.Small;
+
+		private static string GetPropertyString(IDictionary<string, object>? properties, string key)
+			=> properties is not null && properties.TryGetValue(key, out var value) ? value?.ToString() ?? string.Empty : string.Empty;
+
+		private async Task<FilesystemResult<IDictionary<string, object>>?> GetExtraProperties(IStorageItem matchingStorageItem, CancellationToken cancellationToken = default)
 		{
-			// LINUX-TODO(props): Uno has no Windows property system behind RetrievePropertiesAsync, so dimensions, duration, version and
-			// drive capacity stay empty on Linux. Read them from a metadata service when those columns are ported.
-			if (matchingStorageItem is BaseStorageFile file && file.Properties != null)
-				return await FilesystemTasks.Wrap(() => file.Properties.RetrievePropertiesAsync((string[])["System.Image.Dimensions", "System.Media.Duration", "System.FileVersion"]).AsTask());
+#if DESKTOP
+			if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+			{
+				if (matchingStorageItem is BaseStorageFile file && !string.IsNullOrEmpty(file.Path) && NeedsMediaMetadata())
+				{
+					var metadataService = Ioc.Default.GetService<IMediaMetadataService>();
+					if (metadataService is null)
+						return null;
+
+					var metadata = await metadataService.GetMetadataAsync(file.Path, cancellationToken);
+					if (metadata is null || (!metadata.HasDimensions && !metadata.HasDuration))
+						return null;
+
+					var dict = new Dictionary<string, object>(2, StringComparer.Ordinal);
+					if (metadata.HasDuration)
+						dict["System.Media.Duration"] = (ulong)metadata.Duration!.Value.Ticks;
+					else if (metadata.HasDimensions)
+						dict["System.Image.Dimensions"] = $"{metadata.Width} x {metadata.Height}";
+
+					return new FilesystemResult<IDictionary<string, object>>(dict, FileSystemStatusCode.Success);
+				}
+
+				return null;
+			}
+#endif
+			if (matchingStorageItem is BaseStorageFile storageFile && storageFile.Properties != null)
+				return await FilesystemTasks.Wrap(() => storageFile.Properties.RetrievePropertiesAsync((string[])["System.Image.Dimensions", "System.Media.Duration", "System.FileVersion"]).AsTask());
 
 			else if (matchingStorageItem is BaseStorageFolder folder && folder.Properties != null)
 				return await FilesystemTasks.Wrap(() => folder.Properties.RetrievePropertiesAsync((string[])["System.FreeSpace", "System.Capacity", "System.SFGAOFlags"]).AsTask());

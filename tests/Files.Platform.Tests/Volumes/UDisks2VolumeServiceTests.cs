@@ -251,6 +251,66 @@ namespace Files.Platform.Tests.Volumes
 			Assert.IsFalse(await service.IsAvailableAsync());
 		}
 
+		[TestMethod]
+		public async Task CanSetLabel_ReflectsFilesystemAndMediaCapabilities()
+		{
+			var (bus, fake, service) = await StartAsync();
+			using (bus) using (fake) using (service)
+			{
+				fake.AddBlock("sde1", "Generic_Flash", "RO", "ext4", 1_000_000, null, readOnly: true);
+				fake.AddEncrypted("sdf1", "Generic_Flash", "secret");
+
+				var volumes = await service.GetVolumesAsync();
+
+				Assert.IsTrue(volumes.Single(v => v.Id == Stick).CanSetLabel);
+				Assert.IsTrue(volumes.Single(v => v.Id == Backup).CanSetLabel);
+				Assert.IsFalse(volumes.Single(v => v.Device == "/dev/sr0").CanSetLabel);
+				Assert.IsFalse(volumes.Single(v => v.Device == "/dev/sde1").CanSetLabel);
+				Assert.IsFalse(volumes.Single(v => v.Device == "/dev/sdf1").CanSetLabel);
+			}
+		}
+
+		[TestMethod]
+		public async Task SetLabel_SendsFilesystemSetLabelUpdatesLabelAndMapsErrors()
+		{
+			var (bus, fake, service) = await StartAsync();
+			using (bus) using (fake) using (service)
+			{
+				await service.SetLabelAsync(Stick, "NEW_STICK");
+
+				var call = fake.CallsSnapshot().Single();
+				Assert.AreEqual((Stick, "org.freedesktop.UDisks2.Filesystem", "SetLabel"), (call.Path, call.Interface, call.Member));
+				Assert.AreEqual(false, call.Options["auth.no_user_interaction"]);
+				CollectionAssert.AreEqual(new[] { (Stick, "NEW_STICK") }, fake.ReceivedLabels);
+				Assert.AreEqual("NEW_STICK", (await service.GetVolumesAsync()).Single(v => v.Id == Stick).Label);
+
+				fake.Errors["org.freedesktop.UDisks2.Filesystem.SetLabel"] = "org.freedesktop.UDisks2.Error.NotAuthorizedDismissed";
+				var denied = await Assert.ThrowsExactlyAsync<VolumeOperationException>(() => service.SetLabelAsync(Stick, "X"));
+				Assert.AreEqual(VolumeError.NotAuthorized, denied.Error);
+
+				fake.Errors["org.freedesktop.UDisks2.Filesystem.SetLabel"] = "org.freedesktop.UDisks2.Error.NotSupported";
+				var unsupported = await Assert.ThrowsExactlyAsync<VolumeOperationException>(() => service.SetLabelAsync(Stick, "X"));
+				Assert.AreEqual(VolumeError.NotSupported, unsupported.Error);
+
+				fake.Errors["org.freedesktop.UDisks2.Filesystem.SetLabel"] = "org.freedesktop.UDisks2.Error.DeviceBusy";
+				var busy = await Assert.ThrowsExactlyAsync<VolumeOperationException>(() => service.SetLabelAsync(Stick, "X"));
+				Assert.AreEqual(VolumeError.Busy, busy.Error);
+			}
+		}
+
+		[TestMethod]
+		public async Task SetLabel_RejectsInvalidIdsAndNullCharactersWithoutTouchingBus()
+		{
+			var (bus, fake, service) = await StartAsync();
+			using (bus) using (fake) using (service)
+			{
+				var badId = await Assert.ThrowsExactlyAsync<VolumeOperationException>(() => service.SetLabelAsync("/not/a/block", "LABEL"));
+				Assert.AreEqual(VolumeError.NotFound, badId.Error);
+				await Assert.ThrowsExactlyAsync<ArgumentException>(() => service.SetLabelAsync(Stick, "BAD\0LABEL"));
+				Assert.AreEqual(0, fake.CallsSnapshot().Count);
+			}
+		}
+
 		// Taking on a pool thread: D-Bus callers may be continued on the connection's receive thread, which must not block
 		private static Task<VolumeChangedEventArgs> Next(BlockingCollection<VolumeChangedEventArgs> events)
 			=> Task.Run(() => events.TryTake(out var e, TimeSpan.FromSeconds(5)) ? e : throw new TimeoutException("No volume change arrived."));

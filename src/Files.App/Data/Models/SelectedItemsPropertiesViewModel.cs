@@ -90,6 +90,13 @@ namespace Files.App.Data.Models
 			set => SetProperty(ref itemNameVisibility, value);
 		}
 
+		private bool isItemNameReadOnly;
+		public bool IsItemNameReadOnly
+		{
+			get => isItemNameReadOnly;
+			set => SetProperty(ref isItemNameReadOnly, value);
+		}
+
 		private string? itemType;
 		public string? ItemType
 		{

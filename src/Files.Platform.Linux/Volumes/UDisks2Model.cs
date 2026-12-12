@@ -150,6 +150,15 @@ namespace Files.Platform.Linux.Volumes
 			return true;
 		}
 
+		private static readonly HashSet<string> ReadOnlyFileSystems = new(StringComparer.OrdinalIgnoreCase)
+		{
+			"iso9660", "udf", "squashfs", "erofs", "cramfs", "romfs", "swap", "crypto_LUKS",
+		};
+
+		/// <summary>Whether a volume supports <c>org.freedesktop.UDisks2.Filesystem.SetLabel</c>.</summary>
+		internal static bool SupportsSetLabel(bool locked, bool optical, bool readOnly, string? fileSystem)
+			=> !locked && !optical && !readOnly && !string.IsNullOrEmpty(fileSystem) && !ReadOnlyFileSystems.Contains(fileSystem);
+
 		/// <summary>Builds the visible volumes: file systems of non-ignored block devices (unmounted internal system volumes are hidden).</summary>
 		public static IReadOnlyList<VolumeInfo> BuildVolumes(UDisks2Objects objects)
 		{
@@ -177,6 +186,8 @@ namespace Files.Platform.Linux.Volumes
 				var device = DecodeBytes(block, "Device") ?? "";
 				var isLoop = interfaces.ContainsKey(LoopInterface) || device.StartsWith("/dev/loop", StringComparison.Ordinal);
 				var system = Bool(block, "HintSystem");
+				var readOnly = Bool(block, "ReadOnly");
+				var fileSystem = NullIfEmpty(String(block, "IdType"));
 
 				string? driveId = null;
 				var removable = false;
@@ -208,7 +219,7 @@ namespace Files.Platform.Linux.Volumes
 					path,
 					device,
 					NullIfEmpty(String(block, "IdLabel")),
-					NullIfEmpty(String(block, "IdType")),
+					fileSystem,
 					UInt64(block, "Size"),
 					removable,
 					optical,
@@ -218,7 +229,8 @@ namespace Files.Platform.Linux.Volumes
 					driveId,
 					canEject,
 					canPowerOff,
-					locked));
+					locked,
+					SupportsSetLabel(locked, optical, readOnly, fileSystem)));
 			}
 
 			result.Sort(static (a, b) => string.CompareOrdinal(a.Device, b.Device));

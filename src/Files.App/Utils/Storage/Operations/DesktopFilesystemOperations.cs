@@ -263,7 +263,17 @@ namespace Files.App.Utils.Storage
 			var restored = 0;
 			if (move && _trash.CanRestoreToPath)
 			{
-				var leaving = entries.Where(e => _trash.IsUnderTrash(e.Src.Path) && !_trash.IsUnderTrash(Path.GetDirectoryName(e.Dest.TrimEnd('/')))).ToList();
+				// Asked once per folder: the check looks up every trash folder, and a move can have thousands of items
+				var folders = new Dictionary<string, bool>(StringComparer.Ordinal);
+				bool IsInTrash(string path)
+				{
+					var folder = Path.GetDirectoryName(path.TrimEnd('/')) ?? "/";
+					if (!folders.TryGetValue(folder, out var inTrash))
+						folders[folder] = inTrash = _trash.IsUnderTrash(folder);
+					return inTrash;
+				}
+
+				var leaving = entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList();
 				if (leaving.Count > 0)
 				{
 					var trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);

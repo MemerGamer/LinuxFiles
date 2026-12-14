@@ -24,7 +24,7 @@
     <PackageVersion Include="CommunityToolkit.Uno.Helpers" Version="8.3.261208-build.1986" />
     <PackageVersion Include="CommunityToolkit.Uno.Triggers" Version="8.3.261208-build.1986" />
     <PackageVersion Include="DiscUtils.Udf" Version="0.16.13" />
-    <PackageVersion Include="FluentFTP" Version="55.0.0" />
+    <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <PackageVersion Include="LeXtudio.DevFlow.Agent.Uno" Version="0.3.0" />
     <PackageVersion Include="LibGit2Sharp" Version="0.999.32" />
     <PackageVersion Include="MessageFormat" Version="8.0.0" />
@@ -32,7 +32,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
-    <PackageVersion Include="OwlCore.Storage" Version="0.15.0" />
+    <PackageVersion Include="OwlCore.Storage" Version="0.15.1" />
     <PackageVersion Include="Sentry" Version="6.11.0" />
     <PackageVersion Include="SkiaSharp" Version="4.158.1" />
     <PackageVersion Include="Svg.Skia" Version="5.2.5" />
@@ -45,7 +45,7 @@
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="TagLibSharp" Version="2.3.0" />
-    <PackageVersion Include="Krafs.Publicizer" Version="2.3.0" />
+    <PackageVersion Include="Krafs.Publicizer" Version="2.3.2" />
     <!--  The app needs the Fluent font assets: SymbolThemeFontFamily and the macOS font preload resolve
          ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf (see Styles/DesktopResources.xaml).
          Uno.WinUI 7.2 pulls Uno.Fonts.Fluent >= 2.9.4 itself; the explicit 2.9.4 pin documents the app's
@@ -57,15 +57,15 @@
     <PackageVersion Include="Uno.WinUI.Runtime.X11" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.WinUI.Runtime.MacOS" Version="7.2.0-dev.4" />
     <PackageVersion Include="Uno.Microsoft.Xaml.Behaviors.Interactivity.WinUI" Version="4.0.1" />
-    <PackageVersion Include="UTF.Unknown" Version="2.7.0" />
+    <PackageVersion Include="UTF.Unknown" Version="2.8.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
-    <PackageVersion Include="PolySharp" Version="1.16.0" />
+    <PackageVersion Include="PolySharp" Version="1.17.1" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
-    <PackageVersion Include="MSTest.TestAdapter" Version="4.5.1" />
-    <PackageVersion Include="MSTest.TestFramework" Version="4.5.1" />
-    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.1" />
+    <PackageVersion Include="MSTest.TestAdapter" Version="4.5.3" />
+    <PackageVersion Include="MSTest.TestFramework" Version="4.5.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
     <!--  Test-only SMB server for the opt-in macOS SMB integration tests (LGPL-3.0-or-later; not shipped)  -->
     <PackageVersion Include="SMBLibrary" Version="1.5.8.1" />
     <PackageVersion Include="SMBLibrary.Adapters" Version="1.5.8" />

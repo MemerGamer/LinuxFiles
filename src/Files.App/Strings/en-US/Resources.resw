@@ -5242,4 +5242,31 @@
   <data name="PreviousVersionsCopyFailed" xml:space="preserve">
     <value>The clipboard is not available, so nothing was copied.</value>
   </data>
+  <data name="FileNameIndex" xml:space="preserve">
+    <value>File name index</value>
+  </data>
+  <data name="FileNameIndexDescription" xml:space="preserve">
+    <value>Keep a local list of file names for selected folders so search suggestions appear as you type. Unindexed folders still search normally.</value>
+  </data>
+  <data name="FileNameIndexAddFolder" xml:space="preserve">
+    <value>Add folder</value>
+  </data>
+  <data name="FileNameIndexDelete" xml:space="preserve">
+    <value>Delete index</value>
+  </data>
+  <data name="FileNameIndexStatusOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="FileNameIndexStatusScanning" xml:space="preserve">
+    <value>Scanning…</value>
+  </data>
+  <data name="FileNameIndexStatusNoFolders" xml:space="preserve">
+    <value>No folders selected</value>
+  </data>
+  <data name="FileNameIndexStatusSummary" xml:space="preserve">
+    <value>{0:N0} items · {1}</value>
+  </data>
+  <data name="FileNameIndexStatusNotIndexed" xml:space="preserve">
+    <value>Not indexed: {0}</value>
+  </data>
 </root>

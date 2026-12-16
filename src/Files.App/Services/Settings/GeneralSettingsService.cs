@@ -215,6 +215,18 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public bool EnableFileNameIndex
+		{
+			get => Get(false);
+			set => Set(value);
+		}
+
+		public List<string>? FileNameIndexFolders
+		{
+			get => Get<List<string>>(null);
+			set => Set(value);
+		}
+
 		public bool IsPinnedSectionExpanded
 		{
 			get => Get(true);

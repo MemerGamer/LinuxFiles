@@ -176,6 +176,16 @@ namespace Files.App.Data.Contracts
 		bool UseAsDefaultFileManager { get; set; }
 
 		/// <summary>
+		/// Gets or sets a value indicating whether the optional file name search index is enabled.
+		/// </summary>
+		bool EnableFileNameIndex { get; set; }
+
+		/// <summary>
+		/// Gets or sets the folders included in the optional file name search index.
+		/// </summary>
+		List<string>? FileNameIndexFolders { get; set; }
+
+		/// <summary>
 		/// Gets or sets a value indicating if the pinned section should be expanded.
 		/// </summary>
 		bool IsPinnedSectionExpanded { get; set; }

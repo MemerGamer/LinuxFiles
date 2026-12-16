@@ -65,6 +65,7 @@ namespace Files.App.Utils.Storage
 			{
 				IncludeHidden = folders.ShowHiddenItems || folders.ShowDotFiles,
 				SearchContent = content,
+				AllowStaleIndex = MaxItemCount > 0,
 				MaxResults = remaining > 0 ? remaining : 10_000,
 				Timeout = MaxItemCount > 0 ? SuggestionTimeout : FullSearchTimeout,
 			};

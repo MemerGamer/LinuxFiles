@@ -6,6 +6,7 @@ using Files.App.Services.Git;
 using Files.App.Services.SizeProvider;
 using Files.App.Utils.Logger;
 using Files.App.ViewModels.Settings;
+using Files.Platform.Abstractions.Search;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -144,6 +145,8 @@ namespace Files.App.Helpers
 			}
 
 			generalSettingsService.PropertyChanged += GeneralSettingsService_PropertyChanged;
+			userSettingsService.FoldersSettingsService.PropertyChanged += FoldersSettingsService_PropertyChanged;
+			ApplyFileNameIndexSettings();
 		}
 
 		/// <summary>
@@ -658,9 +661,35 @@ namespace Files.App.Helpers
 			if (sender is not IGeneralSettingsService generalSettingsService)
 				return;
 
+			if (e.PropertyName is nameof(IGeneralSettingsService.EnableFileNameIndex) or nameof(IGeneralSettingsService.FileNameIndexFolders))
+				ApplyFileNameIndexSettings();
+
 			if (e.PropertyName == nameof(IGeneralSettingsService.ShowSystemTrayIcon))
 			{
 			}
+		}
+
+		private static void FoldersSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName is nameof(IFoldersSettingsService.ShowHiddenItems) or nameof(IFoldersSettingsService.ShowDotFiles))
+				ApplyFileNameIndexSettings();
+		}
+
+		private static void ApplyFileNameIndexSettings()
+		{
+			if (Ioc.Default.GetService<IFileNameIndex>() is not { } index)
+				return;
+
+			var userSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
+			var general = userSettingsService.GeneralSettingsService;
+			var folders = userSettingsService.FoldersSettingsService;
+
+			index.Configure(new FileNameIndexOptions
+			{
+				Enabled = general.EnableFileNameIndex,
+				Folders = general.FileNameIndexFolders ?? [],
+				IncludeHidden = folders.ShowHiddenItems || folders.ShowDotFiles,
+			});
 		}
 	}
 }

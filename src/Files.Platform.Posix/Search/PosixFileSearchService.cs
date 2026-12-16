@@ -1,10 +1,13 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Abstractions;
 using Files.Platform.Abstractions.Enumeration;
 using Files.Platform.Abstractions.Search;
+using Files.Platform.Posix.Enumeration;
 using Files.Platform.Posix.Native;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
@@ -24,10 +27,12 @@ namespace Files.Platform.Posix.Search
 	public sealed class PosixFileSearchService : IFileSearchService
 	{
 		private readonly IFileSystemEnumerator _enumerator;
+		private readonly PosixFileNameIndex? _index;
 
-		public PosixFileSearchService(IFileSystemEnumerator enumerator)
+		public PosixFileSearchService(IFileSystemEnumerator enumerator, PosixFileNameIndex? index = null)
 		{
 			_enumerator = enumerator;
+			_index = index;
 		}
 
 		/// <summary>
@@ -74,11 +79,57 @@ namespace Files.Platform.Posix.Search
 			using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 			var token = linked.Token;
 
+			var count = 0;
+
+			if (_index is not null && !options.SearchContent)
+			{
+				if (!options.AllowStaleIndex)
+				{
+					try
+					{
+						await _index.RefreshFolderAsync(rootPath, token).ConfigureAwait(false);
+					}
+					catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+					{
+						yield break;
+					}
+				}
+
+				if (_index.TryFind(rootPath, pattern, options, token) is { } candidates)
+				{
+					using var candidateEnumerator = candidates.GetEnumerator();
+					while (true)
+					{
+						string candidate;
+						try
+						{
+							if (!candidateEnumerator.MoveNext())
+								break;
+							candidate = candidateEnumerator.Current;
+						}
+						catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+						{
+							yield break;
+						}
+
+						if (FileSystemEntryReader.TryRead(candidate) is not { } entry)
+							continue;
+						if (entry.IsHidden && !options.IncludeHidden)
+							continue;
+
+						yield return new FileSearchMatch(entry, null);
+						if (options.MaxResults > 0 && ++count >= options.MaxResults)
+							yield break;
+					}
+
+					yield break;
+				}
+			}
+
 			var matcher = options.SearchContent ? null : CreateNameMatcher(pattern);
 			var enumOptions = new FileSystemEnumerationOptions { IncludeHidden = options.IncludeHidden, FollowSymlinks = false, Recursive = false };
 			var pending = new Queue<(string Path, int Depth)>();
 			pending.Enqueue((rootPath, 0));
-			var count = 0;
 			var timedOut = false;
 
 			while (pending.Count > 0 && !timedOut)
@@ -266,14 +317,21 @@ namespace Files.Platform.Posix.Search
 	}
 
 	/// <summary>
-	/// Registers <see cref="IFileSearchService"/>.
+	/// Registers <see cref="IFileSearchService"/> and <see cref="IFileNameIndex"/>.
 	/// </summary>
 	public static class SearchServiceCollectionExtensions
 	{
 		/// <summary>
-		/// Registers <see cref="IFileSearchService"/>.
+		/// Registers <see cref="IFileSearchService"/> and <see cref="IFileNameIndex"/>.
 		/// </summary>
 		public static IServiceCollection AddPosixSearch(this IServiceCollection services)
-			=> services.AddSingleton<IFileSearchService, PosixFileSearchService>();
+		{
+			services.TryAddSingleton(sp => new PosixFileNameIndex(() => Path.Combine(sp.GetRequiredService<IAppDataPaths>().CacheDirectory, "file-name-index.bin")));
+			services.TryAddSingleton<IFileNameIndex>(sp => sp.GetRequiredService<PosixFileNameIndex>());
+			services.TryAddSingleton<IFileSearchService>(sp => new PosixFileSearchService(
+				sp.GetRequiredService<IFileSystemEnumerator>(),
+				sp.GetService<PosixFileNameIndex>()));
+			return services;
+		}
 	}
 }

@@ -420,7 +420,10 @@ namespace Files.Platform.Posix.Search
 				var modified = stat.ModifiedSeconds * 1_000_000_000 + stat.ModifiedNanoseconds;
 				if (!reusable.TryGetValue(path, out var folder) || folder.Modified != modified)
 				{
-					folder = ReadFolder(path, modified, includeHidden);
+					var remaining = _maxEntries - entries;
+					folder = ReadFolder(path, modified, includeHidden, remaining, token, out var overCap);
+					if (overCap)
+						return false;
 					if (folder is null)
 					{
 						if (path == root)
@@ -445,8 +448,9 @@ namespace Files.Platform.Posix.Search
 			return true;
 		}
 
-		private static Folder? ReadFolder(string path, long modified, bool includeHidden)
+		private static Folder? ReadFolder(string path, long modified, bool includeHidden, long maxEntries, CancellationToken token, out bool overCap)
 		{
+			overCap = false;
 			try
 			{
 				var names = new StringBuilder("/");
@@ -459,12 +463,20 @@ namespace Files.Platform.Posix.Search
 
 				foreach (var (name, isFolder) in entries)
 				{
+					token.ThrowIfCancellationRequested();
+
 					var hidden = name.StartsWith('.');
 					if (hidden && !includeHidden)
 						continue;
 
-					names.Append(name).Append('/');
 					count++;
+					if (count > maxEntries)
+					{
+						overCap = true;
+						return null;
+					}
+
+					names.Append(name).Append('/');
 
 					// Snapshot folders would index every old copy of everything
 					if (isFolder && name is not (".snapshots" or ".snapshot" or "#snapshot" or "@Recently-Snapshot" or ".zfs"))

@@ -146,6 +146,84 @@
 				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Key=SettingsDesktopDefaultFileManager}" IsOn="{x:Bind ViewModel.UseAsDefaultFileManager, Mode=TwoWay}" />
 			</wctcontrols:SettingsCard>
 
+			<!--  File name index (Desktop)  -->
+			<wctcontrols:SettingsExpander
+				Description="{helpers:ResourceString Key=FileNameIndexDescription}"
+				Header="{helpers:ResourceString Key=FileNameIndex}"
+				IsExpanded="False"
+				Visibility="{x:Bind ViewModel.DesktopOnlyVisibility}">
+				<wctcontrols:SettingsExpander.HeaderIcon>
+					<FontIcon Glyph="&#xE721;" />
+				</wctcontrols:SettingsExpander.HeaderIcon>
+				<ToggleSwitch AutomationProperties.Name="{helpers:ResourceString Key=FileNameIndex}" IsOn="{x:Bind ViewModel.EnableFileNameIndex, Mode=TwoWay}" />
+				<wctcontrols:SettingsExpander.ItemsHeader>
+					<Grid
+						Padding="16,8"
+						HorizontalAlignment="Stretch"
+						Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+						RowSpacing="4">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto" />
+							<RowDefinition Height="*" />
+						</Grid.RowDefinitions>
+						<Button Command="{x:Bind ViewModel.AddIndexedFolderCommand}">
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<FontIcon
+									VerticalAlignment="Center"
+									FontSize="14"
+									Glyph="&#xE710;" />
+								<TextBlock VerticalAlignment="Center" Text="{helpers:ResourceString Key=FileNameIndexAddFolder}" />
+							</StackPanel>
+						</Button>
+
+						<ListView
+							Grid.Row="1"
+							HorizontalAlignment="Stretch"
+							IsItemClickEnabled="False"
+							ItemsSource="{x:Bind ViewModel.IndexedFolders, Mode=OneWay}"
+							SelectionMode="None">
+							<ListView.ItemContainerStyle>
+								<Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+									<Setter Property="Margin" Value="0" />
+									<Setter Property="Padding" Value="0" />
+								</Style>
+							</ListView.ItemContainerStyle>
+							<ListView.ItemTemplate>
+								<DataTemplate x:DataType="x:String">
+									<Grid HorizontalAlignment="Stretch" ColumnSpacing="8">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="*" />
+											<ColumnDefinition Width="Auto" />
+										</Grid.ColumnDefinitions>
+										<TextBlock
+											Grid.Column="0"
+											VerticalAlignment="Center"
+											Text="{x:Bind}"
+											TextTrimming="CharacterEllipsis"
+											ToolTipService.ToolTip="{x:Bind}" />
+										<Button
+											Grid.Column="1"
+											AutomationProperties.Name="{helpers:ResourceString Key=Remove}"
+											Click="RemoveIndexedFolder_Click"
+											ToolTipService.ToolTip="{helpers:ResourceString Key=Remove}">
+											<FontIcon FontSize="16" Glyph="&#xE74D;" />
+										</Button>
+									</Grid>
+								</DataTemplate>
+							</ListView.ItemTemplate>
+						</ListView>
+					</Grid>
+				</wctcontrols:SettingsExpander.ItemsHeader>
+				<wctcontrols:SettingsExpander.Items>
+					<wctcontrols:SettingsCard Description="{x:Bind ViewModel.FileNameIndexStatusText, Mode=OneWay}" Header="{helpers:ResourceString Key=FileNameIndexDelete}">
+						<Button
+							Command="{x:Bind ViewModel.DeleteFileNameIndexCommand}"
+							Content="{helpers:ResourceString Key=Delete}"
+							IsEnabled="{x:Bind ViewModel.CanDeleteFileNameIndex, Mode=OneWay}" />
+					</wctcontrols:SettingsCard>
+				</wctcontrols:SettingsExpander.Items>
+			</wctcontrols:SettingsExpander>
+
 			<!--  Replace Open File Dialog  -->
 			<wctcontrols:SettingsCard
 				x:Name="ReplaceOpenFileDialogSetting"

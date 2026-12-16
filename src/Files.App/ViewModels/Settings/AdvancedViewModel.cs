@@ -1,9 +1,12 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Abstractions.Search;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,13 +17,15 @@ using Windows.Storage.Pickers;
 
 namespace Files.App.ViewModels.Settings
 {
-	public sealed partial class AdvancedViewModel : ObservableObject
+	public sealed partial class AdvancedViewModel : ObservableObject, IDisposable
 	{
 		private IUserSettingsService UserSettingsService { get; } = Ioc.Default.GetRequiredService<IUserSettingsService>();
 		private ICommonDialogService CommonDialogService { get; } = Ioc.Default.GetRequiredService<ICommonDialogService>();
 		public ICommandManager Commands { get; } = Ioc.Default.GetRequiredService<ICommandManager>();
 
 		private readonly IFileTagsSettingsService fileTagsSettingsService = Ioc.Default.GetRequiredService<IFileTagsSettingsService>();
+		private readonly IFileNameIndex? fileNameIndex = Ioc.Default.GetService<IFileNameIndex>();
+		private readonly DispatcherQueue? dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
 		public ICommand SetAsDefaultExplorerCommand { get; }
 		public ICommand SetAsOpenFileDialogCommand { get; }
@@ -28,6 +33,11 @@ namespace Files.App.ViewModels.Settings
 		public ICommand ImportSettingsCommand { get; }
 		public AsyncRelayCommand OpenFilesOnWindowsStartupCommand { get; }
 		public ICommand ClearThumbnailCacheCommand { get; }
+		public AsyncRelayCommand AddIndexedFolderCommand { get; }
+		public RelayCommand<string> RemoveIndexedFolderCommand { get; }
+		public AsyncRelayCommand DeleteFileNameIndexCommand { get; }
+
+		public ObservableCollection<string> IndexedFolders { get; } = [];
 
 
 		public AdvancedViewModel()
@@ -44,10 +54,31 @@ namespace Files.App.ViewModels.Settings
 			ImportSettingsCommand = new AsyncRelayCommand(ImportSettingsAsync);
 			OpenFilesOnWindowsStartupCommand = new AsyncRelayCommand(OpenFilesOnWindowsStartupAsync);
 			ClearThumbnailCacheCommand = new AsyncRelayCommand(ClearThumbnailCacheAsync);
+			AddIndexedFolderCommand = new AsyncRelayCommand(AddIndexedFolderAsync);
+			RemoveIndexedFolderCommand = new RelayCommand<string>(RemoveIndexedFolder);
+			DeleteFileNameIndexCommand = new AsyncRelayCommand(DeleteFileNameIndexAsync);
+
+			if (UserSettingsService.GeneralSettingsService.FileNameIndexFolders is { } savedFolders)
+			{
+				foreach (var folder in savedFolders)
+					IndexedFolders.Add(folder);
+			}
+
+			if (fileNameIndex is not null)
+			{
+				fileNameIndex.StatusChanged += FileNameIndex_StatusChanged;
+				RefreshFileNameIndexStatus();
+			}
 
 			if (IsWindows)
 				_ = DetectOpenFilesAtStartupAsync();
 			_ = UpdateCacheSizeAsync();
+		}
+
+		public void Dispose()
+		{
+			if (fileNameIndex is not null)
+				fileNameIndex.StatusChanged -= FileNameIndex_StatusChanged;
 		}
 
 		private async Task SetAsDefaultExplorerAsync()
@@ -286,6 +317,107 @@ namespace Files.App.ViewModels.Settings
 				UserSettingsService.GeneralSettingsService.UseAsDefaultFileManager = value;
 				OnPropertyChanged();
 			}
+		}
+
+		public bool EnableFileNameIndex
+		{
+			get => UserSettingsService.GeneralSettingsService.EnableFileNameIndex;
+			set
+			{
+				if (UserSettingsService.GeneralSettingsService.EnableFileNameIndex == value)
+					return;
+
+				UserSettingsService.GeneralSettingsService.EnableFileNameIndex = value;
+				OnPropertyChanged();
+				RefreshFileNameIndexStatus();
+			}
+		}
+
+		private string fileNameIndexStatusText = string.Empty;
+		public string FileNameIndexStatusText
+		{
+			get => fileNameIndexStatusText;
+			set => SetProperty(ref fileNameIndexStatusText, value);
+		}
+
+		private bool canDeleteFileNameIndex;
+		public bool CanDeleteFileNameIndex
+		{
+			get => canDeleteFileNameIndex;
+			set => SetProperty(ref canDeleteFileNameIndex, value);
+		}
+
+		private async Task AddIndexedFolderAsync()
+		{
+			var (result, folderPath) = await CommonDialogService.OpenFileOpenDialogAsync(MainWindow.Instance.WindowHandle, true, [], Environment.SpecialFolder.UserProfile);
+			if (!result || string.IsNullOrWhiteSpace(folderPath))
+				return;
+
+			if (!IndexedFolders.Contains(folderPath, StringComparer.Ordinal))
+			{
+				IndexedFolders.Add(folderPath);
+				PersistIndexedFolders();
+			}
+		}
+
+		private void RemoveIndexedFolder(string? folderPath)
+		{
+			if (string.IsNullOrEmpty(folderPath))
+				return;
+
+			if (IndexedFolders.Remove(folderPath))
+				PersistIndexedFolders();
+		}
+
+		private void PersistIndexedFolders()
+		{
+			UserSettingsService.GeneralSettingsService.FileNameIndexFolders = IndexedFolders.Count > 0 ? [.. IndexedFolders] : null;
+			RefreshFileNameIndexStatus();
+		}
+
+		private async Task DeleteFileNameIndexAsync()
+		{
+			EnableFileNameIndex = false;
+			if (fileNameIndex is not null)
+				await fileNameIndex.DeleteAsync();
+			RefreshFileNameIndexStatus();
+		}
+
+		private void FileNameIndex_StatusChanged(object? sender, EventArgs e)
+		{
+			if (dispatcherQueue is not null)
+				dispatcherQueue.TryEnqueue(RefreshFileNameIndexStatus);
+			else
+				RefreshFileNameIndexStatus();
+		}
+
+		private void RefreshFileNameIndexStatus()
+		{
+			var status = fileNameIndex?.Status ?? new FileNameIndexStatus();
+			CanDeleteFileNameIndex = EnableFileNameIndex || status.DiskBytes > 0 || status.Entries > 0;
+
+			if (status.IsScanning)
+			{
+				FileNameIndexStatusText = Strings.FileNameIndexStatusScanning.GetLocalizedResource();
+				return;
+			}
+
+			if (!EnableFileNameIndex && status.DiskBytes == 0)
+			{
+				FileNameIndexStatusText = Strings.FileNameIndexStatusOff.GetLocalizedResource();
+				return;
+			}
+
+			if (IndexedFolders.Count == 0 && status.Entries == 0)
+			{
+				FileNameIndexStatusText = Strings.FileNameIndexStatusNoFolders.GetLocalizedResource();
+				return;
+			}
+
+			var summary = string.Format(Strings.FileNameIndexStatusSummary.GetLocalizedResource(), status.Entries, status.DiskBytes.ToSizeString());
+			if (status.NotIndexed.Count > 0)
+				summary += " — " + string.Format(Strings.FileNameIndexStatusNotIndexed.GetLocalizedResource(), string.Join(", ", status.NotIndexed));
+			FileNameIndexStatusText = summary;
 		}
 
 		public bool IsAppEnvironmentDev

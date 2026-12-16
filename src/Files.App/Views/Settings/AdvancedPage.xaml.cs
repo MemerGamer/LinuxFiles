@@ -11,6 +11,13 @@ namespace Files.App.Views.Settings
 		public AdvancedPage()
 		{
 			InitializeComponent();
+			Unloaded += (_, _) => ViewModel.Dispose();
+		}
+
+		private void RemoveIndexedFolder_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is FrameworkElement { DataContext: string folder })
+				ViewModel.RemoveIndexedFolderCommand.Execute(folder);
 		}
 
 		private void OpenFilesOnWindowsStartup_Toggled(object sender, RoutedEventArgs e)

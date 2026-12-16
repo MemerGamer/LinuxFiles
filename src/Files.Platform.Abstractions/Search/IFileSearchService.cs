@@ -25,6 +25,12 @@ namespace Files.Platform.Abstractions.Search
 		/// <summary>Gets the maximum duration of the whole search; <see cref="TimeSpan.Zero"/> means no limit.</summary>
 		public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
 
+		/// <summary>
+		/// Gets whether an answer that may miss files created moments ago is acceptable, as for suggestions while typing. Only matters
+		/// for folders in the file name index.
+		/// </summary>
+		public bool AllowStaleIndex { get; init; }
+
 		/// <summary>Gets whether the content of small text files is searched instead of the names.</summary>
 		public bool SearchContent { get; init; }
 

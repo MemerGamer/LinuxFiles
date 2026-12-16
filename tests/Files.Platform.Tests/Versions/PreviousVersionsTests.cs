@@ -260,6 +260,51 @@ namespace Files.Platform.Tests.Versions
 		}
 
 		[TestMethod]
+		public async Task Replace_KeepsTheTagsOfTheLiveFile()
+		{
+			Write(".snapshot/s1/a.txt", "old", Old);
+			var live = Write("a.txt", "newer", Current);
+			File.SetUnixFileMode(live, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+			if (!Files.Platform.Linux.Native.XattrNative.Set(live, "user.xdg.tags", "blue"u8, out _))
+				Assert.Inconclusive("The temporary folder has no extended attributes.");
+
+			await _service.RestoreAsync((await _service.FindAsync(live)).Single(), VersionRestoreMode.Replace);
+
+			Assert.AreEqual("old", File.ReadAllText(live));
+			CollectionAssert.AreEqual("blue"u8.ToArray(), Files.Platform.Linux.Native.XattrNative.Get(live, "user.xdg.tags", out _));
+		}
+
+		[TestMethod]
+		public async Task KeepBoth_IsNotOpenToMorePeopleThanTheLiveItem()
+		{
+			const UnixFileMode shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+			const UnixFileMode own = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+			File.SetUnixFileMode(Write(".snapshot/s1/a.txt", "old", Old), shared);
+			var live = Write("a.txt", "newer", Current);
+			File.SetUnixFileMode(live, own);
+
+			var restored = await _service.RestoreAsync((await _service.FindAsync(live)).Single(), VersionRestoreMode.KeepBoth);
+
+			Assert.AreEqual(own, File.GetUnixFileMode(restored));
+			Assert.AreEqual(2, Directory.GetFiles(_root).Length);
+		}
+
+		[TestMethod]
+		public async Task Restore_RefusesAFolderThatBecameALink()
+		{
+			Write(".snapshot/s1/docs/a.txt", "old", Old);
+			var live = Write("docs/a.txt", "newer", Current);
+			var version = (await _service.FindAsync(live)).Single();
+			var elsewhere = Path.Combine(_root, "elsewhere");
+			Directory.Move(Path.Combine(_root, "docs"), elsewhere);
+			Directory.CreateSymbolicLink(Path.Combine(_root, "docs"), elsewhere);
+
+			await Assert.ThrowsAsync<IOException>(() => _service.RestoreAsync(version, VersionRestoreMode.Replace));
+
+			Assert.AreEqual("newer", File.ReadAllText(Path.Combine(elsewhere, "a.txt")));
+		}
+
+		[TestMethod]
 		public async Task Open_GivesAPrivateReadOnlyCopyUnlessTheSnapshotIsReadOnly()
 		{
 			var snapshot = Write(".snapshot/s1/a.txt", "old", Old);

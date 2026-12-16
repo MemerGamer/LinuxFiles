@@ -30,6 +30,10 @@ namespace Files.Platform.Posix.Versions
 		private const int MaxInfoBytes = 64 * 1024;
 		private const string OpenCopiesDirectoryName = "previous-versions";
 		private const string RestorePrefix = ".files-restore-";
+		private const uint OwnerRead = 0x100;
+		private const uint OwnerWrite = 0x80;
+		private const uint OwnerBits = 0x1C0;
+		private const uint GroupBits = 0x38;
 
 		/// <summary>ZFS, snapper, NetApp, Synology and QNAP. Each entry is a path below the folder that the snapshots mirror.</summary>
 		private static readonly string[] Containers = [".zfs/snapshot", ".snapshots", ".snapshot", "#snapshot", "@Recently-Snapshot"];
@@ -63,26 +67,21 @@ namespace Files.Platform.Posix.Versions
 
 			var directory = Path.GetDirectoryName(version.LivePath)
 				?? throw new IOException("The item has no parent folder.");
-			using var destinationParent = DirectoryHandle.OpenPath(FileSystemEntry.Canonicalize(directory));
+			// The live path was resolved when the version was found: a link that has appeared in it since is refused, not followed
+			using var destinationParent = DirectoryHandle.OpenPath(directory);
+			var liveName = Path.GetFileName(version.LivePath);
 
-			if (mode == VersionRestoreMode.KeepBoth)
+			if (mode == VersionRestoreMode.KeepBoth && !version.CanRestoreCopy)
+				throw new IOException("This folder is the root of its storage and cannot be copied next to itself.");
+
+			if (mode == VersionRestoreMode.Replace)
 			{
-				if (!version.CanRestoreCopy)
-					throw new IOException("This folder is the root of its storage and cannot be copied next to itself.");
-
-				var name = FileNameGenerator.GenerateUniqueName(directory, RestoredName(version), version.IsDirectory);
-				var restored = Path.Combine(directory, name);
-				await CopyOutAsync(version, restored, destinationParent, cancellationToken).ConfigureAwait(false);
-				return restored;
+				if (!version.CanReplace || version.IsDirectory)
+					throw new IOException("Only files can be replaced.");
+				EnsureReplaceable(destinationParent, liveName);
 			}
 
-			if (!version.CanReplace || version.IsDirectory)
-				throw new IOException("Only files can be replaced.");
-
-			var liveName = Path.GetFileName(version.LivePath);
-			EnsureReplaceable(destinationParent, liveName);
-
-			// Copy beside the live file first: the live file is only touched by the final rename, which is atomic
+			// Copy beside the live item first, then give it its access rules and its name: nothing half done is ever visible
 			var temporaryName = RestorePrefix + Guid.NewGuid().ToString("N");
 			var temporary = Path.Combine(directory, temporaryName);
 			var published = false;
@@ -91,9 +90,22 @@ namespace Files.Platform.Posix.Versions
 				await CopyOutAsync(version, temporary, destinationParent, cancellationToken).ConfigureAwait(false);
 				cancellationToken.ThrowIfCancellationRequested();
 
-				// Only the content goes back: permissions tightened since the snapshot stay tightened
+				if (mode == VersionRestoreMode.KeepBoth)
+				{
+					// The copy is never open to more people than the item is now
+					if (PosixNative.TryStat(destinationParent.Descriptor, liveName, PosixNative.AtSymlinkNofollow, out var live))
+						SetMode(destinationParent, temporaryName, copy => copy.Mode & (live.Mode | OwnerBits), temporary);
+
+					var name = FileNameGenerator.GenerateUniqueName(directory, RestoredName(version), version.IsDirectory);
+					var restored = Path.Combine(directory, name);
+					PosixNative.RenameAt(destinationParent.Descriptor, temporaryName, destinationParent.Descriptor, name, false, restored);
+					published = true;
+					return restored;
+				}
+
+				// Only the content goes back: who may reach the file stays as it is today
 				if (EnsureReplaceable(destinationParent, liveName) is { } current)
-					SetMode(destinationParent, temporaryName, current.Mode, temporary);
+					CopyAccess(destinationParent, liveName, temporaryName, current.Mode, version.LivePath);
 
 				PosixNative.RenameAt(destinationParent.Descriptor, temporaryName, destinationParent.Descriptor, liveName, true, version.LivePath);
 				published = true;
@@ -102,7 +114,7 @@ namespace Files.Platform.Posix.Versions
 			finally
 			{
 				if (!published)
-					TryUnlink(destinationParent, temporaryName, temporary);
+					TryDelete(destinationParent, temporaryName);
 			}
 		}
 
@@ -135,7 +147,7 @@ namespace Files.Platform.Posix.Versions
 			var copy = Path.Combine(directory, name);
 			using var destinationParent = DirectoryHandle.OpenPath(FileSystemEntry.Canonicalize(directory));
 			await CopyOutAsync(version, copy, destinationParent, cancellationToken).ConfigureAwait(false);
-			SetMode(destinationParent, name, 0x100 /* 0400 */, copy);
+			SetMode(destinationParent, name, _ => OwnerRead, copy);
 			return copy;
 		}
 
@@ -153,28 +165,58 @@ namespace Files.Platform.Posix.Versions
 			var copied = PosixNative.StatAt(destinationParent.Descriptor, name, destination);
 			if (version.IsDirectory ? !copied.IsDirectory : !copied.IsRegularFile)
 			{
-				TryUnlink(destinationParent, name, destination);
+				TryDelete(destinationParent, name);
 				throw new IOException("The version changed while it was being copied.");
 			}
 		}
 
-		private static void SetMode(DirectoryHandle parent, string name, uint mode, string displayPath)
+		private static void SetMode(DirectoryHandle parent, string name, Func<PosixStat, uint> mode, string displayPath)
 		{
-			var descriptor = PosixNative.OpenAt(parent.Descriptor, name, PosixNative.NonBlockingFlags | PosixNative.ONofollow, out var errno);
-			if (descriptor < 0)
-				throw PosixNative.CreateException(errno, displayPath);
-
+			var descriptor = OpenNoFollow(parent, name, displayPath);
 			try
 			{
-				if (!PosixNative.TryStat(descriptor, out var stat) || !stat.IsRegularFile)
-					throw new IOException("The copy is not a regular file.");
+				if (!PosixNative.TryStat(descriptor, out var stat) || !(stat.IsRegularFile || stat.IsDirectory))
+					throw new IOException("The copy is not a file or folder.");
 
-				PosixNative.SetMetadata(descriptor, stat with { Mode = mode }, displayPath);
+				PosixNative.SetMetadata(descriptor, stat with { Mode = stat.Mode & ~0xFFFu | mode(stat) & 0xFFF }, displayPath);
 			}
 			finally
 			{
 				PosixNative.Close(descriptor);
 			}
+		}
+
+		private static void CopyAccess(DirectoryHandle parent, string liveName, string temporaryName, uint liveMode, string displayPath)
+		{
+			var live = OpenNoFollow(parent, liveName, displayPath);
+			try
+			{
+				// Writable while the attributes are set, and closed to everyone else until they are
+				SetMode(parent, temporaryName, _ => OwnerRead | OwnerWrite, displayPath);
+
+				var temporary = OpenNoFollow(parent, temporaryName, displayPath);
+				bool complete;
+				try
+				{
+					complete = PosixNative.TryCopyAccess(live, temporary);
+				}
+				finally
+				{
+					PosixNative.Close(temporary);
+				}
+
+				SetMode(parent, temporaryName, _ => complete ? liveMode : liveMode & ~GroupBits, displayPath);
+			}
+			finally
+			{
+				PosixNative.Close(live);
+			}
+		}
+
+		private static int OpenNoFollow(DirectoryHandle parent, string name, string displayPath)
+		{
+			var descriptor = PosixNative.OpenAt(parent.Descriptor, name, PosixNative.NonBlockingFlags | PosixNative.ONofollow, out var errno);
+			return descriptor < 0 ? throw PosixNative.CreateException(errno, displayPath) : descriptor;
 		}
 
 		private IReadOnlyList<PreviousVersion> Find(string path, CancellationToken cancellationToken)
@@ -448,11 +490,12 @@ namespace Files.Platform.Posix.Versions
 			}
 		}
 
-		private static void TryUnlink(DirectoryHandle parent, string name, string displayPath)
+		private static void TryDelete(DirectoryHandle parent, string name)
 		{
 			try
 			{
-				PosixNative.UnlinkAt(parent.Descriptor, name, 0, displayPath);
+				if (parent.EntryExists(name))
+					parent.DeleteEntry(name);
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{

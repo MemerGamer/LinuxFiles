@@ -45,17 +45,24 @@ namespace Files.App.ViewModels.Properties
 		public ObservableCollection<PreviousVersionItem> Versions { get; } = [];
 
 		[ObservableProperty]
-		[NotifyPropertyChangedFor(nameof(HasSelection))]
+		[NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanOpen))]
 		public partial PreviousVersionItem? SelectedVersion { get; set; }
 
 		[ObservableProperty]
 		public partial string StatusText { get; set; } = string.Empty;
 
 		[ObservableProperty]
-		[NotifyPropertyChangedFor(nameof(HasSelection))]
+		[NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanOpen))]
 		public partial bool IsBusy { get; set; }
 
 		public bool HasSelection => SelectedVersion is not null && !IsBusy;
+
+		public bool CanOpen => HasSelection && SelectedVersion!.Version.CanOpen;
+
+		partial void OnSelectedVersionChanged(PreviousVersionItem? value)
+		{
+			StatusText = value is { Version.CanOpen: false } ? Strings.PreviousVersionsWritableFolder.GetLocalizedResource() : string.Empty;
+		}
 
 		public PreviousVersionsViewModel(string path)
 		{
@@ -74,8 +81,8 @@ namespace Files.App.ViewModels.Properties
 				foreach (var version in versions)
 					Versions.Add(new PreviousVersionItem(version, formatter));
 
-				SelectedVersion = Versions.FirstOrDefault();
 				StatusText = Versions.Count == 0 ? Strings.PreviousVersionsNone.GetLocalizedResource() : string.Empty;
+				SelectedVersion = Versions.FirstOrDefault();
 			}
 			catch (OperationCanceledException)
 			{

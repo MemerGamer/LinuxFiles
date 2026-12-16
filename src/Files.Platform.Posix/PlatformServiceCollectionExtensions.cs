@@ -40,7 +40,7 @@ namespace Files.Platform.Posix
 			services.TryAddSingleton<ITemplatesService, PosixTemplatesService>();
 			services.TryAddSingleton<IMediaMetadataService, PosixMediaMetadataService>();
 			services.TryAddSingleton<Files.Platform.Abstractions.Versions.IPreviousVersionsService>(sp => new Files.Platform.Posix.Versions.PosixPreviousVersionsService(
-				sp.GetRequiredService<Files.Platform.Abstractions.FileOperations.IFileOperationsService>(),
+				new PosixFileOperationsService(),
 				() => sp.GetRequiredService<IAppDataPaths>().CacheDirectory));
 
 			return services

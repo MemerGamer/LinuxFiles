@@ -5212,18 +5212,6 @@
   <data name="PreviousVersionsRestoreTitle" xml:space="preserve">
     <value>Restore this version?</value>
   </data>
-  <data name="PreviousVersionsRestoreText" xml:space="preserve">
-    <value>Snapshot: {0}
-From: {1}
-
-"Keep both" adds a copy next to the current file. "Replace existing" overwrites the current file, and its current content is lost.</value>
-  </data>
-  <data name="PreviousVersionsRestoreFolderText" xml:space="preserve">
-    <value>Snapshot: {0}
-From: {1}
-
-A copy of this folder is added next to the current one. The current folder is not changed.</value>
-  </data>
   <data name="PreviousVersionsKeepBoth" xml:space="preserve">
     <value>Keep both</value>
   </data>
@@ -5235,5 +5223,23 @@ A copy of this folder is added next to the current one. The current folder is no
   </data>
   <data name="PreviousVersionsRestoreFailed" xml:space="preserve">
     <value>This version could not be restored: {0}</value>
+  </data>
+  <data name="PreviousVersionsRestoreText" xml:space="preserve">
+    <value>"Keep both" adds a copy next to the current file. "Replace existing" overwrites the current file, and its current content is lost.</value>
+  </data>
+  <data name="PreviousVersionsRestoreFolderText" xml:space="preserve">
+    <value>A copy of this folder is added next to the current one. The current folder is not changed.</value>
+  </data>
+  <data name="PreviousVersionsRestoreSource" xml:space="preserve">
+    <value>Snapshot: {0}</value>
+  </data>
+  <data name="PreviousVersionsRestoreFrom" xml:space="preserve">
+    <value>From: {0}</value>
+  </data>
+  <data name="PreviousVersionsWritableFolder" xml:space="preserve">
+    <value>This snapshot folder can be written to, so it is not opened. Copy or restore it instead.</value>
+  </data>
+  <data name="PreviousVersionsCopyFailed" xml:space="preserve">
+    <value>The clipboard is not available, so nothing was copied.</value>
   </data>
 </root>

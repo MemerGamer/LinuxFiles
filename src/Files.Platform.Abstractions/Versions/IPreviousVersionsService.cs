@@ -34,6 +34,9 @@ namespace Files.Platform.Abstractions.Versions
 
 		public bool IsDirectory { get; init; }
 
+		/// <summary>Gets whether the version can be opened without risking a write into the snapshot.</summary>
+		public required bool CanOpen { get; init; }
+
 		/// <summary>Gets whether a copy of this version can be restored next to the live item.</summary>
 		public bool CanRestoreCopy { get; init; }
 
@@ -66,8 +69,8 @@ namespace Files.Platform.Abstractions.Versions
 		Task<string> RestoreAsync(PreviousVersion version, VersionRestoreMode mode, CancellationToken cancellationToken = default);
 
 		/// <summary>
-		/// Returns a path that is safe to open: the version itself when its file system is read-only, otherwise a private read-only copy of the
-		/// file, so that no application can save into the snapshot.
+		/// Returns a path that is safe to open: the version itself when it is read-only, otherwise a private read-only copy of the file, so that
+		/// no application can save into the snapshot. A folder that can be written to (<see cref="PreviousVersion.CanOpen"/>) is refused.
 		/// </summary>
 		Task<string> GetPathForOpeningAsync(PreviousVersion version, CancellationToken cancellationToken = default);
 	}

@@ -1,13 +1,12 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using Files.App.Services.Desktop;
 using Files.App.ViewModels.Properties;
+using Files.Platform.Abstractions.Clipboard;
 using Files.Platform.Abstractions.Versions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Files.App.Views.Properties
 {
@@ -49,8 +48,11 @@ namespace Files.App.Views.Properties
 				return;
 
 			// Copy only: a cut would move the item out of the snapshot
-			await DesktopFileDragHelper.PublishFilesAsync([item.Version.Path], DataPackageOperation.Copy);
-			VersionsViewModel.StatusText = Strings.PreviousVersionsCopied.GetLocalizedResource();
+			var copied = Ioc.Default.GetService<IClipboardService>() is { IsAvailable: true } clipboard &&
+				await clipboard.SetFilesAsync([item.Version.Path], ClipboardOperation.Copy);
+			VersionsViewModel.StatusText = copied
+				? Strings.PreviousVersionsCopied.GetLocalizedResource()
+				: Strings.PreviousVersionsCopyFailed.GetLocalizedResource();
 		}
 
 		private async void RestoreButton_Click(object sender, RoutedEventArgs e)
@@ -74,7 +76,10 @@ namespace Files.App.Views.Properties
 				Title = Strings.PreviousVersionsRestoreTitle.GetLocalizedResource(),
 				Content = new TextBlock
 				{
-					Text = string.Format(text, item.SnapshotName, DisplaySanitizer.Field(version.Path)),
+					Text = string.Join(Environment.NewLine + Environment.NewLine,
+						string.Format(Strings.PreviousVersionsRestoreSource.GetLocalizedResource(), item.SnapshotName) + Environment.NewLine +
+						string.Format(Strings.PreviousVersionsRestoreFrom.GetLocalizedResource(), DisplaySanitizer.Field(version.Path)),
+						text),
 					TextWrapping = TextWrapping.WrapWholeWords,
 				},
 				PrimaryButtonText = Strings.PreviousVersionsKeepBoth.GetLocalizedResource(),

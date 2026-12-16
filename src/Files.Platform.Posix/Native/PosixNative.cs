@@ -190,7 +190,6 @@ namespace Files.Platform.Posix.Native
 			return ok;
 		}
 
-		/// <summary>Stats an open descriptor.</summary>
 		[LibraryImport("libc", EntryPoint = "access", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
 		private static partial int access(string path, int mode);
 
@@ -202,6 +201,7 @@ namespace Files.Platform.Posix.Native
 			return access(path, writeAccess) != 0 && Marshal.GetLastPInvokeError() == readOnlyFileSystem;
 		}
 
+		/// <summary>Stats an open descriptor.</summary>
 		public static bool TryStat(int fd, out PosixStat stat)
 			=> TryStat(fd, string.Empty, AtEmptyPath, out stat, out _);
 

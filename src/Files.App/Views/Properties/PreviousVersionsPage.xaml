@@ -61,7 +61,7 @@
 				x:Name="OpenButton"
 				Click="OpenButton_Click"
 				Content="{helpers:ResourceString Key=Open}"
-				IsEnabled="{x:Bind VersionsViewModel.HasSelection, Mode=OneWay}" />
+				IsEnabled="{x:Bind VersionsViewModel.CanOpen, Mode=OneWay}" />
 			<Button
 				x:Name="CopyButton"
 				Click="CopyButton_Click"

@@ -24,6 +24,7 @@ namespace Files.Platform.Tests.Versions
 		private string _root = null!;
 		private string _cache = null!;
 		private bool _readOnly;
+		private bool _network;
 		private PosixPreviousVersionsService _service = null!;
 
 		[TestInitialize]
@@ -34,7 +35,8 @@ namespace Files.Platform.Tests.Versions
 			_cache = Path.Combine(temp, "cache");
 			Directory.CreateDirectory(_root);
 			_readOnly = false;
-			_service = new(new PosixFileOperationsService(), () => _cache, _ => _readOnly);
+			_network = false;
+			_service = new(new PosixFileOperationsService(), () => _cache, _ => _readOnly, _ => _network);
 		}
 
 		[TestCleanup]
@@ -219,6 +221,42 @@ namespace Files.Platform.Tests.Versions
 
 			Assert.AreEqual("removed", File.ReadAllText(Path.Combine(copy, "removed.txt")));
 			CollectionAssert.AreEquivalent(new[] { "kept.txt" }, Directory.GetFiles(live).Select(Path.GetFileName).ToArray());
+		}
+
+		[TestMethod]
+		public async Task Folder_IsOnlyOpenedWhenItCannotBeWrittenTo()
+		{
+			Write(".snapshots/s1/docs/a.txt", "a", Old);
+			Write("#snapshot/s2/docs/a.txt", "a", Old);
+			var live = Path.GetDirectoryName(Write("docs/a.txt", "a", Current))!;
+
+			var writable = await _service.FindAsync(live);
+			Assert.IsTrue(writable.All(x => !x.CanOpen));
+			await Assert.ThrowsExactlyAsync<IOException>(() => _service.GetPathForOpeningAsync(writable[0]));
+
+			// A NAS keeps its own snapshot folders read-only; a .snapshots folder carries no such promise
+			_network = true;
+			var shared = await _service.FindAsync(live);
+			Assert.IsTrue(shared.Single(x => x.SnapshotName == "s2").CanOpen);
+			Assert.IsFalse(shared.Single(x => x.SnapshotName == "s1").CanOpen);
+
+			_readOnly = true;
+			Assert.IsTrue((await _service.FindAsync(live)).All(x => x.CanOpen));
+		}
+
+		[TestMethod]
+		public async Task Replace_KeepsTheLivePermissions()
+		{
+			var snapshot = Write(".snapshot/s1/a.txt", "old", Old);
+			File.SetUnixFileMode(snapshot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+			var live = Write("a.txt", "newer", Current);
+			File.SetUnixFileMode(live, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+			await _service.RestoreAsync((await _service.FindAsync(live)).Single(), VersionRestoreMode.Replace);
+
+			Assert.AreEqual("old", File.ReadAllText(live));
+			Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(live));
+			Assert.AreEqual(Old, File.GetLastWriteTimeUtc(live));
 		}
 
 		[TestMethod]

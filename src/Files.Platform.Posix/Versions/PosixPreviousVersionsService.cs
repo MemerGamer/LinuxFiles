@@ -93,8 +93,8 @@ namespace Files.Platform.Posix.Versions
 				if (mode == VersionRestoreMode.KeepBoth)
 				{
 					// The copy is never open to more people than the item is now
-					if (PosixNative.TryStat(destinationParent.Descriptor, liveName, PosixNative.AtSymlinkNofollow, out var live))
-						SetMode(destinationParent, temporaryName, copy => copy.Mode & (live.Mode | OwnerBits), temporary);
+					if (PosixNative.TryStat(destinationParent.Descriptor, liveName, PosixNative.AtSymlinkNofollow, out var live) && !live.IsSymbolicLink)
+						CopyAccess(destinationParent, liveName, temporaryName, copyMode => copyMode & (live.Mode | OwnerBits), temporary);
 
 					var name = FileNameGenerator.GenerateUniqueName(directory, RestoredName(version), version.IsDirectory);
 					var restored = Path.Combine(directory, name);
@@ -105,7 +105,7 @@ namespace Files.Platform.Posix.Versions
 
 				// Only the content goes back: who may reach the file stays as it is today
 				if (EnsureReplaceable(destinationParent, liveName) is { } current)
-					CopyAccess(destinationParent, liveName, temporaryName, current.Mode, version.LivePath);
+					CopyAccess(destinationParent, liveName, temporaryName, _ => current.Mode, version.LivePath);
 
 				PosixNative.RenameAt(destinationParent.Descriptor, temporaryName, destinationParent.Descriptor, liveName, true, version.LivePath);
 				published = true;
@@ -186,26 +186,28 @@ namespace Files.Platform.Posix.Versions
 			}
 		}
 
-		private static void CopyAccess(DirectoryHandle parent, string liveName, string temporaryName, uint liveMode, string displayPath)
+		/// <summary>Gives the copy the live item's group and access list, and the permissions <paramref name="mode"/> derives from the copy's.</summary>
+		private static void CopyAccess(DirectoryHandle parent, string liveName, string temporaryName, Func<uint, uint> mode, string displayPath)
 		{
 			var live = OpenNoFollow(parent, liveName, displayPath);
 			try
 			{
-				// Writable while the attributes are set, and closed to everyone else until they are
-				SetMode(parent, temporaryName, _ => OwnerRead | OwnerWrite, displayPath);
-
 				var temporary = OpenNoFollow(parent, temporaryName, displayPath);
-				bool complete;
 				try
 				{
-					complete = PosixNative.TryCopyAccess(live, temporary);
+					if (!PosixNative.TryStat(temporary, out var copy))
+						throw new IOException("The copy cannot be inspected.");
+
+					// Writable while the attributes are set, and closed to everyone else until they are
+					PosixNative.SetMetadata(temporary, copy with { Mode = copy.IsDirectory ? OwnerBits : OwnerRead | OwnerWrite }, displayPath);
+					var complete = PosixNative.TryCopyAccess(live, temporary);
+					var wanted = mode(copy.Mode) & 0xFFF;
+					PosixNative.SetMetadata(temporary, copy with { Mode = complete ? wanted : wanted & ~GroupBits }, displayPath);
 				}
 				finally
 				{
 					PosixNative.Close(temporary);
 				}
-
-				SetMode(parent, temporaryName, _ => complete ? liveMode : liveMode & ~GroupBits, displayPath);
 			}
 			finally
 			{

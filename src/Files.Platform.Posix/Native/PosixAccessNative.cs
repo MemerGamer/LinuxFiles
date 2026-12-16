@@ -11,6 +11,8 @@ namespace Files.Platform.Posix.Native
 	internal static unsafe partial class PosixNative
 	{
 		private const string AccessAclName = "system.posix_acl_access";
+		private const string DefaultAclName = "system.posix_acl_default";
+		private const string NfsAclName = "system.nfs4_acl";
 		private const string UserAttributePrefix = "user.";
 		private const int MaxAttributeBytes = 64 * 1024;
 
@@ -26,9 +28,12 @@ namespace Files.Platform.Posix.Native
 		[LibraryImport("libc", EntryPoint = "fsetxattr", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
 		private static partial int fsetxattr(int fd, string name, byte* value, nint size, int flags);
 
+		[LibraryImport("libc", EntryPoint = "fremovexattr", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+		private static partial int fremovexattr(int fd, string name);
+
 		/// <summary>
-		/// Gives the destination file the group, access list and user attributes (tags) of the source file. Returns <see langword="false"/> when
-		/// the group or the access list could not be reproduced, so that the caller must not grant the group anything.
+		/// Gives the destination the group, access list and user attributes (tags) of the source. Returns <see langword="false"/> when the
+		/// group or an access list could not be made equal, so that the caller must not grant the group anything.
 		/// </summary>
 		public static bool TryCopyAccess(int sourceFd, int destinationFd)
 		{
@@ -39,18 +44,39 @@ namespace Files.Platform.Posix.Native
 			var complete = TryGetGroup(sourceFd, out var group) && TryGetGroup(destinationFd, out var current) &&
 				(group == current || fchown(destinationFd, uint.MaxValue, group) == 0);
 
-			foreach (var name in ListAttributes(sourceFd))
-			{
-				var isAccessList = name == AccessAclName;
-				if (!isAccessList && !name.StartsWith(UserAttributePrefix, StringComparison.Ordinal))
-					continue;
+			// Asked for by name, not found in the list, so that a failed listing cannot hide one
+			complete &= TryMatchAccessList(sourceFd, destinationFd, AccessAclName);
+			if (TryStat(sourceFd, out var source) && source.IsDirectory)
+				complete &= TryMatchAccessList(sourceFd, destinationFd, DefaultAclName);
 
-				var copied = TryCopyAttribute(sourceFd, destinationFd, name);
-				if (isAccessList && !copied)
+			if (ListAttributes(sourceFd) is not { } names)
+				return false;
+
+			foreach (var name in names)
+			{
+				if (name.StartsWith(UserAttributePrefix, StringComparison.Ordinal))
+					_ = TryCopyAttribute(sourceFd, destinationFd, name);
+				else if (name == NfsAclName)
 					complete = false;
 			}
 
 			return complete;
+		}
+
+		/// <summary>Copies the list, or removes the one the destination inherited from its folder when the source has none.</summary>
+		private static bool TryMatchAccessList(int sourceFd, int destinationFd, string name)
+		{
+			if (fgetxattr(sourceFd, name, null, 0) >= 0)
+				return TryCopyAttribute(sourceFd, destinationFd, name);
+
+			return IsAbsent(Marshal.GetLastPInvokeError()) && (fremovexattr(destinationFd, name) == 0 || IsAbsent(Marshal.GetLastPInvokeError()));
+		}
+
+		private static bool IsAbsent(int errno)
+		{
+			const int noData = 61;
+			const int notSupported = 95;
+			return errno is noData or notSupported;
 		}
 
 		private static bool TryGetGroup(int fd, out uint group)
@@ -64,13 +90,17 @@ namespace Files.Platform.Posix.Native
 			return true;
 		}
 
-		private static string[] ListAttributes(int fd)
+		/// <summary>The attribute names, or nothing when they cannot be read.</summary>
+		private static string[]? ListAttributes(int fd)
 		{
 			var buffer = new byte[MaxAttributeBytes];
 			fixed (byte* pointer = buffer)
 			{
 				var length = (int)flistxattr(fd, pointer, buffer.Length);
-				return length <= 0 ? [] : Encoding.UTF8.GetString(buffer, 0, length).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+				if (length < 0)
+					return IsAbsent(Marshal.GetLastPInvokeError()) ? [] : null;
+
+				return Encoding.UTF8.GetString(buffer, 0, length).Split('\0', StringSplitOptions.RemoveEmptyEntries);
 			}
 		}
 

@@ -39,6 +39,9 @@ namespace Files.Platform.Posix
 			services.TryAddSingleton<IExecutableService, PosixExecutableService>();
 			services.TryAddSingleton<ITemplatesService, PosixTemplatesService>();
 			services.TryAddSingleton<IMediaMetadataService, PosixMediaMetadataService>();
+			services.TryAddSingleton<Files.Platform.Abstractions.Versions.IPreviousVersionsService>(sp => new Files.Platform.Posix.Versions.PosixPreviousVersionsService(
+				sp.GetRequiredService<Files.Platform.Abstractions.FileOperations.IFileOperationsService>(),
+				() => sp.GetRequiredService<IAppDataPaths>().CacheDirectory));
 
 			return services
 				.AddPosixEnumeration()

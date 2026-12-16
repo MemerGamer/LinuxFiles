@@ -5191,4 +5191,49 @@
   <data name="TimeMachineStopBackupFailed" xml:space="preserve">
     <value>Time Machine could not stop the backup.</value>
   </data>
+  <data name="PreviousVersions" xml:space="preserve">
+    <value>Previous versions</value>
+  </data>
+  <data name="PreviousVersionsDescription" xml:space="preserve">
+    <value>Older versions kept in this storage's snapshots. Opening or restoring a version never changes a snapshot.</value>
+  </data>
+  <data name="PreviousVersionsSnapshot" xml:space="preserve">
+    <value>Snapshot {0}</value>
+  </data>
+  <data name="PreviousVersionsNone" xml:space="preserve">
+    <value>No other versions were found.</value>
+  </data>
+  <data name="PreviousVersionsCopied" xml:space="preserve">
+    <value>Copied. Paste it wherever you want a copy.</value>
+  </data>
+  <data name="PreviousVersionsRootFolder" xml:space="preserve">
+    <value>This folder is the root of its storage. Open the version and copy what you need from it.</value>
+  </data>
+  <data name="PreviousVersionsRestoreTitle" xml:space="preserve">
+    <value>Restore this version?</value>
+  </data>
+  <data name="PreviousVersionsRestoreText" xml:space="preserve">
+    <value>Snapshot: {0}
+From: {1}
+
+"Keep both" adds a copy next to the current file. "Replace existing" overwrites the current file, and its current content is lost.</value>
+  </data>
+  <data name="PreviousVersionsRestoreFolderText" xml:space="preserve">
+    <value>Snapshot: {0}
+From: {1}
+
+A copy of this folder is added next to the current one. The current folder is not changed.</value>
+  </data>
+  <data name="PreviousVersionsKeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="PreviousVersionsRestored" xml:space="preserve">
+    <value>Restored as "{0}".</value>
+  </data>
+  <data name="PreviousVersionsOpenFailed" xml:space="preserve">
+    <value>This version could not be opened: {0}</value>
+  </data>
+  <data name="PreviousVersionsRestoreFailed" xml:space="preserve">
+    <value>This version could not be restored: {0}</value>
+  </data>
 </root>

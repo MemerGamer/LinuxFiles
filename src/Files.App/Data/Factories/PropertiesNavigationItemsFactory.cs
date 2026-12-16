@@ -146,6 +146,9 @@ namespace Files.App.Data.Factories
 			return propertiesNavigationItems;
 		}
 
+		public static PropertiesNavigationItem CreatePreviousVersionsItem()
+			=> CreateNavigationItem(PropertiesNavigationViewItemType.PreviousVersions, Strings.PreviousVersions.GetLocalizedResource(), "App.ThemedIcons.RestoreDeleted");
+
 		[DynamicWindowsRuntimeCast(typeof(Style))]
 		private static PropertiesNavigationItem CreateNavigationItem(PropertiesNavigationViewItemType itemType, string text, string iconStyleKey)
 		{

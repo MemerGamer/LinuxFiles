@@ -190,6 +190,17 @@ namespace Files.Platform.Posix.Native
 			return ok;
 		}
 
+		[LibraryImport("libc", EntryPoint = "access", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+		private static partial int access(string path, int mode);
+
+		/// <summary>Whether writing to <paramref name="path"/> fails because its file system (or Btrfs subvolume) is read-only.</summary>
+		public static bool IsOnReadOnlyFileSystem(string path)
+		{
+			const int writeAccess = 2;
+			const int readOnlyFileSystem = 30;
+			return access(path, writeAccess) != 0 && Marshal.GetLastPInvokeError() == readOnlyFileSystem;
+		}
+
 		/// <summary>Stats an open descriptor.</summary>
 		public static bool TryStat(int fd, out PosixStat stat)
 			=> TryStat(fd, string.Empty, AtEmptyPath, out stat, out _);

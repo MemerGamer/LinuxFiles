@@ -3,6 +3,9 @@
 
 using Files.App.Controls;
 using Files.App.Views.Properties;
+using Files.Platform.Abstractions.Versions;
+using Microsoft.Extensions.Logging;
+using System.IO;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -64,6 +67,34 @@ namespace Files.App.ViewModels.Properties
 
 			_SelectedNavigationItem = NavigationItems.First(x => x.ItemType == PropertiesNavigationViewItemType.General);
 			NavigateToPage(_SelectedNavigationItem);
+
+			_ = AddPreviousVersionsPageAsync();
+		}
+
+		/// <summary>Adds the "Previous versions" page once snapshots are known to hold some, so it stays out of the way otherwise.</summary>
+		private async Task AddPreviousVersionsPageAsync()
+		{
+			if (_parameter.Parameter is not ListedItem { IsRecycleBinItem: false, IsFtpItem: false, IsLibrary: false } item ||
+				Ioc.Default.GetService<IPreviousVersionsService>() is not { } service)
+				return;
+
+			try
+			{
+				var versions = await service.FindAsync(item.ItemPath ?? string.Empty, ChangedPropertiesCancellationTokenSource.Token);
+				if (versions.Count == 0)
+					return;
+
+				var navItem = PropertiesNavigationItemsFactory.CreatePreviousVersionsItem();
+				NavigationItems.Add(navItem);
+				FlatNavigationItems.Add(new FlatSidebarItem(navItem, 0));
+			}
+			catch (OperationCanceledException)
+			{
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				App.Logger.LogWarning(ex, "Failed to look for previous versions");
+			}
 		}
 
 		private void NavigateToPage(PropertiesNavigationItem item)
@@ -91,6 +122,7 @@ namespace Files.App.ViewModels.Properties
 				PropertiesNavigationViewItemType.Details => typeof(DetailsPage),
 				PropertiesNavigationViewItemType.Permissions => typeof(PermissionsPage),
 				PropertiesNavigationViewItemType.Hashes => typeof(HashesPage),
+				PropertiesNavigationViewItemType.PreviousVersions => typeof(PreviousVersionsPage),
 				_ => typeof(GeneralPage),
 			};
 

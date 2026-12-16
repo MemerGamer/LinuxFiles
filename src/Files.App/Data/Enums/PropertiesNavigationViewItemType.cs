@@ -44,6 +44,11 @@ namespace Files.App.Data.Enums
 		Permissions,
 
 		/// <summary>
+		/// Previous versions from storage snapshots (only added when versions exist)
+		/// </summary>
+		PreviousVersions,
+
+		/// <summary>
 		/// Security page type
 		/// </summary>
 		Security,

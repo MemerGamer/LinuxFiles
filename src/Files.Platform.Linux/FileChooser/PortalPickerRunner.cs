@@ -33,12 +33,17 @@ namespace Files.Platform.Linux.FileChooser
 
 		private readonly string fileName;
 		private readonly IReadOnlyList<string> arguments;
+		private readonly Func<PortalPickerSettingsSnapshot>? snapshotFactory;
 
-		/// <summary>Creates a runner for an explicit command (used by tests with a fake child).</summary>
-		public ProcessPortalPickerRunner(string fileName, IReadOnlyList<string> arguments)
+		/// <summary>
+		/// Creates a runner for an explicit command (used by tests with a fake child). With <paramref name="snapshotFactory"/>, every
+		/// picker runs on its own throwaway copy of the settings, which is deleted when the picker has ended.
+		/// </summary>
+		public ProcessPortalPickerRunner(string fileName, IReadOnlyList<string> arguments, Func<PortalPickerSettingsSnapshot>? snapshotFactory = null)
 		{
 			this.fileName = fileName;
 			this.arguments = arguments;
+			this.snapshotFactory = snapshotFactory;
 		}
 
 		/// <summary>Creates a runner that starts this application again in picker mode.</summary>
@@ -53,7 +58,7 @@ namespace Files.Platform.Linux.FileChooser
 				arguments.Add(entry);
 
 			arguments.Add(PortalPickerProtocol.PickerSwitch);
-			return new ProcessPortalPickerRunner(path, arguments);
+			return new ProcessPortalPickerRunner(path, arguments, PortalPickerSettingsSnapshot.CreateForCurrentUser);
 		}
 
 		/// <inheritdoc/>
@@ -73,23 +78,33 @@ namespace Files.Platform.Linux.FileChooser
 			foreach (var argument in arguments)
 				startInfo.ArgumentList.Add(argument);
 
+			PortalPickerSettingsSnapshot? snapshot = null;
 			Process? process = null;
 			try
 			{
 				cancellationToken.ThrowIfCancellationRequested();
+				if (snapshotFactory is not null)
+				{
+					snapshot = snapshotFactory();
+					startInfo.Environment[LinuxAppDataPaths.ConfigDirectoryVariable] = snapshot.Path;
+				}
+
 				process = Process.Start(startInfo);
 				if (process is null)
 					return new PortalPickerOutcome(null, "The picker process did not start.");
 			}
 			catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
 			{
+				snapshot?.Dispose();
 				return new PortalPickerOutcome(null, "The picker process could not be started: " + ex.Message);
 			}
 			catch (OperationCanceledException)
 			{
+				snapshot?.Dispose();
 				return new PortalPickerOutcome(null, "Cancelled before the picker started.");
 			}
 
+			using (snapshot)
 			using (process)
 			{
 				using var killOnCancel = cancellationToken.Register(static state => TryKill((Process)state!), process);

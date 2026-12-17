@@ -79,6 +79,24 @@ namespace Files.Platform.Linux.Windowing
 			}
 		}
 
+		/// <summary>
+		/// Marks this window as a dialog of <paramref name="parent"/> (the <c>WM_TRANSIENT_FOR</c> hint), so the window manager keeps it above
+		/// and groups it with the window of the app that asked for it. The id comes from another process and is only used as a hint.
+		/// </summary>
+		public void SetTransientFor(nuint parent)
+		{
+			lock (_sync)
+			{
+				if (_disposed || parent == 0)
+					return;
+
+				const nuint XaWindow = 33;
+				nint value = (nint)parent;
+				X11Native.XChangeProperty(_display, _window, Atom("WM_TRANSIENT_FOR"), XaWindow, 32, X11Native.PropModeReplace, (byte*)&value, 1);
+				X11Native.XFlush(_display);
+			}
+		}
+
 		/// <summary>Replaces control characters (including NUL and line breaks) so a folder name cannot corrupt the window title.</summary>
 		public static string SanitizeTitle(string title) => Files.Platform.Posix.WindowTitle.Sanitize(title);
 

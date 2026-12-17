@@ -64,26 +64,50 @@ jobs:
       run: |
         mkdir -p /tmp/lf-picker/tools
         cat > /tmp/lf-picker/tools/actions.txt <<'ACTIONS'
-        sleep 30
+        search --sync --onlyvisible --class Files
+        sleep 10
         focus
-        shot picker-1-open
-        key Escape
-        sleep 25
+        shot picker-1a-open-filtered-home
+        mousemove 345 241 click --repeat 2 --delay 120 1
+        sleep 6
+        shot picker-1b-open-documents-text-filter
+        mousemove 340 241 click 1
+        sleep 2
+        shot picker-1c-open-file-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
         focus
-        shot picker-2-multiple
-        key Escape
-        sleep 25
+        shot picker-2a-multiple-home
+        mousemove 345 241 click --repeat 2 --delay 120 1
+        sleep 6
+        mousemove 340 241 click 1
+        mousemove 340 277 keydown ctrl click 1 keyup ctrl
+        sleep 2
+        shot picker-2b-multiple-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
         focus
-        shot picker-3-folder
-        key Escape
-        sleep 25
+        shot picker-3a-folder-home
+        mousemove 345 241 click 1
+        sleep 2
+        shot picker-3b-folder-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
         focus
         shot picker-4-save
         key Escape
-        sleep 25
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
         focus
         shot picker-5-save-files
-        key Escape
+        mousemove 1040 701 click 1
         sleep 8
         ACTIONS
         sed -i 's/^        //' /tmp/lf-picker/tools/actions.txt
@@ -103,7 +127,8 @@ jobs:
 
     - name: Check the replies
       run: |
-        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 5 || { echo '::error::expected five user-cancelled (response 1) replies'; exit 1; }
+        grep -c '^(uint32 0,' /tmp/lf-picker/out/portal-results.txt | grep -qx 4 || { echo '::error::expected four chosen (response 0) replies'; exit 1; }
+        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 1 || { echo '::error::expected one cancelled (response 1) reply'; exit 1; }
 
     - name: Upload screenshots and logs
       if: always()

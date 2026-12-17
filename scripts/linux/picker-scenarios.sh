@@ -26,7 +26,7 @@ call() {
 	local method="$1" title="$2" options="$3"
 	n=$((n + 1))
 	echo "== $method $title" >>"$results"
-	gdbus call --session --dest "$dest" --object-path "$path" \
+	gdbus call --session --timeout 900 --dest "$dest" --object-path "$path" \
 		--method "org.freedesktop.impl.portal.FileChooser.$method" \
 		"/org/freedesktop/portal/desktop/request/test/t$n" "org.example.Demo" "" "$title" "$options" >>"$results" 2>&1
 	echo >>"$results"

@@ -240,15 +240,12 @@ namespace Files.Platform.Linux.Clipboard
 		});
 
 		/// <summary>
-		/// Gets the modifier keys held at the last look at the pointer of a drag that is running; none after the drag ended.
+		/// Gets the modifier keys held at the last look at the pointer of the latest drag; the drop reaches its target only after the drag ended.
 		/// </summary>
 		public FileDragModifiers HeldModifiers
 		{
 			get
 			{
-				if (_drag is null)
-					return FileDragModifiers.None;
-
 				var mask = _heldMask;
 				return ((mask & X11Native.ControlMask) != 0 ? FileDragModifiers.Control : FileDragModifiers.None) |
 					((mask & X11Native.ShiftMask) != 0 ? FileDragModifiers.Shift : FileDragModifiers.None) |

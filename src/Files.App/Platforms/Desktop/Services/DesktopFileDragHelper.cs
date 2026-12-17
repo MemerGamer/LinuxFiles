@@ -141,16 +141,20 @@ namespace Files.App.Services.Desktop
 				}
 				finally
 				{
+					// The drop is handled a moment after the drag source returned, so the list stays for a short grace period
+					await Task.Delay(DropGracePeriod).ConfigureAwait(false);
 					// Only the drag that set the list may clear it
 					Interlocked.CompareExchange(ref s_activeDragPaths, null, existing);
 				}
 			}
 		}
 
+		private static readonly TimeSpan DropGracePeriod = TimeSpan.FromSeconds(3);
+
 		private static List<string>? s_activeDragPaths;
 
 		/// <summary>
-		/// Gets the paths of the drag that this process started with the X11 drag source, or null when no such drag is running.
+		/// Gets the paths of the drag that this process started with the X11 drag source, or null when no such drag is running (or ended more than a moment ago).
 		/// On X11 such a drag also arrives at Files' own window, as a drop from another application (the framework has no drag
 		/// inside a window), so the drop is recognised and its items are taken from this list.
 		/// </summary>

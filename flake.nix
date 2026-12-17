@@ -86,11 +86,14 @@
 
                 install -Dm644 packaging/linux/${id}.desktop $out/share/applications/${id}.desktop
                 # Off by default: the portal only uses it when portals.conf selects it.
-                install -Dm644 packaging/linux/linuxfiles.portal $out/share/xdg-desktop-portal/portals/linuxfiles.portal
-                install -Dm644 packaging/linux/org.freedesktop.impl.portal.desktop.linuxfiles.service \
-                  $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service
-                substituteInPlace $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service \
-                  --replace-fail /usr/bin/files $out/bin/files
+                # Releases up to alpha17 do not have these files (nor the picker).
+                if [ -f packaging/linux/linuxfiles.portal ]; then
+                  install -Dm644 packaging/linux/linuxfiles.portal $out/share/xdg-desktop-portal/portals/linuxfiles.portal
+                  install -Dm644 packaging/linux/org.freedesktop.impl.portal.desktop.linuxfiles.service \
+                    $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service
+                  substituteInPlace $out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service \
+                    --replace-fail /usr/bin/files $out/bin/files
+                fi
                 install -Dm644 packaging/linux/${id}.metainfo.xml $out/share/metainfo/${id}.metainfo.xml
                 for s in 16 24 32 48 64 128 256 512; do
                   install -Dm644 packaging/linux/icons/hicolor/''${s}x''${s}/apps/${id}.png \

@@ -10,27 +10,41 @@ using Files.Platform.Posix.Native;
 namespace Files.Platform.Posix.FileOperations
 {
 	/// <summary>
-	/// Maps paths to mounts using /proc/self/mountinfo, to predict whether rename(2) can work between two paths.
+	/// Maps paths to mounts using /proc/self/mountinfo, to predict whether rename(2) can work between two paths
+	/// and whether they are on the same drive.
 	/// </summary>
 	internal sealed class MountTable
 	{
-		private readonly Dictionary<string, string> _mountIds;
+		private const string GvfsFileSystem = "fuse.gvfsd-fuse";
 
-		private MountTable(Dictionary<string, string> mountIds)
+		private readonly Dictionary<string, Mount> _mounts;
+
+		private MountTable(Dictionary<string, Mount> mounts)
 		{
-			_mountIds = mountIds;
+			_mounts = mounts;
 		}
 
 		public static MountTable Load(string mountInfoPath = "/proc/self/mountinfo")
 		{
-			var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+			var mounts = new Dictionary<string, Mount>(StringComparer.Ordinal);
 			try
 			{
 				foreach (var line in File.ReadLines(mountInfoPath))
 				{
 					var fields = line.Split(' ');
-					if (fields.Length > 4)
-						ids[Unescape(fields[4])] = fields[0]; // later entries are stacked on top
+					if (fields.Length <= 4)
+						continue;
+
+					// id parent major:minor root mountpoint opts [optional...] - fstype source superopts
+					var separator = Array.IndexOf(fields, "-", 5);
+					var hasType = separator >= 0 && fields.Length > separator + 2;
+					var mountPoint = Unescape(fields[4]);
+					mounts[mountPoint] = new Mount(
+						fields[0],
+						mountPoint,
+						hasType ? fields[separator + 1] : string.Empty,
+						hasType ? Unescape(fields[separator + 2]) : string.Empty,
+						fields[2]); // later entries are stacked on top
 				}
 			}
 			catch (IOException)
@@ -40,14 +54,14 @@ namespace Files.Platform.Posix.FileOperations
 			{
 			}
 
-			return new MountTable(ids);
+			return new MountTable(mounts);
 		}
 
 		/// <summary>Returns <see langword="true"/> unless both canonical paths are known to be on different mounts.</summary>
 		public bool IsSameMount(string canonicalPathA, string canonicalPathB)
 		{
-			var a = FindMountId(canonicalPathA);
-			var b = FindMountId(canonicalPathB);
+			var a = FindMount(canonicalPathA)?.Id;
+			var b = FindMount(canonicalPathB)?.Id;
 			if (a is not null && b is not null)
 				return a == b;
 
@@ -56,6 +70,42 @@ namespace Files.Platform.Posix.FileOperations
 				return deviceA == deviceB;
 
 			return true;
+		}
+
+		/// <summary>
+		/// Returns a text that is the same for all paths on one drive. Never touches the drive itself.
+		/// </summary>
+		public string GetDriveKey(string path)
+		{
+			// Addresses such as ftp://host/folder: the server is the drive
+			if (!path.StartsWith('/'))
+			{
+				var authority = path.IndexOf("://", StringComparison.Ordinal);
+				var end = authority < 0 ? -1 : path.IndexOf('/', authority + 3);
+				return authority < 0 ? string.Empty : end < 0 ? path : path[..end];
+			}
+
+			if (FindMount(path) is not { } mount)
+			{
+				// macOS has no mount table to read, but mounts the other drives here
+				const string Volumes = "/Volumes/";
+				return path.StartsWith(Volumes, StringComparison.Ordinal) ? Volumes + FirstName(path[Volumes.Length..]) : "/";
+			}
+
+			// One mount holds all network shares and phones of the desktop, each in a folder of its own
+			if (mount.FileSystem == GvfsFileSystem)
+				return $"{mount.Device}/{FirstName(path[mount.MountPoint.Length..].TrimStart('/'))}";
+
+			// Btrfs subvolumes have their own device numbers, so compare the partition where there is one
+			return mount.Source.StartsWith("/dev/", StringComparison.Ordinal) && mount.Source != "/dev/fuse"
+				? mount.Source
+				: mount.Device;
+		}
+
+		private static string FirstName(string relativePath)
+		{
+			var end = relativePath.IndexOf('/');
+			return end < 0 ? relativePath : relativePath[..end];
 		}
 
 		private static bool TryGetDevice(string path, out uint device)
@@ -68,13 +118,13 @@ namespace Files.Platform.Posix.FileOperations
 			return true;
 		}
 
-		private string? FindMountId(string canonicalPath)
+		private Mount? FindMount(string canonicalPath)
 		{
 			var current = canonicalPath;
 			while (true)
 			{
-				if (_mountIds.TryGetValue(current, out var id))
-					return id;
+				if (_mounts.TryGetValue(current, out var mount))
+					return mount;
 
 				var parent = Path.GetDirectoryName(current);
 				if (parent is null)
@@ -83,6 +133,8 @@ namespace Files.Platform.Posix.FileOperations
 				current = parent;
 			}
 		}
+
+		private sealed record Mount(string Id, string MountPoint, string FileSystem, string Source, string Device);
 
 		private static string Unescape(string value)
 		{

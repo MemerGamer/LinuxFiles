@@ -97,6 +97,7 @@ namespace Files.App.Views.Layouts
 			ItemManipulationModel.ClearSelectionInvoked += ItemManipulationModel_ClearSelectionInvoked;
 			ItemManipulationModel.InvertSelectionInvoked += ItemManipulationModel_InvertSelectionInvoked;
 			ItemManipulationModel.AddSelectedItemInvoked += ItemManipulationModel_AddSelectedItemInvoked;
+			ItemManipulationModel.AddSelectedItemsInvoked += ItemManipulationModel_AddSelectedItemsInvoked;
 			ItemManipulationModel.RemoveSelectedItemInvoked += ItemManipulationModel_RemoveSelectedItemInvoked;
 			ItemManipulationModel.FocusSelectedItemsInvoked += ItemManipulationModel_FocusSelectedItemsInvoked;
 			ItemManipulationModel.StartRenameItemInvoked += ItemManipulationModel_StartRenameItemInvoked;
@@ -119,6 +120,7 @@ namespace Files.App.Views.Layouts
 			ItemManipulationModel.ClearSelectionInvoked -= ItemManipulationModel_ClearSelectionInvoked;
 			ItemManipulationModel.InvertSelectionInvoked -= ItemManipulationModel_InvertSelectionInvoked;
 			ItemManipulationModel.AddSelectedItemInvoked -= ItemManipulationModel_AddSelectedItemInvoked;
+			ItemManipulationModel.AddSelectedItemsInvoked -= ItemManipulationModel_AddSelectedItemsInvoked;
 			ItemManipulationModel.RemoveSelectedItemInvoked -= ItemManipulationModel_RemoveSelectedItemInvoked;
 			ItemManipulationModel.FocusSelectedItemsInvoked -= ItemManipulationModel_FocusSelectedItemsInvoked;
 			ItemManipulationModel.StartRenameItemInvoked -= ItemManipulationModel_StartRenameItemInvoked;
@@ -341,6 +343,17 @@ namespace Files.App.Views.Layouts
 
 			// Single or None selection keeps the per-item mutation.
 			ApplyBulkSelection([], removed, "clear-selection");
+		}
+
+		// Handles the items once instead of once per item, which froze the window after pasting or restoring many items
+		private void ItemManipulationModel_AddSelectedItemsInvoked(object? sender, List<ListedItem> e)
+		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("add-selected-items", DispatcherQueue.HasThreadAccess);
+			var requested = e.ToHashSet<object>(ReferenceEqualityComparer.Instance);
+			requested.ExceptWith(ListViewBase.SelectedItems);
+			var added = ListViewBase.Items.Where(requested.Contains).ToList();
+
+			ApplyBulkSelection(added, [], "add-selected-items");
 		}
 
 		protected virtual void ItemManipulationModel_InvertSelectionInvoked(object? sender, EventArgs e)

@@ -35,6 +35,13 @@ Files integration: after `Clipboard.SetContent` in `TransferHelpers` the same pa
 (the last X11 selection owner wins, so the call order matters); `UIFilesystemHelpers.PasteItemAsync` first asks `IClipboardService`
 and runs a copy or move (cut) through `IFilesystemHelpers.CopyItemsAsync` / `MoveItemsAsync`, falling back to the generic paste.
 
+## Copy or move on a drop
+
+Without a modifier key, a drop moves items within a drive and copies them to another drive, as on Windows. `DriveComparer`
+(`src/Files.Platform.Posix/Volumes`) reads the drive from `/proc/self/mountinfo` and never touches the drive itself, so a network mount
+that doesn't answer can't block the drag. Subvolumes of one partition count as one drive; every network share is its own.
+Ctrl always copies, Shift always moves.
+
 ## Outbound drag (XDND source, version 5)
 
 On X11 with `FilesUnoX11NativeDrag=false`, `BaseLayoutPage.FileList_DragItemsStarting` calls `DesktopFileDragHelper.StartExternalDrag`. The host then follows the pointer with

@@ -58,6 +58,7 @@ namespace Files.App.Controls
 				}
 			};
 			DragStarting += SidebarItem_DragStarting;
+			DropCompleted += SidebarItem_DropCompleted;
 
 			Loaded += SidebarItem_Loaded;
 		}
@@ -258,6 +259,14 @@ namespace Files.App.Controls
 					ReevaluateSelection();
 					break;
 			}
+		}
+
+		private void SidebarItem_DropCompleted(UIElement sender, DropCompletedEventArgs args)
+		{
+			// The drag swallows PointerReleased and PointerExited, which would leave the row highlighted
+			isPointerOver = false;
+			isClicking = false;
+			UpdatePointerState();
 		}
 
 		private void SidebarItem_DragStarting(UIElement sender, DragStartingEventArgs args)
@@ -522,6 +531,8 @@ namespace Files.App.Controls
 
 		private void ItemBorder_PointerCanceled(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
 		{
+			// A touch pan hands the pointer to the ScrollViewer without raising PointerExited
+			isPointerOver = false;
 			isClicking = false;
 			UpdatePointerState();
 		}

@@ -18,6 +18,10 @@ namespace Files.App.Utils.Storage
 
 		public static bool AreItemsInSameDrive(this IEnumerable<string> itemsPath, string? destinationPath)
 		{
+			// Every path starts at the same root there, so the roots say nothing about the drive
+			if (!OperatingSystem.IsWindows())
+				return Files.Platform.Posix.Volumes.DriveComparer.AnyOnSameDrive(itemsPath, destinationPath);
+
 			try
 			{
 				var destinationRoot = Path.GetPathRoot(destinationPath);
@@ -38,7 +42,7 @@ namespace Files.App.Utils.Storage
 			try
 			{
 				var trimmedPath = destinationPath.TrimPath();
-				return itemsPath.All(itemPath => string.Equals(Path.GetDirectoryName(itemPath).TrimPath(), trimmedPath, StringComparison.OrdinalIgnoreCase));
+				return itemsPath.All(itemPath => FilePathComparison.AreSame(Path.GetDirectoryName(itemPath).TrimPath(), trimmedPath));
 			}
 			catch
 			{
@@ -56,7 +60,7 @@ namespace Files.App.Utils.Storage
 			if (string.IsNullOrEmpty(trimmedPath))
 				return false;
 
-			return itemsPath.Any(itemPath => string.Equals(itemPath.TrimPath(), trimmedPath, StringComparison.OrdinalIgnoreCase));
+			return itemsPath.Any(itemPath => FilePathComparison.AreSame(itemPath.TrimPath(), trimmedPath));
 		}
 		public static bool ContainsDestinationPath(this IEnumerable<IStorageItem> storageItems, string? destinationPath)
 			=> storageItems.Select(x => x.Path).ContainsDestinationPath(destinationPath);
@@ -69,27 +73,12 @@ namespace Files.App.Utils.Storage
 			if (string.IsNullOrEmpty(trimmedPath))
 				return false;
 
-			return itemsPath.Any(itemPath => IsSamePathOrAncestor(itemPath.TrimPath(), trimmedPath));
+			return itemsPath.Any(itemPath => FilePathComparison.IsSameOrAncestor(itemPath.TrimPath(), trimmedPath));
 		}
 		public static bool ContainsDestinationOrAncestor(this IEnumerable<IStorageItem> storageItems, string? destinationPath)
 			=> storageItems.Select(x => x.Path).ContainsDestinationOrAncestor(destinationPath);
 		public static bool ContainsDestinationOrAncestor(this IEnumerable<IStorageItemWithPath> storageItems, string? destinationPath)
 			=> storageItems.Select(x => x.Path).ContainsDestinationOrAncestor(destinationPath);
-
-		private static bool IsSamePathOrAncestor(string? trimmedItemPath, string trimmedDestinationPath)
-		{
-			if (string.IsNullOrEmpty(trimmedItemPath))
-				return false;
-
-			if (string.Equals(trimmedItemPath, trimmedDestinationPath, StringComparison.OrdinalIgnoreCase))
-				return true;
-
-			// Match the separator too, so C:\folder isn't treated as an ancestor of C:\folder2
-			return trimmedDestinationPath.Length > trimmedItemPath.Length &&
-				trimmedDestinationPath.StartsWith(trimmedItemPath, StringComparison.OrdinalIgnoreCase) &&
-				(trimmedDestinationPath[trimmedItemPath.Length] == Path.DirectorySeparatorChar ||
-				trimmedDestinationPath[trimmedItemPath.Length] == Path.AltDirectorySeparatorChar);
-		}
 
 		public static List<PathBoxItem> GetDirectoryPathComponents(string value)
 		{

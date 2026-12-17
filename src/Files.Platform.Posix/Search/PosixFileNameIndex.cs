@@ -6,6 +6,7 @@ using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.Native;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -29,6 +30,9 @@ namespace Files.Platform.Posix.Search
 		private static readonly TimeSpan SuggestionStaleness = TimeSpan.FromSeconds(30);
 
 		private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(10);
+
+		/// <summary>A refresh usually ends within this time, and waiting for it is much quicker than walking the disk.</summary>
+		private static readonly TimeSpan ScanWait = TimeSpan.FromSeconds(2);
 
 		/// <summary>Folder times have the granularity of the kernel tick, so a folder changed this recently is listed again next time.</summary>
 		private static readonly TimeSpan RacyWindow = TimeSpan.FromSeconds(2);
@@ -232,31 +236,42 @@ namespace Files.Platform.Posix.Search
 			return Find(data, root, pattern, options, cancellationToken);
 		}
 
-		/// <summary>Brings the folder and everything below it up to date, so that a full search misses nothing.</summary>
-		internal async Task RefreshFolderAsync(string rootPath, CancellationToken cancellationToken)
+		/// <summary>
+		/// Brings the folder and everything below it up to date, so that a full search misses nothing. Returns <see langword="false"/> when
+		/// the index cannot promise that, so that the caller walks the disk: the folder is not indexed, a long scan is running, or scans
+		/// leave out a mount below the folder.
+		/// </summary>
+		internal async Task<bool> RefreshFolderAsync(string rootPath, CancellationToken cancellationToken)
 		{
 			var root = Normalize(rootPath);
-			if (root is null)
-				return;
+			if (root is null || !IsIndexed(root, out _))
+				return false;
 
-			await _scanGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+			// A scan of a large tree can take longer than the search is allowed to
+			if (!await _scanGate.WaitAsync(ScanWait, cancellationToken).ConfigureAwait(false))
+				return false;
+
 			try
 			{
-				await Task.Run(() =>
+				return await Task.Run(() =>
 				{
-					IndexData? data;
-					lock (_stateLock)
-						data = _data;
+					if (!IsIndexed(root, out var data))
+						return false;
 
-					if (data is null || !data.Folders.ContainsKey(root))
-						return;
+					var mounts = LoadMounts();
+					var prefix = root.EndsWith('/') ? root : root + "/";
+					if (mounts.Any(x => x.Key.StartsWith(prefix, StringComparison.Ordinal) && IsSkippedFileSystem(x.Value)))
+						return false;
 
-					var folders = new Dictionary<string, Folder>(data.Folders, StringComparer.Ordinal);
 					var seen = new Dictionary<string, Folder>(StringComparer.Ordinal);
 					var entries = 0L;
-					var complete = ScanTree(root, data.IncludeHidden, data.Folders, seen, ref entries, LoadMounts(), cancellationToken);
-					var prefix = root.EndsWith('/') ? root : root + "/";
-					foreach (var path in data.Folders.Keys.Where(x => x == root || x.StartsWith(prefix, StringComparison.Ordinal)))
+					var complete = ScanTree(root, data.IncludeHidden, data.Folders, seen, ref entries, mounts, cancellationToken);
+					var known = data.Folders.Keys.Where(x => x == root || x.StartsWith(prefix, StringComparison.Ordinal));
+					if (complete && !HasChanged(data.Folders, known.Count(), seen))
+						return true;
+
+					var folders = new Dictionary<string, Folder>(data.Folders, StringComparer.Ordinal);
+					foreach (var path in known)
 						folders.Remove(path);
 					if (complete)
 					{
@@ -265,12 +280,21 @@ namespace Files.Platform.Posix.Search
 					}
 
 					Publish(data, new IndexData(data.IncludeHidden, folders));
+					return complete;
 				}, cancellationToken).ConfigureAwait(false);
 			}
 			finally
 			{
 				_scanGate.Release();
 			}
+		}
+
+		private bool IsIndexed(string root, [NotNullWhen(true)] out IndexData? data)
+		{
+			lock (_stateLock)
+				data = _data;
+
+			return data is not null && data.Folders.ContainsKey(root);
 		}
 
 		private void Publish(IndexData previous, IndexData next)
@@ -350,8 +374,8 @@ namespace Files.Platform.Posix.Search
 
 			var reusable = previous is not null && previous.IncludeHidden == options.IncludeHidden
 				? previous.Folders
-				: [];
-			var folders = new Dictionary<string, Folder>(StringComparer.Ordinal);
+				: new Dictionary<string, Folder>(StringComparer.Ordinal);
+			var folders = new Dictionary<string, Folder>(reusable.Count, StringComparer.Ordinal);
 			var notIndexed = new List<string>();
 			var mounts = LoadMounts();
 			var entries = 0L;
@@ -369,23 +393,28 @@ namespace Files.Platform.Posix.Search
 				if (folders.ContainsKey(root))
 					continue;
 
-				var tree = new Dictionary<string, Folder>(StringComparer.Ordinal);
+				var tree = folders.Count == 0 ? folders : new Dictionary<string, Folder>(StringComparer.Ordinal);
 				var before = entries;
 				if (ScanTree(root, options.IncludeHidden, reusable, tree, ref entries, mounts, token))
 				{
-					foreach (var (path, folder) in tree)
-						folders[path] = folder;
+					if (tree != folders)
+					{
+						foreach (var (path, folder) in tree)
+							folders[path] = folder;
+					}
 				}
 				else
 				{
+					if (tree == folders)
+						folders.Clear();
 					entries = before;
 					notIndexed.Add(picked);
 				}
 			}
 
-			var data = new IndexData(options.IncludeHidden, folders);
-			var changed = previous is null || previous.IncludeHidden != data.IncludeHidden || previous.Folders.Count != folders.Count ||
-				folders.Any(x => !previous.Folders.TryGetValue(x.Key, out var old) || !ReferenceEquals(old, x.Value));
+			// Keeping the old data when nothing changed lets the new copy go at once, instead of after the next refresh
+			var changed = previous is null || previous.IncludeHidden != options.IncludeHidden || HasChanged(previous.Folders, previous.Folders.Count, folders);
+			var data = changed ? new IndexData(options.IncludeHidden, folders) : previous!;
 
 			lock (_stateLock)
 			{
@@ -399,10 +428,17 @@ namespace Files.Platform.Posix.Search
 				Save(data, token);
 		}
 
+		/// <summary>Whether a scan found anything else than the <paramref name="count"/> folders known before. Unchanged folders are reused as they are.</summary>
+		private static bool HasChanged(Dictionary<string, Folder> known, int count, Dictionary<string, Folder> seen)
+			=> count != seen.Count || seen.Any(x => !known.TryGetValue(x.Key, out var old) || !ReferenceEquals(old, x.Value));
+
 		/// <summary>Reads the tree below <paramref name="root"/>. False when the root cannot be read or the tree is too large.</summary>
-		private bool ScanTree(string root, bool includeHidden, IReadOnlyDictionary<string, Folder> reusable, Dictionary<string, Folder> result,
+		private bool ScanTree(string root, bool includeHidden, Dictionary<string, Folder> reusable, Dictionary<string, Folder> result,
 			ref long entries, IReadOnlyDictionary<string, string> mounts, CancellationToken token)
 		{
+			// Known folders keep their path string, so that refreshing a large tree does not make a new one for each
+			var knownPaths = reusable.GetAlternateLookup<ReadOnlySpan<char>>();
+			var buffer = new char[4096];
 			var pending = new Queue<string>();
 			pending.Enqueue(root);
 			while (pending.TryDequeue(out var path))
@@ -439,7 +475,17 @@ namespace Files.Platform.Posix.Search
 
 				foreach (var name in folder.Subfolders)
 				{
-					var child = path.EndsWith('/') ? path + name : path + "/" + name;
+					var separator = path.EndsWith('/') ? "" : "/";
+					string? child = null;
+					if (path.Length + separator.Length + name.Length <= buffer.Length)
+					{
+						path.CopyTo(buffer);
+						separator.CopyTo(buffer.AsSpan(path.Length));
+						name.CopyTo(buffer.AsSpan(path.Length + separator.Length));
+						knownPaths.TryGetValue(buffer.AsSpan(0, path.Length + separator.Length + name.Length), out child, out _);
+					}
+
+					child ??= path + separator + name;
 					if (!mounts.TryGetValue(child, out var type) || !IsSkippedFileSystem(type))
 						pending.Enqueue(child);
 				}

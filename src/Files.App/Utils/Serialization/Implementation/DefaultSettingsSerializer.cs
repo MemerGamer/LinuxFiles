@@ -55,6 +55,33 @@ namespace Files.App.Utils.Serialization.Implementation
 			}
 		}
 
+		public void KeepDamagedCopy()
+		{
+			ArgumentNullException.ThrowIfNull(_filePath);
+
+			const int MaxCopies = 9;
+			try
+			{
+				var damaged = File.ReadAllBytes(_filePath);
+				var copy = _filePath + ".damaged";
+				for (var i = 2; File.Exists(copy) && i <= MaxCopies; i++)
+				{
+					// The file is read again at every start until the next save
+					if (File.ReadAllBytes(copy).AsSpan().SequenceEqual(damaged))
+						return;
+
+					copy = $"{_filePath}.damaged{i}";
+				}
+
+				File.Copy(_filePath, copy, true);
+				_logWarning?.Invoke($"The settings file isn't valid JSON, so its settings can't be used. A copy was kept: {copy}");
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				_logWarning?.Invoke($"The settings file isn't valid JSON and couldn't be copied: {ex.Message}");
+			}
+		}
+
 		public bool WithWriteLock(Func<bool> writeSettings)
 		{
 			ArgumentNullException.ThrowIfNull(_filePath);

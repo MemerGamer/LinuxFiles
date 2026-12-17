@@ -48,8 +48,10 @@ namespace Files.App.Utils.Serialization.Implementation
 			}
 			catch (Exception)
 			{
-				// Occurs if the settings file has invalid json
+				// Occurs if the settings file has invalid json, for example after editing it by hand.
+				// The next save replaces the file, so the user's settings would be gone without the copy.
 				// TODO Display prompt to notify user #710
+				SettingsSerializer.KeepDamagedCopy();
 				return null;
 			}
 		}

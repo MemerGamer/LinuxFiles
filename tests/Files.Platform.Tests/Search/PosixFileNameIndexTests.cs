@@ -209,6 +209,129 @@ namespace Files.Platform.Tests.Search
 		}
 
 		[TestMethod]
+		public async Task FullSearch_FindsFilesInMountsTheIndexLeavesOut()
+		{
+			var picked = Path.Combine(_root, "picked");
+			var mount = Path.Combine(picked, "nas");
+			Directory.CreateDirectory(mount);
+			File.WriteAllText(Path.Combine(mount, "nas-report.txt"), "remote");
+			File.WriteAllText(_mountInfoPath, $"100 1 0:50 / {mount} rw,relatime - nfs4 server:/share rw\n");
+
+			using var index = CreateIndex();
+			index.Configure(new FileNameIndexOptions { Enabled = true, Folders = [picked] });
+			await index.RefreshAsync();
+
+			var service = new PosixFileSearchService(new PosixFileSystemEnumerator(), index);
+			CollectionAssert.AreEqual(
+				new[] { "nas/nas-report.txt" },
+				await SearchAsync(service, picked, "nas-report", new FileSearchOptions { AllowStaleIndex = false }));
+		}
+
+		[TestMethod]
+		public async Task FullSearch_DoesNotWaitForARunningScan()
+		{
+			var picked = Path.Combine(_root, "picked");
+			using var blocked = new ManualResetEventSlim();
+			using var scanning = new ManualResetEventSlim();
+			var isBlocking = false;
+
+			// The scan asks for the file path while it holds the gate
+			using var index = new PosixFileNameIndex(() =>
+			{
+				if (Volatile.Read(ref isBlocking))
+				{
+					scanning.Set();
+					blocked.Wait();
+				}
+
+				return _indexPath;
+			}, PosixFileNameIndex.DefaultMaxEntries, _mountInfoPath);
+			index.Configure(new FileNameIndexOptions { Enabled = true, Folders = [picked] });
+			await index.RefreshAsync();
+
+			Volatile.Write(ref isBlocking, true);
+			var scan = Task.Run(() => index.RefreshAsync());
+			try
+			{
+				Assert.IsTrue(scanning.Wait(TimeSpan.FromSeconds(10)));
+
+				var service = new PosixFileSearchService(new PosixFileSystemEnumerator(), index);
+				var options = new FileSearchOptions { AllowStaleIndex = false, Timeout = TimeSpan.FromSeconds(10) };
+				CollectionAssert.AreEqual(new[] { "other-report.txt" }, await SearchAsync(service, Path.Combine(_root, "unpicked"), "report", options));
+				CollectionAssert.AreEqual(new[] { "Report.TXT", "sub/deep/deep-report.txt" }, await SearchAsync(service, picked, "report", options));
+			}
+			finally
+			{
+				Volatile.Write(ref isBlocking, false);
+				blocked.Set();
+				await scan;
+			}
+		}
+
+		[TestMethod]
+		public async Task FullSearch_WaitsForAScanThatEndsSoon()
+		{
+			var picked = Path.Combine(_root, "picked");
+			using var blocked = new ManualResetEventSlim();
+			using var scanning = new ManualResetEventSlim();
+			var isBlocking = false;
+			using var index = new PosixFileNameIndex(() =>
+			{
+				if (Volatile.Read(ref isBlocking))
+				{
+					scanning.Set();
+					blocked.Wait();
+				}
+
+				return _indexPath;
+			}, PosixFileNameIndex.DefaultMaxEntries, _mountInfoPath);
+			index.Configure(new FileNameIndexOptions { Enabled = true, Folders = [picked] });
+			await index.RefreshAsync();
+
+			Volatile.Write(ref isBlocking, true);
+			var scan = Task.Run(() => index.RefreshAsync());
+			try
+			{
+				Assert.IsTrue(scanning.Wait(TimeSpan.FromSeconds(10)));
+				var refresh = index.RefreshFolderAsync(picked, CancellationToken.None);
+				Assert.IsFalse(refresh.IsCompleted);
+
+				Volatile.Write(ref isBlocking, false);
+				blocked.Set();
+				Assert.IsTrue(await refresh);
+			}
+			finally
+			{
+				blocked.Set();
+				await scan;
+			}
+		}
+
+		[TestMethod]
+		public async Task Refresh_FollowsFoldersAddedRenamedAndRemoved()
+		{
+			var picked = Path.Combine(_root, "picked");
+			using var index = CreateIndex();
+			var service = new PosixFileSearchService(new PosixFileSystemEnumerator(), index);
+			var options = new FileSearchOptions { AllowStaleIndex = true };
+			index.Configure(new FileNameIndexOptions { Enabled = true, Folders = [picked] });
+			await index.RefreshAsync();
+
+			Directory.Move(Path.Combine(picked, "sub", "deep"), Path.Combine(picked, "sub", "moved"));
+			Directory.CreateDirectory(Path.Combine(picked, "added"));
+			File.WriteAllText(Path.Combine(picked, "added", "new-report.txt"), string.Empty);
+			await index.RefreshAsync();
+			CollectionAssert.AreEqual(new[] { "Report.TXT", "added/new-report.txt", "sub/moved/deep-report.txt" }, await SearchAsync(service, picked, "report", options));
+			Assert.AreEqual(7, index.Status.Entries);
+
+			// Through the full search, which refreshes only the searched folder
+			Directory.Delete(Path.Combine(picked, "sub", "moved"), recursive: true);
+			CollectionAssert.AreEqual(Array.Empty<string>(), await SearchAsync(service, Path.Combine(picked, "sub"), "report"));
+			CollectionAssert.AreEqual(new[] { "Report.TXT", "added/new-report.txt" }, await SearchAsync(service, picked, "report", options));
+			Assert.AreEqual(5, index.Status.Entries);
+		}
+
+		[TestMethod]
 		public async Task PersistenceAndDelete_SavesWithPrivateModeReloadsAndDeletes()
 		{
 			var picked = Path.Combine(_root, "picked");

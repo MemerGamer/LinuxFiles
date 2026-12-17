@@ -610,7 +610,7 @@ namespace Files.App.ViewModels.UserControls
 			path = address;
 			var isFtp = FtpHelpers.IsFtpPath(path);
 			var normalizedInput = NormalizePathInput(path, isFtp);
-			if (currentPath is not null && currentPath.Equals(normalizedInput, StringComparison.OrdinalIgnoreCase) ||
+			if (currentPath is not null && FilePathComparison.AreSame(currentPath, normalizedInput) ||
 				string.IsNullOrWhiteSpace(normalizedInput))
 				return true;
 
@@ -640,7 +640,7 @@ namespace Files.App.ViewModels.UserControls
 			else
 			{
 				normalizedInput = StorageFileExtensions.GetResolvedPath(normalizedInput, isFtp);
-				if (currentPath is not null && currentPath.Equals(normalizedInput, StringComparison.OrdinalIgnoreCase))
+				if (currentPath is not null && FilePathComparison.AreSame(currentPath, normalizedInput))
 					return true;
 
 				var item = await FilesystemTasks.Wrap(() => DriveHelpers.GetRootFromPathAsync(normalizedInput));

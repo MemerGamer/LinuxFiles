@@ -70,7 +70,11 @@ namespace Files.App.Data.Items
 		public bool IsHidden
 		{
 			get => _IsHidden;
-			set => SetProperty(ref _IsHidden, value);
+			set
+			{
+				if (SetProperty(ref _IsHidden, value))
+					UpdateVisibility();
+			}
 		}
 
 		private double _NormalMinLength = 50;
@@ -108,13 +112,11 @@ namespace Files.App.Data.Items
 		public void Hide()
 		{
 			IsHidden = true;
-			UpdateVisibility();
 		}
 
 		public void Show()
 		{
 			IsHidden = false;
-			UpdateVisibility();
 		}
 
 		private void UpdateVisibility()

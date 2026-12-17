@@ -28,6 +28,12 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.0-alpha17" date="2026-12-17" type="development">
+      <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha17</url>
+      <description>
+        <p>Properties shows previous versions of files and folders from storage snapshots. Name searches can use an optional index, which is off by default. Dragging files to another drive now copies them instead of moving them. Names that differ only in upper and lower case are treated as different items. Includes fixes from upstream Files for a freeze in very large folders and a memory leak.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha16" date="2026-12-12" type="development">
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha16</url>
       <description>

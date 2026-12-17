@@ -150,6 +150,21 @@ namespace Files.App.Helpers
 		}
 
 		/// <summary>
+		/// Loads what the sidebar of a file chooser window needs (Quick Access, libraries, tags). No update check, release notes or database work.
+		/// </summary>
+		public static async Task InitializePickerComponentsAsync()
+		{
+			var generalSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>().GeneralSettingsService;
+			await Task.Run(async () =>
+			{
+				await Task.WhenAll(
+					App.QuickAccessManager.InitializeAsync(),
+					App.LibraryManager.UpdateLibrariesAsync(),
+					generalSettingsService.ShowFileTagsSection ? App.FileTagsManager.UpdateFileTagsAsync() : Task.CompletedTask);
+			});
+		}
+
+		/// <summary>
 		/// Checks application updates and download if available.
 		/// </summary>
 		public static async Task CheckAppUpdate()
@@ -425,6 +440,9 @@ namespace Files.App.Helpers
 
 			// Conditional DI
 				services.AddSingleton<IUpdateService, DummyUpdateService>();
+
+			// A file chooser window (own process) must not be able to launch anything
+			Files.App.Utils.FileChooser.PickerSession.ConfigureServices(services);
 
 			return services.BuildServiceProvider();
 		}

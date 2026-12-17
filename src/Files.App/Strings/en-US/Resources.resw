@@ -5269,4 +5269,49 @@
   <data name="FileNameIndexStatusNotIndexed" xml:space="preserve">
     <value>Not indexed: {0}</value>
   </data>
+  <data name="FileChooserTitleOpen" xml:space="preserve">
+    <value>Open File</value>
+  </data>
+  <data name="FileChooserTitleFolder" xml:space="preserve">
+    <value>Select Folder</value>
+  </data>
+  <data name="FileChooserTitleSave" xml:space="preserve">
+    <value>Save File</value>
+  </data>
+  <data name="FileChooserAcceptOpen" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="FileChooserAcceptSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="FileChooserAcceptSelect" xml:space="preserve">
+    <value>Select</value>
+  </data>
+  <data name="FileChooserNameLabel" xml:space="preserve">
+    <value>Name:</value>
+  </data>
+  <data name="FileChooserRequestedBy" xml:space="preserve">
+    <value>Requested by {0}</value>
+  </data>
+  <data name="FileChooserChooseFile" xml:space="preserve">
+    <value>Choose a file first.</value>
+  </data>
+  <data name="FileChooserChooseFolder" xml:space="preserve">
+    <value>Choose a folder first.</value>
+  </data>
+  <data name="FileChooserEnterName" xml:space="preserve">
+    <value>Enter a file name.</value>
+  </data>
+  <data name="FileChooserSingleItemOnly" xml:space="preserve">
+    <value>Only one item can be chosen here.</value>
+  </data>
+  <data name="FileChooserReplaceTitle" xml:space="preserve">
+    <value>Replace file?</value>
+  </data>
+  <data name="FileChooserReplaceText" xml:space="preserve">
+    <value>"{0}" already exists. Saving replaces its contents.</value>
+  </data>
+  <data name="FileChooserReplaceButton" xml:space="preserve">
+    <value>Replace</value>
+  </data>
 </root>

@@ -20,7 +20,32 @@ namespace Files.App
 		internal static LinuxSingleInstanceService? SingleInstance { get; private set; }
 
 		private static bool TryRunPlatformHelper(string[] args, out int exitCode)
-			=> Files.Platform.Linux.Previews.HtmlSnapshotHelper.TryRunHelper(args, out exitCode);
+			=> Files.Platform.Linux.Previews.HtmlSnapshotHelper.TryRunHelper(args, out exitCode)
+				|| Files.Platform.Linux.FileChooser.FileChooserServiceHost.TryRunHelper(args, out exitCode);
+
+		/// <summary>
+		/// Turns this process into a file chooser window when started as <c>--file-chooser-picker</c>. The request arrives as JSON on standard
+		/// input and the one answer goes to the original standard output, so everything else printed in this process is redirected to standard
+		/// error. Returns false (with an exit code) when the request cannot be read.
+		/// </summary>
+		private static bool TryPreparePickerMode(string[] args, out int exitCode)
+		{
+			exitCode = 0;
+			if (args.Length != 1 || args[0] != Files.Platform.Linux.FileChooser.PortalPickerProtocol.PickerSwitch)
+				return true;
+
+			if (!Files.Platform.Linux.FileChooser.PortalPickerProtocol.TryReadRequest(Console.In, out var request))
+			{
+				Console.Error.WriteLine("[Files] The file chooser request could not be read.");
+				exitCode = 3;
+				return false;
+			}
+
+			var answer = Console.OpenStandardOutput();
+			Console.SetOut(Console.Error);
+			Utils.FileChooser.PickerSession.Begin(request, answer);
+			return true;
+		}
 
 		/// <summary>
 		/// Applies the root startup environment. Returns false when the process must not continue.
@@ -65,7 +90,8 @@ namespace Files.App
 			// Root-mode launches use a separate process so they never change or forward into an ordinary window.
 			// Ordinary second launches forward through D-Bus (socket fallback).
 			// FILES_NO_SINGLE_INSTANCE=1 skips this (for running several instances side by side while developing).
-			var noSingleInstance = !RootActionsAvailability.Mode.UseSingleInstance || Environment.GetEnvironmentVariable("FILES_NO_SINGLE_INSTANCE") == "1";
+			// A file chooser window is its own process and never talks to the running app.
+			var noSingleInstance = Utils.FileChooser.PickerSession.IsActive || !RootActionsAvailability.Mode.UseSingleInstance || Environment.GetEnvironmentVariable("FILES_NO_SINGLE_INSTANCE") == "1";
 
 			// Keep the flag from leaking into apps and terminals launched from this instance
 			Environment.SetEnvironmentVariable("FILES_NO_SINGLE_INSTANCE", null);

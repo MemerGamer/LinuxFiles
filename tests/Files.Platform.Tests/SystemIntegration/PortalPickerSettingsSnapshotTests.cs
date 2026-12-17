@@ -91,6 +91,36 @@ namespace Files.Platform.Tests.SystemIntegration
 		}
 
 		[TestMethod]
+		public void StaleCleanupSkipsADirectoryOthersCanWriteTo()
+		{
+			var parent = NewDirectory();
+			try
+			{
+				var snapshot = PortalPickerSettingsSnapshot.Create("/nonexistent", parent);
+				File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
+
+				PortalPickerSettingsSnapshot.DeleteStale(parent, TimeSpan.FromSeconds(-1));
+				Assert.IsTrue(Directory.Exists(snapshot.Path), "a world-writable parent is never cleaned");
+
+				File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+				PortalPickerSettingsSnapshot.DeleteStale(parent, TimeSpan.FromSeconds(-1));
+				Assert.IsFalse(Directory.Exists(snapshot.Path));
+			}
+			finally
+			{
+				Directory.Delete(parent, true);
+			}
+		}
+
+		[TestMethod]
+		public void PrivateParentIsNeverASharedDirectory()
+		{
+			var parent = PortalPickerSettingsSnapshot.GetPrivateParent();
+			Assert.AreNotEqual("/tmp", parent);
+			Assert.AreEqual(UnixFileMode.None, File.GetUnixFileMode(parent) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite));
+		}
+
+		[TestMethod]
 		public void ConfigDirectoryVariableReplacesTheSettingsBase()
 		{
 			var paths = new LinuxAppDataPaths(name => name switch

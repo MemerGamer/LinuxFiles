@@ -41,7 +41,7 @@ namespace Files.Platform.Linux.FileChooser
 		public static async Task<int> RunAsync(FileChooserServiceOptions options, CancellationToken cancellationToken = default)
 		{
 			// A picker that was killed together with its service can leave its settings copy behind.
-			PortalPickerSettingsSnapshot.DeleteStale(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime && System.IO.Directory.Exists(runtime) ? runtime : System.IO.Path.GetTempPath(), TimeSpan.FromHours(1));
+			PortalPickerSettingsSnapshot.DeleteStale(PortalPickerSettingsSnapshot.GetPrivateParent(), TimeSpan.FromHours(1));
 
 			await using var service = new FileChooserService(options);
 			if (!await service.StartAsync().ConfigureAwait(false))

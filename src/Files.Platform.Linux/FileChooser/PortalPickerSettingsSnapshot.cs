@@ -52,21 +52,36 @@ namespace Files.Platform.Linux.FileChooser
 			return snapshot;
 		}
 
-		/// <summary>Creates a snapshot of the current user's settings in the runtime directory (or the temporary directory).</summary>
-		public static PortalPickerSettingsSnapshot CreateForCurrentUser()
+		/// <summary>
+		/// Gets the directory that holds snapshots: <c>$XDG_RUNTIME_DIR</c> when it is a private directory of the user, otherwise the
+		/// app's own cache directory. Never a shared directory such as <c>/tmp</c>, so other users cannot plant or swap anything there.
+		/// </summary>
+		public static string GetPrivateParent()
 		{
 			var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-			var parent = !string.IsNullOrEmpty(runtime) && System.IO.Path.IsPathRooted(runtime) && Directory.Exists(runtime)
-				? runtime
-				: System.IO.Path.GetTempPath();
-			return Create(new LinuxAppDataPaths().ConfigDirectory, parent);
+			if (!string.IsNullOrEmpty(runtime) && System.IO.Path.IsPathRooted(runtime) && IsPrivate(runtime))
+				return runtime;
+
+			var cache = new LinuxAppDataPaths().CacheDirectory;
+			Directory.CreateDirectory(cache, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			return cache;
 		}
 
-		/// <summary>Deletes snapshots that a killed service left behind (older than <paramref name="age"/>).</summary>
+		/// <summary>Creates a snapshot of the current user's settings in <see cref="GetPrivateParent"/>.</summary>
+		public static PortalPickerSettingsSnapshot CreateForCurrentUser()
+			=> Create(new LinuxAppDataPaths().ConfigDirectory, GetPrivateParent());
+
+		/// <summary>
+		/// Deletes snapshots that a killed service left behind (older than <paramref name="age"/>). Only runs in a private parent
+		/// (see <see cref="GetPrivateParent"/>): a directory other users can write to is never searched.
+		/// </summary>
 		public static void DeleteStale(string temporaryParent, TimeSpan age)
 		{
 			try
 			{
+				if (!IsPrivate(temporaryParent))
+					return;
+
 				foreach (var directory in Directory.EnumerateDirectories(temporaryParent, DirectoryPrefix + "*"))
 				{
 					var info = new DirectoryInfo(directory);
@@ -76,6 +91,21 @@ namespace Files.Platform.Linux.FileChooser
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
+			}
+		}
+
+		// Nobody but the owner may create or rename entries in the directory.
+		private static bool IsPrivate(string directory)
+		{
+			try
+			{
+				var info = new DirectoryInfo(directory);
+				return info.Exists && info.LinkTarget is null &&
+					(File.GetUnixFileMode(directory) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0;
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				return false;
 			}
 		}
 

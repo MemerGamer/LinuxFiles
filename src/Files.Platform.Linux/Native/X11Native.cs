@@ -30,6 +30,7 @@ namespace Files.Platform.Linux.Native
 
 		public const int ShiftMask = 1;
 		public const int ControlMask = 4;
+		public const int Mod1Mask = 8;
 		public const int Button1Mask = 1 << 8;
 
 		[LibraryImport(LibX11)]

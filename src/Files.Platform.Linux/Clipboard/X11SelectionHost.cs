@@ -73,6 +73,7 @@ namespace Files.Platform.Linux.Clipboard
 
 		private ClipboardFileList? _clipboardContent;
 		private DragSession? _drag;
+		private volatile int _heldMask;
 
 		/// <summary>Raised on the host thread when another application takes the clipboard over.</summary>
 		public event EventHandler? ClipboardOwnerLost;
@@ -237,6 +238,23 @@ namespace Files.Platform.Linux.Clipboard
 			var uriList = Fetch(ClipboardFormats.UriList);
 			return uriList is null ? null : ClipboardFormats.Combine(null, uriList, Fetch(ClipboardFormats.KdeCutSelection));
 		});
+
+		/// <summary>
+		/// Gets the modifier keys held at the last look at the pointer of a drag that is running; none after the drag ended.
+		/// </summary>
+		public FileDragModifiers HeldModifiers
+		{
+			get
+			{
+				if (_drag is null)
+					return FileDragModifiers.None;
+
+				var mask = _heldMask;
+				return ((mask & X11Native.ControlMask) != 0 ? FileDragModifiers.Control : FileDragModifiers.None) |
+					((mask & X11Native.ShiftMask) != 0 ? FileDragModifiers.Shift : FileDragModifiers.None) |
+					((mask & X11Native.Mod1Mask) != 0 ? FileDragModifiers.Alt : FileDragModifiers.None);
+			}
+		}
 
 		/// <summary>
 		/// Runs an XDND drag from the current pointer position until the primary button is released.
@@ -711,6 +729,7 @@ namespace Files.Platform.Linux.Clipboard
 			uint mask;
 			X11Native.XQueryPointer(_display, _root, &root, &child, &rootX, &rootY, &winX, &winY, &mask);
 
+			_heldMask = (int)mask;
 			var down = (mask & X11Native.Button1Mask) != 0;
 			if (!drag.ButtonSeen)
 			{

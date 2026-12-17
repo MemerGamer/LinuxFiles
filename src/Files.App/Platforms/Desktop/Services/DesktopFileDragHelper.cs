@@ -5,7 +5,9 @@ using Files.App.Controls.DragDrop;
 using Files.Platform.Abstractions.Clipboard;
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.Threading;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.DataTransfer.DragDrop;
 
 namespace Files.App.Services.Desktop
 {
@@ -124,6 +126,7 @@ namespace Files.App.Services.Desktop
 			if (existing.Count == 0)
 				return;
 
+			Volatile.Write(ref s_activeDragPaths, existing);
 			_ = DragAsync(source, existing);
 
 			static async Task DragAsync(IFileDragSource source, List<string> existing)
@@ -136,6 +139,32 @@ namespace Files.App.Services.Desktop
 				{
 					App.Logger?.LogWarning(ex, "Dragging files to another application failed.");
 				}
+				finally
+				{
+					// Only the drag that set the list may clear it
+					Interlocked.CompareExchange(ref s_activeDragPaths, null, existing);
+				}
+			}
+		}
+
+		private static List<string>? s_activeDragPaths;
+
+		/// <summary>
+		/// Gets the paths of the drag that this process started with the X11 drag source, or null when no such drag is running.
+		/// On X11 such a drag also arrives at Files' own window, as a drop from another application (the framework has no drag
+		/// inside a window), so the drop is recognised and its items are taken from this list.
+		/// </summary>
+		public static IReadOnlyList<string>? ActiveDragPaths => Volatile.Read(ref s_activeDragPaths);
+
+		/// <summary>
+		/// Gets the modifier keys held during a drag started in this window, which reaches its drop targets without them.
+		/// </summary>
+		public static DragDropModifiers HeldModifiers
+		{
+			get
+			{
+				var held = DragSource?.HeldModifiers ?? FileDragModifiers.None;
+				return FileDragActions.ModifiersFromKeys(held.HasFlag(FileDragModifiers.Control), held.HasFlag(FileDragModifiers.Shift), held.HasFlag(FileDragModifiers.Alt));
 			}
 		}
 

@@ -108,24 +108,25 @@ namespace Files.Platform.Posix.Native
 			try
 			{
 				const uint mask = StatxType | StatxMode | StatxUid | StatxMtime | StatxCtime | StatxSize | StatxIno | StatxMountId | StatxNlink;
-				if (!TryStatx(dirfd, path, flags, mask, out var buffer, out errno))
+				Span<byte> buffer = stackalloc byte[StatxBufferSize];
+				if (!TryStatx(dirfd, path, flags, mask, buffer, out errno))
 					return false;
 
-				var returned = BitConverter.ToUInt32(buffer, 0);
+				var returned = BitConverter.ToUInt32(buffer);
 				const uint required = StatxType | StatxMode | StatxUid;
 				if ((returned & required) != required)
 					return false;
 
-				var size = (returned & StatxSize) != 0 ? BitConverter.ToUInt64(buffer, 40) : 0;
-				var seconds = (returned & StatxMtime) != 0 ? BitConverter.ToInt64(buffer, 112) : 0;
-				var nanos = (returned & StatxMtime) != 0 ? BitConverter.ToUInt32(buffer, 120) : 0;
+				var size = (returned & StatxSize) != 0 ? BitConverter.ToUInt64(buffer[40..]) : 0;
+				var seconds = (returned & StatxMtime) != 0 ? BitConverter.ToInt64(buffer[112..]) : 0;
+				var nanos = (returned & StatxMtime) != 0 ? BitConverter.ToUInt32(buffer[120..]) : 0;
 
-				stat = new PosixStat(BitConverter.ToUInt16(buffer, 28), size, BitConverter.ToUInt32(buffer, 20), seconds, nanos,
-					(returned & StatxIno) != 0 ? BitConverter.ToUInt64(buffer, 32) : 0, BitConverter.ToUInt32(buffer, 136), BitConverter.ToUInt32(buffer, 140),
-					(returned & StatxMountId) != 0 ? BitConverter.ToUInt64(buffer, 144) : null,
-					(returned & StatxCtime) != 0 ? BitConverter.ToInt64(buffer, 96) : 0,
-					(returned & StatxCtime) != 0 ? BitConverter.ToUInt32(buffer, 104) : 0,
-					(returned & StatxNlink) != 0 ? BitConverter.ToUInt32(buffer, 16) : 0);
+				stat = new PosixStat(BitConverter.ToUInt16(buffer[28..]), size, BitConverter.ToUInt32(buffer[20..]), seconds, nanos,
+					(returned & StatxIno) != 0 ? BitConverter.ToUInt64(buffer[32..]) : 0, BitConverter.ToUInt32(buffer[136..]), BitConverter.ToUInt32(buffer[140..]),
+					(returned & StatxMountId) != 0 ? BitConverter.ToUInt64(buffer[144..]) : null,
+					(returned & StatxCtime) != 0 ? BitConverter.ToInt64(buffer[96..]) : 0,
+					(returned & StatxCtime) != 0 ? BitConverter.ToUInt32(buffer[104..]) : 0,
+					(returned & StatxNlink) != 0 ? BitConverter.ToUInt32(buffer[16..]) : 0);
 				return true;
 			}
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
@@ -136,9 +137,10 @@ namespace Files.Platform.Posix.Native
 
 		internal const ulong StatxAttrMountRoot = 0x2000;
 
-		private static bool TryStatx(int dirfd, string path, int flags, uint mask, out byte[] buffer, out int errno)
+		private static bool TryStatx(int dirfd, string path, int flags, uint mask, Span<byte> buffer, out int errno)
 		{
-			buffer = new byte[StatxBufferSize];
+			ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, StatxBufferSize);
+			buffer.Clear();
 			errno = 0;
 			fixed (byte* p = buffer)
 			{
@@ -164,13 +166,14 @@ namespace Files.Platform.Posix.Native
 
 			try
 			{
-				if (!TryStatx(dirfd, path, flags, StatxType | StatxMountId, out var buffer, out _))
+				Span<byte> buffer = stackalloc byte[StatxBufferSize];
+				if (!TryStatx(dirfd, path, flags, StatxType | StatxMountId, buffer, out _))
 					return false;
 
-				var returned = BitConverter.ToUInt32(buffer, 0);
+				var returned = BitConverter.ToUInt32(buffer);
 				var mntValid = (returned & StatxMountId) != 0;
-				info = new MountInfo(BitConverter.ToUInt64(buffer, 8), BitConverter.ToUInt64(buffer, 56),
-					mntValid, mntValid ? BitConverter.ToUInt64(buffer, 144) : 0, BitConverter.ToUInt32(buffer, 136), BitConverter.ToUInt32(buffer, 140));
+				info = new MountInfo(BitConverter.ToUInt64(buffer[8..]), BitConverter.ToUInt64(buffer[56..]),
+					mntValid, mntValid ? BitConverter.ToUInt64(buffer[144..]) : 0, BitConverter.ToUInt32(buffer[136..]), BitConverter.ToUInt32(buffer[140..]));
 				return true;
 			}
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)

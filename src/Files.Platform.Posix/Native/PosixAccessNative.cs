@@ -83,10 +83,11 @@ namespace Files.Platform.Posix.Native
 		{
 			const uint statxGroup = 0x10;
 			group = 0;
-			if (!TryStatx(fd, string.Empty, AtEmptyPath, statxGroup, out var buffer, out _) || (BitConverter.ToUInt32(buffer, 0) & statxGroup) == 0)
+			Span<byte> buffer = stackalloc byte[StatxBufferSize];
+			if (!TryStatx(fd, string.Empty, AtEmptyPath, statxGroup, buffer, out _) || (BitConverter.ToUInt32(buffer) & statxGroup) == 0)
 				return false;
 
-			group = BitConverter.ToUInt32(buffer, 24);
+			group = BitConverter.ToUInt32(buffer[24..]);
 			return true;
 		}
 

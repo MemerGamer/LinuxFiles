@@ -45,6 +45,11 @@ package() {
   # The launcher finds /usr/lib/linuxfiles/Files.dll on its own.
   install -Dm755 packaging/linux/files "$pkgdir/usr/bin/files"
 
+  # Off by default: the portal only uses it when portals.conf selects it (docs/linux-port/file-chooser-portal.md).
+  install -Dm644 packaging/linux/linuxfiles.portal "$pkgdir/usr/share/xdg-desktop-portal/portals/linuxfiles.portal"
+  install -Dm644 packaging/linux/org.freedesktop.impl.portal.desktop.linuxfiles.service \
+    "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service"
+
   install -Dm644 "packaging/linux/$id.desktop" "$pkgdir/usr/share/applications/$id.desktop"
   install -Dm644 "packaging/linux/$id.metainfo.xml" "$pkgdir/usr/share/metainfo/$id.metainfo.xml"
   for s in 16 24 32 48 64 128 256 512; do

@@ -1,0 +1,117 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Runs the real file chooser window (the xdg-desktop-portal backend) on a private Xvfb display with a throwaway
+# home and a private D-Bus session. scripts/linux/picker-scenarios.sh starts `files --file-chooser-service` and calls
+# OpenFile / SaveFile / SaveFiles with gdbus; this workflow takes a screenshot of each window and then cancels it.
+# Never uses a real display, the real session bus or any portal.
+
+name: File chooser window (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'linux/file-picker-portal'
+      - 'picker/**'
+    paths:
+      - 'src/Files.App/**'
+      - 'src/Files.Platform.Linux/FileChooser/**'
+      - 'scripts/linux/picker-scenarios.sh'
+      - '.github/workflows/file-chooser-picker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: file-chooser-picker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  picker-window:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Install headless dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus libglib2.0-bin xdotool libgl1 libgl1-mesa-dri
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-picker-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.App (Debug desktop)
+      run: dotnet build src/Files.App/Files.App.csproj -f net10.0-desktop -m:1 /nodeReuse:false
+
+    - name: Run the portal scenarios
+      run: |
+        mkdir -p /tmp/lf-picker/tools
+        cat > /tmp/lf-picker/tools/actions.txt <<'ACTIONS'
+        sleep 30
+        focus
+        shot picker-1-open
+        key Escape
+        sleep 25
+        focus
+        shot picker-2-multiple
+        key Escape
+        sleep 25
+        focus
+        shot picker-3-folder
+        key Escape
+        sleep 25
+        focus
+        shot picker-4-save
+        key Escape
+        sleep 25
+        focus
+        shot picker-5-save-files
+        key Escape
+        sleep 8
+        ACTIONS
+        sed -i 's/^        //' /tmp/lf-picker/tools/actions.txt
+        # Ubuntu's ffmpeg reads from the inherited stdin (the actions file) unless told not to.
+        sed -i 's/ffmpeg -loglevel error/ffmpeg -nostdin -loglevel error/' scripts/linux/headless-run.sh
+        export FILES_BIN="$PWD/src/Files.App/bin/Debug/net10.0-desktop"
+        FILES_EXEC="$PWD/scripts/linux/picker-scenarios.sh" \
+          nice -n 19 scripts/linux/headless-run.sh -s 5 \
+          -o /tmp/lf-picker/out -a /tmp/lf-picker/tools/actions.txt
+
+    - name: Show the portal replies
+      if: always()
+      run: |
+        cat /tmp/lf-picker/out/portal-results.txt || true
+        echo ---; tail -n 40 /tmp/lf-picker/out/service.log || true
+        echo ---; tail -n 60 /tmp/lf-picker/out/app.log || true
+
+    - name: Check the replies
+      run: |
+        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 5 || { echo '::error::expected five user-cancelled (response 1) replies'; exit 1; }
+
+    - name: Upload screenshots and logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: file-chooser-picker
+        path: |
+          /tmp/lf-picker/out/*.png
+          /tmp/lf-picker/out/portal-results.txt
+          /tmp/lf-picker/out/service.log
+          /tmp/lf-picker/out/app.log

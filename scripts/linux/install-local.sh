@@ -56,6 +56,15 @@ PYTHON
 
 install -Dm644 "$root/packaging/linux/$app_id.metainfo.xml" "$share/metainfo/$app_id.metainfo.xml"
 
+# File chooser portal backend (off by default: portals.conf has to select it, see docs/linux-port/file-chooser-portal.md)
+portal_service=org.freedesktop.impl.portal.desktop.linuxfiles
+install -Dm644 "$root/packaging/linux/linuxfiles.portal" "$share/xdg-desktop-portal/portals/linuxfiles.portal"
+install -d "$share/dbus-1/services"
+while IFS= read -r line; do
+  [[ "$line" == Exec=/usr/bin/files* ]] && line="Exec=$prefix/bin/files${line#Exec=/usr/bin/files}"
+  printf '%s\n' "$line"
+done <"$root/packaging/linux/$portal_service.service" >"$share/dbus-1/services/$portal_service.service"
+
 for icon in "$root"/packaging/linux/icons/hicolor/*/apps/"$app_id.png"; do
   size="$(basename "$(dirname "$(dirname "$icon")")")"
   install -Dm644 "$icon" "$share/icons/hicolor/$size/apps/$app_id.png"

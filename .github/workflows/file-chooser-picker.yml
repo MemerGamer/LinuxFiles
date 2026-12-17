@@ -113,6 +113,9 @@ jobs:
         sleep 10
         focus
         shot picker-6-escape
+        # Longer than the service waits for a picker that shows no window (90 s): an open window must stay.
+        sleep 100
+        shot picker-6b-still-open
         key Escape
         sleep 8
         search --sync --onlyvisible --class Files

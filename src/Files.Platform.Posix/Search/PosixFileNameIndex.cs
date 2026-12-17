@@ -6,6 +6,7 @@ using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.Native;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -232,30 +233,37 @@ namespace Files.Platform.Posix.Search
 			return Find(data, root, pattern, options, cancellationToken);
 		}
 
-		/// <summary>Brings the folder and everything below it up to date, so that a full search misses nothing.</summary>
-		internal async Task RefreshFolderAsync(string rootPath, CancellationToken cancellationToken)
+		/// <summary>
+		/// Brings the folder and everything below it up to date, so that a full search misses nothing. Returns <see langword="false"/> when
+		/// the index cannot promise that, so that the caller walks the disk: the folder is not indexed, a scan is running, or scans leave
+		/// out a mount below the folder.
+		/// </summary>
+		internal async Task<bool> RefreshFolderAsync(string rootPath, CancellationToken cancellationToken)
 		{
 			var root = Normalize(rootPath);
-			if (root is null)
-				return;
+			if (root is null || !IsIndexed(root, out _))
+				return false;
 
-			await _scanGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+			// A scan of a large tree can take longer than the search is allowed to
+			if (!await _scanGate.WaitAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
+				return false;
+
 			try
 			{
-				await Task.Run(() =>
+				return await Task.Run(() =>
 				{
-					IndexData? data;
-					lock (_stateLock)
-						data = _data;
+					if (!IsIndexed(root, out var data))
+						return false;
 
-					if (data is null || !data.Folders.ContainsKey(root))
-						return;
+					var mounts = LoadMounts();
+					var prefix = root.EndsWith('/') ? root : root + "/";
+					if (mounts.Any(x => x.Key.StartsWith(prefix, StringComparison.Ordinal) && IsSkippedFileSystem(x.Value)))
+						return false;
 
 					var folders = new Dictionary<string, Folder>(data.Folders, StringComparer.Ordinal);
 					var seen = new Dictionary<string, Folder>(StringComparer.Ordinal);
 					var entries = 0L;
-					var complete = ScanTree(root, data.IncludeHidden, data.Folders, seen, ref entries, LoadMounts(), cancellationToken);
-					var prefix = root.EndsWith('/') ? root : root + "/";
+					var complete = ScanTree(root, data.IncludeHidden, data.Folders, seen, ref entries, mounts, cancellationToken);
 					foreach (var path in data.Folders.Keys.Where(x => x == root || x.StartsWith(prefix, StringComparison.Ordinal)))
 						folders.Remove(path);
 					if (complete)
@@ -265,12 +273,21 @@ namespace Files.Platform.Posix.Search
 					}
 
 					Publish(data, new IndexData(data.IncludeHidden, folders));
+					return complete;
 				}, cancellationToken).ConfigureAwait(false);
 			}
 			finally
 			{
 				_scanGate.Release();
 			}
+		}
+
+		private bool IsIndexed(string root, [NotNullWhen(true)] out IndexData? data)
+		{
+			lock (_stateLock)
+				data = _data;
+
+			return data is not null && data.Folders.ContainsKey(root);
 		}
 
 		private void Publish(IndexData previous, IndexData next)

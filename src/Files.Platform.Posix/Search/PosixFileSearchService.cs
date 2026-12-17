@@ -83,11 +83,12 @@ namespace Files.Platform.Posix.Search
 
 			if (_index is not null && !options.SearchContent)
 			{
-				if (!options.AllowStaleIndex)
+				var usable = options.AllowStaleIndex;
+				if (!usable)
 				{
 					try
 					{
-						await _index.RefreshFolderAsync(rootPath, token).ConfigureAwait(false);
+						usable = await _index.RefreshFolderAsync(rootPath, token).ConfigureAwait(false);
 					}
 					catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
 					{
@@ -95,7 +96,7 @@ namespace Files.Platform.Posix.Search
 					}
 				}
 
-				if (_index.TryFind(rootPath, pattern, options, token) is { } candidates)
+				if (usable && _index.TryFind(rootPath, pattern, options, token) is { } candidates)
 				{
 					using var candidateEnumerator = candidates.GetEnumerator();
 					while (true)

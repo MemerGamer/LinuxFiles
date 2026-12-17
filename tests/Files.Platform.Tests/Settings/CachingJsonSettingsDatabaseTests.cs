@@ -182,6 +182,27 @@ namespace Files.Platform.Tests.Settings
 		}
 
 		[TestMethod]
+		public void CorruptFileAtStart_IsKeptBeforeTheNextSaveReplacesIt()
+		{
+			const string damaged = "{\"hidden\":true,\"sort\":4,}}";
+			File.WriteAllText(SettingsPath, damaged);
+			var database = CreateDatabase();
+			Assert.IsFalse(database.GetValue<bool>("hidden"));
+			Assert.IsTrue(database.SetValue("extensions", true));
+			Assert.IsTrue(ReadSettings().GetProperty("extensions").GetBoolean());
+			Assert.AreEqual(damaged, File.ReadAllText(SettingsPath + ".damaged"));
+		}
+
+		[TestMethod]
+		public void EmptyFile_LeavesNoDamagedCopy()
+		{
+			File.WriteAllText(SettingsPath, string.Empty);
+			var database = CreateDatabase();
+			Assert.IsTrue(database.SetValue("extensions", true));
+			Assert.IsFalse(File.Exists(SettingsPath + ".damaged"));
+		}
+
+		[TestMethod]
 		public void WriteLock_UsesPrivateLockFile()
 		{
 			Assert.IsTrue(CreateDatabase().SetValue("hidden", true));
@@ -223,6 +244,7 @@ namespace Files.Platform.Tests.Settings
 			public bool CreateFile(string path) => inner.CreateFile(path);
 			public string ReadFromFile() => inner.ReadFromFile();
 			public bool WriteToFile(string text) => !FailWrites && inner.WriteToFile(text);
+			public void KeepDamagedCopy() => inner.KeepDamagedCopy();
 			public bool WithWriteLock(Func<bool> writeSettings) => inner.WithWriteLock(writeSettings);
 		}
 	}

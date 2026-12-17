@@ -167,7 +167,7 @@ namespace Files.App.ViewModels.UserControls
 		// Checks the boundary character directly instead of building "nodePath + sep" and calling StartsWith on the allocated string — saves one allocation per call inside the recursive walk.
 		private static bool PathIsAncestorOrMatch(string? nodePath, string targetPath)
 		{
-			if (string.IsNullOrEmpty(nodePath) || !targetPath.StartsWith(nodePath, StringComparison.OrdinalIgnoreCase))
+			if (string.IsNullOrEmpty(nodePath) || !targetPath.StartsWith(nodePath, FilePathComparison.Comparison))
 				return false;
 			if (targetPath.Length == nodePath.Length)
 				return true;

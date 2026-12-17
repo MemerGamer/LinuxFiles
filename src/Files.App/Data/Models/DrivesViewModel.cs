@@ -52,7 +52,7 @@ namespace Files.App.Data.Models
 
 		private async void Watcher_DeviceModified(object? sender, string e)
 		{
-			var matchingDriveEjected = Drives.FirstOrDefault(x => Path.GetFullPath(x.Id).Equals(Path.GetFullPath(e), StringComparison.OrdinalIgnoreCase));
+			var matchingDriveEjected = Drives.FirstOrDefault(x => FilePathComparison.AreSame(Path.GetFullPath(x.Id), Path.GetFullPath(e)));
 			if (matchingDriveEjected != null)
 				await removableDrivesService.UpdateDrivePropertiesAsync(matchingDriveEjected);
 		}
@@ -66,7 +66,7 @@ namespace Files.App.Data.Models
 				// or a device interface ID, so match on either.
 				var drive = Drives.FirstOrDefault(x =>
 					(x as DriveItem)?.DeviceID == e ||
-					x.Id.TrimEnd('\\').Equals(e.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+					FilePathComparison.AreSame(x.Id.TrimEnd('\\'), e.TrimEnd('\\')));
 				if (drive is not null)
 					Drives.Remove(drive);
 			}
@@ -84,7 +84,7 @@ namespace Files.App.Data.Models
 					(x as DriveItem)?.DeviceID == (e as DriveItem)?.DeviceID ||
 					(string.IsNullOrEmpty(e.Id)
 						? x.Id.Contains(e.Name, StringComparison.OrdinalIgnoreCase)
-						: Path.GetFullPath(x.Id).Equals(Path.GetFullPath(e.Id), StringComparison.OrdinalIgnoreCase))
+						: FilePathComparison.AreSame(Path.GetFullPath(x.Id), Path.GetFullPath(e.Id)))
 				);
 
 				if (matchingDrive is not null)
@@ -140,7 +140,7 @@ namespace Files.App.Data.Models
 					? 1
 					: string.Compare(Path.GetFullPath(drive.Id), path, StringComparison.OrdinalIgnoreCase);
 
-				if (comparison == 0)
+				if (comparison == 0 && FilePathComparison.AreSame(Path.GetFullPath(drive.Id), path))
 					return;
 				if (comparison > 0)
 					break;

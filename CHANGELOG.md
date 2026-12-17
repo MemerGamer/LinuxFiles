@@ -33,7 +33,7 @@ Seventeenth public alpha, with previous versions of files, an optional file name
 - The new features, the drag change and the upstream fixes were checked by automated tests and CI builds, not yet by hand in a running app. Screenshots from CI were checked for Previous versions.
 - Previous versions does not read shadow copies of Windows shares. Snapper's snapshot folder is often readable only by root, and then nothing is shown.
 - The file name index does not cover file contents, network mounts you did not pick, or hidden files it was not told to include; those searches read the disk as before.
-- The Nix flake pins alpha16 until the alpha17 tarballs are published. The limits listed under alpha15 and alpha16 still apply.
+- The Nix flake pins alpha17. The limits listed under alpha15 and alpha16 still apply.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha17.md).
 

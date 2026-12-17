@@ -101,13 +101,31 @@ jobs:
         sleep 10
         focus
         shot picker-4-save
-        key Escape
+        mousemove 1040 701 click 1
         sleep 8
         search --sync --onlyvisible --class Files
         sleep 10
         focus
         shot picker-5-save-files
         mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-6-escape
+        key Escape
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-7a-overwrite-save-bar
+        mousemove 1040 701 click 1
+        sleep 4
+        shot picker-7b-overwrite-prompt
+        key Escape
+        sleep 3
+        shot picker-7c-prompt-dismissed
+        mousemove 936 701 click 1
         sleep 8
         ACTIONS
         sed -i 's/^        //' /tmp/lf-picker/tools/actions.txt
@@ -127,8 +145,8 @@ jobs:
 
     - name: Check the replies
       run: |
-        grep -c '^(uint32 0,' /tmp/lf-picker/out/portal-results.txt | grep -qx 4 || { echo '::error::expected four chosen (response 0) replies'; exit 1; }
-        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 1 || { echo '::error::expected one cancelled (response 1) reply'; exit 1; }
+        grep -c '^(uint32 0,' /tmp/lf-picker/out/portal-results.txt | grep -qx 5 || { echo '::error::expected five chosen (response 0) replies'; exit 1; }
+        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 2 || { echo '::error::expected two cancelled (response 1) reply'; exit 1; }
 
     - name: Upload screenshots and logs
       if: always()

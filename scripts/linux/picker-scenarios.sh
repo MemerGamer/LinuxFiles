@@ -40,3 +40,5 @@ call OpenFile "Attach several files" "{'multiple': <true>, 'accept_label': <'_At
 call OpenFile "Choose a folder" "{'directory': <true>, 'accept_label': <'Select'>}"
 call SaveFile "Save as" "{'current_name': <'report.txt'>, $text_filters, $choices}"
 call SaveFiles "Save these files" "{'files': <[b\"a.txt\", b\"b.txt\"]>}"
+call OpenFile "Cancel with Escape" "{}"
+call SaveFile "Overwrite prompt" "{'current_name': <'readme.txt'>, 'current_folder': <b\"$HOME/Documents\">}"

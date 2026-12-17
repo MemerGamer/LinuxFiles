@@ -194,6 +194,22 @@ namespace Files.Platform.Tests.Settings
 		}
 
 		[TestMethod]
+		public void SecondCorruptFile_DoesNotReplaceTheFirstCopy()
+		{
+			const string first = "{\"hidden\":true,\"sort\":4,}}";
+			const string second = "{\"hidden\"}";
+			foreach (var damaged in new[] { first, first, second, second })
+			{
+				File.WriteAllText(SettingsPath, damaged);
+				CreateDatabase().GetValue<bool>("hidden");
+			}
+
+			Assert.AreEqual(first, File.ReadAllText(SettingsPath + ".damaged"));
+			Assert.AreEqual(second, File.ReadAllText(SettingsPath + ".damaged2"));
+			Assert.IsFalse(File.Exists(SettingsPath + ".damaged3"));
+		}
+
+		[TestMethod]
 		public void EmptyFile_LeavesNoDamagedCopy()
 		{
 			File.WriteAllText(SettingsPath, string.Empty);

@@ -12,7 +12,7 @@ namespace Files.App.Utils.Serialization
 		bool WriteToFile(string text);
 
 		/// <summary>
-		/// Copies a settings file that can't be read next to itself, before the next save replaces it.
+		/// Copies a settings file that can't be read next to itself, before the next save replaces it. Earlier copies are kept.
 		/// </summary>
 		void KeepDamagedCopy();
 

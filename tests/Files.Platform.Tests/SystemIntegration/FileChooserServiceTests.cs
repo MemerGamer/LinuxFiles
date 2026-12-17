@@ -337,6 +337,42 @@ namespace Files.Platform.Tests.SystemIntegration
 		}
 
 		[TestMethod]
+		public async Task AnswerArrivesAlthoughAnotherProcessKeepsTheOutputOpen()
+		{
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			var runner = Shell("cat >/dev/null; sleep 30 & " + Chosen("file:///tmp/ok"));
+			var outcome = await runner.RunAsync(new PortalChooserRequest(), CancellationToken.None);
+
+			Assert.AreEqual("file:///tmp/ok", outcome.Report?.Uris.Single());
+			Assert.IsLessThan(20, watch.Elapsed.TotalSeconds);
+		}
+
+		[TestMethod]
+		public async Task PickerThatNeverReadsItsRequestIsEnded()
+		{
+			// Larger than any pipe buffer, so writing it can only finish when the child reads.
+			var request = new PortalChooserRequest { Title = new string('x', 3 * 1024 * 1024) };
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			var runner = new ProcessPortalPickerRunner("/bin/sh", ["-c", "exec sleep 30"]) { StartTimeout = TimeSpan.FromSeconds(1) };
+			var outcome = await runner.RunAsync(request, CancellationToken.None);
+
+			Assert.IsNull(outcome.Report);
+			Assert.IsNotNull(outcome.Failure);
+			Assert.IsLessThan(20, watch.Elapsed.TotalSeconds);
+		}
+
+		[TestMethod]
+		public async Task PickerThatShowedItsWindowIsNotHurried()
+		{
+			var runner = new ProcessPortalPickerRunner("/bin/sh", ["-c", "cat >/dev/null; echo " + PortalPickerProtocol.ReadyLine + "; sleep 4; " + Chosen("file:///tmp/ok")])
+			{
+				StartTimeout = TimeSpan.FromSeconds(2),
+			};
+			var outcome = await runner.RunAsync(new PortalChooserRequest(), CancellationToken.None);
+			Assert.AreEqual("file:///tmp/ok", outcome.Report?.Uris.Single());
+		}
+
+		[TestMethod]
 		public async Task BadArgumentsAreResponseTwo()
 		{
 			await using var harness = await Harness.StartAsync(Shell("cat >/dev/null; " + Chosen("file:///tmp/ok")));

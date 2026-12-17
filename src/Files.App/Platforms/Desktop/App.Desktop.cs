@@ -150,6 +150,7 @@ namespace Files.App
 			Files.App.Utils.FileChooser.PickerSession.PrepareWindow(mainWindow);
 			await Files.App.Utils.FileChooser.PickerSession.NavigateInitialAsync(mainWindow);
 			mainWindow.Activate();
+			Files.App.Utils.FileChooser.PickerSession.ReportReady();
 			StartupMilestone.Log("picker-activated");
 
 			UiDispatcher!.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,

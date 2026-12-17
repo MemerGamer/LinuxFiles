@@ -107,6 +107,28 @@ namespace Files.App.Utils.FileChooser
 			window.Closed += (_, _) => Cancel();
 		}
 
+		/// <summary>Tells the service that the window is there; a picker that never says so is ended after a while.</summary>
+		public static void ReportReady()
+		{
+			if (Volatile.Read(ref finished) == 0)
+				WriteLine(PortalPickerProtocol.ReadyLine);
+		}
+
+		private static void WriteLine(string line)
+		{
+			try
+			{
+				// The leading line break keeps the line on its own whatever else was printed.
+				var bytes = Encoding.UTF8.GetBytes("\n" + line + "\n");
+				output?.Write(bytes, 0, bytes.Length);
+				output?.Flush();
+			}
+			catch (IOException)
+			{
+				// The service is gone; nothing is waiting for the answer.
+			}
+		}
+
 		/// <summary>Opens the one tab of the picker in the folder the caller suggested (or the home folder).</summary>
 		public static Task NavigateInitialAsync(MainWindow window)
 		{
@@ -334,18 +356,7 @@ namespace Files.App.Utils.FileChooser
 				Choices = choiceValues.Select(pair => new PortalChoiceAnswer(pair.Key, pair.Value)).ToList(),
 			};
 
-			try
-			{
-				// The leading line break keeps the answer on a line of its own whatever else was printed.
-				var bytes = Encoding.UTF8.GetBytes("\n" + PortalPickerProtocol.FormatReportLine(report) + "\n");
-				output?.Write(bytes, 0, bytes.Length);
-				output?.Flush();
-			}
-			catch (IOException)
-			{
-				// The service is gone; nothing is waiting for the answer.
-			}
-
+			WriteLine(PortalPickerProtocol.FormatReportLine(report));
 			Environment.Exit(0);
 		}
 	}
@@ -391,6 +402,10 @@ namespace Files.App.Utils.FileChooser
 		}
 
 		public static Task NavigateInitialAsync(MainWindow window) => Task.CompletedTask;
+
+		public static void ReportReady()
+		{
+		}
 
 		public static void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services)
 		{

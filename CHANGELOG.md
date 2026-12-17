@@ -4,6 +4,39 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha17 - 2026-12-17
+
+Seventeenth public alpha, with previous versions of files, an optional file name index and a safer default when you drag files to another drive. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- **Previous versions** ([#331](https://github.com/MemerGamer/LinuxFiles/pull/331)): Properties shows older versions of a file or folder when the storage keeps snapshots (ZFS, snapper, NetApp, Synology, QNAP). You can open, copy or restore one. Restore keeps both versions unless you choose to replace.
+- **Optional file name index** ([#332](https://github.com/MemerGamer/LinuxFiles/pull/332), [#333](https://github.com/MemerGamer/LinuxFiles/pull/333), [#335](https://github.com/MemerGamer/LinuxFiles/pull/335)): name searches in folders you pick can use an index instead of reading the disk. It is **off by default**; turn it on under **Settings > Advanced**. On a generated tree of 1 million names held in memory, a search without matches takes 0.3 s instead of 3.2 s. The index then uses about 110 MiB of memory and 50 MiB on disk.
+
+### Changed
+
+- **Dragging files to another drive now copies them** ([#337](https://github.com/MemerGamer/LinuxFiles/pull/337)), as on Windows. Until now they were moved. Within a drive a drag still moves. Hold Ctrl to copy or Shift to move.
+
+### Fixes
+
+- Names that differ only in upper and lower case are treated as different items ([#337](https://github.com/MemerGamer/LinuxFiles/pull/337)): a folder `data` can be dropped into `Data`, and the path bar opens `/data` while `/Data` is open.
+- Fixes from upstream Files up to 16 December ([#336](https://github.com/MemerGamer/LinuxFiles/pull/336)): a freeze after opening a very large folder, a memory leak while a folder is open, renaming from Properties changing a hidden extension, the wrong active column after switching tabs, and path suggestions inside archives with brackets in their name.
+- Pasting or restoring many items selects them in one step ([#336](https://github.com/MemerGamer/LinuxFiles/pull/336)).
+- If a settings file is damaged, LinuxFiles still starts with defaults but now keeps a copy of the file as `<file>.damaged` ([#336](https://github.com/MemerGamer/LinuxFiles/pull/336)).
+- FTP passwords that older versions saved in settings, tabs, tags or pinned items are removed at the first start ([#325](https://github.com/MemerGamer/LinuxFiles/pull/325)).
+- File names in zip archives with an old encoding are readable while browsing, not only after extracting ([#325](https://github.com/MemerGamer/LinuxFiles/pull/325)).
+- A wrong password on an archive with the old zip encryption is reported as a wrong password ([#326](https://github.com/MemerGamer/LinuxFiles/pull/326)).
+- Updated NuGet packages ([#327](https://github.com/MemerGamer/LinuxFiles/pull/327)).
+
+### Known limitations
+
+- The new features, the drag change and the upstream fixes were checked by automated tests and CI builds, not yet by hand in a running app. Screenshots from CI were checked for Previous versions.
+- Previous versions does not read shadow copies of Windows shares. Snapper's snapshot folder is often readable only by root, and then nothing is shown.
+- The file name index does not cover file contents, network mounts you did not pick, or hidden files it was not told to include; those searches read the disk as before.
+- The Nix flake pins alpha16 until the alpha17 tarballs are published. The limits listed under alpha15 and alpha16 still apply.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha17.md).
+
 ## 0.1.0-alpha16 - 2026-12-12
 
 Sixteenth public alpha, a bug-fix release for alpha15 ([#322](https://github.com/MemerGamer/LinuxFiles/pull/322)). Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).

@@ -112,9 +112,9 @@ namespace Files.App.Views.Settings
 		private void RenameTextBox_TextChanged(object sender, TextChangedEventArgs e)
 		{
 			var tag = editingTag!;
-			var text = ((TextBox)sender).Text;
-			var isNullOrEmpty = string.IsNullOrEmpty(text);
-			tag.IsNameValid = isNullOrEmpty || (IsNameValid(text) && !ViewModel.Tags.Any(item => item.Tag.Name == text && tag.Tag.Name != text));
+			var isNullOrEmpty = string.IsNullOrEmpty(((TextBox)sender).Text);
+			var text = ((TextBox)sender).Text.Trim();
+			tag.IsNameValid = isNullOrEmpty || (IsNameValid(text) && !ViewModel.Tags.Any(item => item != tag && string.Equals(item.Tag.Name, text, StringComparison.OrdinalIgnoreCase)));
 			tag.CanCommit = !isNullOrEmpty && tag.IsNameValid && (
 				text != tag.Tag.Name ||
 				tag.NewColor != tag.Tag.Color
@@ -136,8 +136,9 @@ namespace Files.App.Views.Settings
 		private void NewTagTextBox_TextChanged(object sender, TextChangedEventArgs e)
 		{
 			var text = ((TextBox)sender).Text;
+			var name = text.Trim();
 			ViewModel.NewTag.Name = text;
-			ViewModel.NewTag.IsNameValid = string.IsNullOrEmpty(text) || (IsNameValid(text) && !ViewModel.Tags.Any(tag => text == tag.Tag.Name));
+			ViewModel.NewTag.IsNameValid = string.IsNullOrEmpty(text) || (IsNameValid(name) && !ViewModel.Tags.Any(tag => string.Equals(name, tag.Tag.Name, StringComparison.OrdinalIgnoreCase)));
 		}
 
 		private void KeyboardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

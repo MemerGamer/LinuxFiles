@@ -69,7 +69,7 @@ namespace Files.App.ViewModels.Settings
 		{
 			IsCreatingNewTag = false;
 
-			fileTagsSettingsService.CreateNewTag(NewTag.Name, NewTag.Color);
+			fileTagsSettingsService.CreateNewTag(NewTag.Name.Trim(), NewTag.Color);
 
 			isBulkOperation = true;
 			Tags.Clear();

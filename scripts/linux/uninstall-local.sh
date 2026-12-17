@@ -19,6 +19,7 @@ share="$prefix/share"
 rm -rf "$share/linuxfiles"
 rm -f "$prefix/bin/files"
 rm -f "$share/applications/$app_id.desktop" "$share/metainfo/$app_id.metainfo.xml"
+rm -f "$share/xdg-desktop-portal/portals/linuxfiles.portal" "$share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service"
 rm -f "$share"/icons/hicolor/*/apps/"$app_id.png"
 
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$share/applications" || true; fi

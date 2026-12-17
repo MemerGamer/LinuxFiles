@@ -34,6 +34,9 @@ namespace Files.App
 			if (TryRunPlatformHelper(args, out var helperExitCode))
 				return helperExitCode;
 
+			if (!TryPreparePickerMode(args, out var pickerExitCode))
+				return pickerExitCode;
+
 			if (!TryApplyStartupEnvironment(args))
 				return 1;
 

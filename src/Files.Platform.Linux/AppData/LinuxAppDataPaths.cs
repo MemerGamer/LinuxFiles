@@ -17,6 +17,12 @@ namespace Files.Platform.Linux
 		/// </summary>
 		public const string AppFolderName = "files";
 
+		/// <summary>
+		/// Names an absolute directory that replaces the settings base directory (<c>$XDG_CONFIG_HOME/files</c>). The file chooser picker
+		/// process uses it to work on a throwaway copy of the settings, so it never changes the settings of the normal app.
+		/// </summary>
+		public const string ConfigDirectoryVariable = "FILES_CONFIG_DIRECTORY";
+
 		private const string SettingsFolderName = "settings";
 
 		/// <summary>
@@ -32,7 +38,10 @@ namespace Files.Platform.Linux
 		/// </summary>
 		public LinuxAppDataPaths(Func<string, string?> getEnvironmentVariable, string home)
 		{
-			ConfigDirectory = Path.Combine(XdgBase(getEnvironmentVariable, "XDG_CONFIG_HOME", home, ".config"), AppFolderName);
+			var configOverride = getEnvironmentVariable(ConfigDirectoryVariable);
+			ConfigDirectory = !string.IsNullOrEmpty(configOverride) && Path.IsPathRooted(configOverride)
+				? configOverride
+				: Path.Combine(XdgBase(getEnvironmentVariable, "XDG_CONFIG_HOME", home, ".config"), AppFolderName);
 			DataDirectory = Path.Combine(XdgBase(getEnvironmentVariable, "XDG_DATA_HOME", home, ".local/share"), AppFolderName);
 			CacheDirectory = Path.Combine(XdgBase(getEnvironmentVariable, "XDG_CACHE_HOME", home, ".cache"), AppFolderName);
 			StateDirectory = Path.Combine(XdgBase(getEnvironmentVariable, "XDG_STATE_HOME", home, ".local/state"), AppFolderName);

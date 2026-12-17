@@ -23,6 +23,12 @@ namespace Files.App
 			return false;
 		}
 
+		private static bool TryPreparePickerMode(string[] args, out int exitCode)
+		{
+			exitCode = 0;
+			return true;
+		}
+
 		private static bool TryApplyStartupEnvironment(string[] args)
 			=> true;
 

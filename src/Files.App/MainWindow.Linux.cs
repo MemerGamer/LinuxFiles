@@ -6,6 +6,7 @@ using Files.Platform.Abstractions.Appearance;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Media;
+using Files.Platform.Linux.FileChooser;
 using Files.Platform.Linux.Windowing;
 using Files.Platform.Linux.Elevation;
 using Microsoft.UI.Windowing;
@@ -158,6 +159,13 @@ namespace Files.App
 		{
 			Ioc.Default.GetRequiredService<ILocalSettingsStore>().Set("UseClientSideDecorations", enabled);
 			InitializeChrome();
+		}
+
+		/// <summary>Makes this window a dialog of the X11 window another process named (a hint; other kinds of parent are ignored).</summary>
+		internal void SetTransientParent(string parentWindow)
+		{
+			if (PortalRequestSafety.TryParseX11Window(parentWindow, out var id))
+				_desktopChrome?.SetTransientFor((nuint)id);
 		}
 
 		public void UpdateWindowTitle(string title)

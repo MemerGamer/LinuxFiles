@@ -109,11 +109,12 @@
 			Modifiers="Control" />
 	</Page.KeyboardAccelerators>
 
-	<Grid>
+	<Grid x:Name="PageRootGrid">
 		<Grid.RowDefinitions>
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
+			<RowDefinition Height="Auto" />
 		</Grid.RowDefinitions>
 
 		<!--  Background Image  -->

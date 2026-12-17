@@ -207,6 +207,11 @@ namespace Files.Platform.Linux.Mime
 		}
 
 		/// <summary>
+		/// Gets the MIME type a file name alone implies (no file access, no content sniffing), or null when the glob database has no match.
+		/// </summary>
+		public string? GetMimeTypeFromName(string fileName) => MatchGlobs(fileName);
+
+		/// <summary>
 		/// Matches a file name against the glob database. Returns null when nothing matches.
 		/// Highest weight wins; ties are broken by the longest pattern.
 		/// </summary>

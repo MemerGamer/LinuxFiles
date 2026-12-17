@@ -73,15 +73,27 @@ namespace Files.App
 				}
 
 				var mainWindow = MainWindow.Instance;
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.restore-placement", true))
-					mainWindow.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
-				mainWindow.Closed += Window_Closed;
-				mainWindow.Activated += Window_Activated;
+				var isPicker = Files.App.Utils.FileChooser.PickerSession.IsActive;
+
+				// A file chooser window is a throwaway window: it keeps no placement, session tabs or activity of its own.
+				if (!isPicker)
+				{
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.restore-placement", true))
+						mainWindow.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
+					mainWindow.Closed += Window_Closed;
+					mainWindow.Activated += Window_Activated;
+				}
 
 				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.prepare-window", true))
 				{
 					if (!mainWindow.PrepareForActivation())
 						return;
+				}
+
+				if (isPicker)
+				{
+					await ActivatePickerAsync(mainWindow);
+					return;
 				}
 
 				UiResponsivenessProbe.Start(UiDispatcher!);
@@ -127,6 +139,22 @@ namespace Files.App
 
 				StartupMilestone.Log("activation-done");
 			}
+		}
+
+		/// <summary>
+		/// Shows the file chooser window: one tab in the folder the caller asked for. It does not claim the single instance name,
+		/// FileManager1, update checks or crash reporting; those belong to the normal app.
+		/// </summary>
+		private async Task ActivatePickerAsync(MainWindow mainWindow)
+		{
+			Files.App.Utils.FileChooser.PickerSession.PrepareWindow(mainWindow);
+			await Files.App.Utils.FileChooser.PickerSession.NavigateInitialAsync(mainWindow);
+			mainWindow.Activate();
+			Files.App.Utils.FileChooser.PickerSession.ReportReady();
+			StartupMilestone.Log("picker-activated");
+
+			UiDispatcher!.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+				() => _ = AppLifecycleHelper.InitializePickerComponentsAsync());
 		}
 
 #if !DESKTOP_MACOS

@@ -1,0 +1,163 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Runs the real file chooser window (the xdg-desktop-portal backend) on a private Xvfb display with a throwaway
+# home and a private D-Bus session. scripts/linux/picker-scenarios.sh starts `files --file-chooser-service` and calls
+# OpenFile / SaveFile / SaveFiles with gdbus; this workflow takes a screenshot of each window and then cancels it.
+# Never uses a real display, the real session bus or any portal.
+
+name: File chooser window (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'linux/file-picker-portal'
+      - 'picker/**'
+    paths:
+      - 'src/Files.App/**'
+      - 'src/Files.Platform.Linux/FileChooser/**'
+      - 'scripts/linux/picker-scenarios.sh'
+      - '.github/workflows/file-chooser-picker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: file-chooser-picker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  picker-window:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+    - name: Install headless dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus libglib2.0-bin xdotool libgl1 libgl1-mesa-dri
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-picker-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.App (Debug desktop)
+      run: dotnet build src/Files.App/Files.App.csproj -f net10.0-desktop -m:1 /nodeReuse:false
+
+    - name: Run the portal scenarios
+      run: |
+        mkdir -p /tmp/lf-picker/tools
+        cat > /tmp/lf-picker/tools/actions.txt <<'ACTIONS'
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-1a-open-filtered-home
+        mousemove 345 241 click --repeat 2 --delay 120 1
+        sleep 6
+        shot picker-1b-open-documents-text-filter
+        mousemove 340 241 click 1
+        sleep 2
+        shot picker-1c-open-file-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-2a-multiple-home
+        mousemove 345 241 click --repeat 2 --delay 120 1
+        sleep 6
+        mousemove 340 241 click 1
+        mousemove 340 277 keydown ctrl click 1 keyup ctrl
+        sleep 2
+        shot picker-2b-multiple-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-3a-folder-home
+        mousemove 345 241 click 1
+        sleep 2
+        shot picker-3b-folder-selected
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-4-save
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-5-save-files
+        mousemove 1040 701 click 1
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-6-escape
+        # Longer than the service waits for a picker that shows no window (90 s): an open window must stay.
+        sleep 100
+        shot picker-6b-still-open
+        key Escape
+        sleep 8
+        search --sync --onlyvisible --class Files
+        sleep 10
+        focus
+        shot picker-7a-overwrite-save-bar
+        mousemove 1040 701 click 1
+        sleep 4
+        shot picker-7b-overwrite-prompt
+        key Escape
+        sleep 3
+        shot picker-7c-prompt-dismissed
+        mousemove 936 701 click 1
+        sleep 8
+        ACTIONS
+        sed -i 's/^        //' /tmp/lf-picker/tools/actions.txt
+        # Ubuntu's ffmpeg reads from the inherited stdin (the actions file) unless told not to.
+        sed -i 's/ffmpeg -loglevel error/ffmpeg -nostdin -loglevel error/' scripts/linux/headless-run.sh
+        export FILES_BIN="$PWD/src/Files.App/bin/Debug/net10.0-desktop"
+        FILES_EXEC="$PWD/scripts/linux/picker-scenarios.sh" \
+          nice -n 19 scripts/linux/headless-run.sh -s 5 \
+          -o /tmp/lf-picker/out -a /tmp/lf-picker/tools/actions.txt
+
+    - name: Show the portal replies
+      if: always()
+      run: |
+        cat /tmp/lf-picker/out/portal-results.txt || true
+        echo ---; tail -n 40 /tmp/lf-picker/out/service.log || true
+        echo ---; tail -n 60 /tmp/lf-picker/out/app.log || true
+
+    - name: Check the replies
+      run: |
+        grep -c '^(uint32 0,' /tmp/lf-picker/out/portal-results.txt | grep -qx 5 || { echo '::error::expected five chosen (response 0) replies'; exit 1; }
+        grep -c '^(uint32 1,' /tmp/lf-picker/out/portal-results.txt | grep -qx 2 || { echo '::error::expected two cancelled (response 1) reply'; exit 1; }
+
+    - name: Upload screenshots and logs
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: file-chooser-picker
+        path: |
+          /tmp/lf-picker/out/*.png
+          /tmp/lf-picker/out/portal-results.txt
+          /tmp/lf-picker/out/service.log
+          /tmp/lf-picker/out/app.log

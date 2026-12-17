@@ -69,6 +69,16 @@ namespace Files.App.Views
 			// Keeps content clear of the right-edge resize grip
 			RootGrid.Padding = new(0, 0, 8, 8);
 
+#if !DESKTOP_MACOS
+			// A file chooser window gets its Open/Save bar below the browsing area
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+			{
+				var chooserBar = new FileChooserBar();
+				Grid.SetRow(chooserBar, 3);
+				PageRootGrid.Children.Add(chooserBar);
+			}
+#endif
+
 			// Dependency Injection
 			UserSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
 			SidebarAdaptiveViewModel = Ioc.Default.GetRequiredService<SidebarViewModel>();
@@ -273,6 +283,13 @@ namespace Files.App.Views
 				case VirtualKey.RightWindows:
 					break;
 				default:
+					if (e.Key is VirtualKey.Escape && Files.App.Utils.FileChooser.PickerSession.IsActive && ShouldEscapeCancelChooser(e.OriginalSource as DependencyObject))
+					{
+						e.Handled = true;
+						Files.App.Utils.FileChooser.PickerSession.TryCancelFromKey();
+						break;
+					}
+
 					var currentModifiers = HotKeyHelpers.GetCurrentKeyModifiers();
 					HotKey hotKey = new(HotKeyHelpers.GetHotKeyKey(e), currentModifiers);
 					var source = e.OriginalSource as DependencyObject;
@@ -304,6 +321,18 @@ namespace Files.App.Views
 					}
 					break;
 			}
+		}
+
+		/// <summary>
+		/// Escape cancels the file chooser, except inside the path bar and other text boxes (where it ends editing) that are not part of the chooser bar.
+		/// </summary>
+		private static bool ShouldEscapeCancelChooser(DependencyObject? source)
+		{
+#if !DESKTOP_MACOS
+			if (source?.FindAscendantOrSelf<FileChooserBar>() is not null)
+				return true;
+#endif
+			return source?.FindAscendantOrSelf<TextBox>() is null && source?.FindAscendantOrSelf<Omnibar>() is null;
 		}
 
 		protected override void OnPreviewKeyUp(KeyRoutedEventArgs e)

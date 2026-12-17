@@ -64,6 +64,13 @@ namespace Files.App.Helpers
 					return true;
 				}
 
+				// A file chooser window chooses a file instead of opening it
+				if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				{
+					await Files.App.Utils.FileChooser.PickerSession.HandleOpenPathAsync(path);
+					return true;
+				}
+
 				var archiveService = Ioc.Default.GetRequiredService<IArchiveService>();
 				var isArchiveRoot = !openViaApplicationPicker && File.Exists(path) && archiveService.IsArchiveFileName(path);
 				using var archiveOpenLease = isArchiveRoot ? archiveOpenGate.TryEnter($"{RuntimeHelpers.GetHashCode(associatedInstance)}:{path}") : null;
@@ -178,6 +185,9 @@ namespace Files.App.Helpers
 		/// </summary>
 		private static async Task<bool> OpenFilesDesktopAsync(IEnumerable<string> paths)
 		{
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return false;
+
 			var list = paths.ToList();
 
 			// Opening many files at once is easy to do by accident: ask first
@@ -298,6 +308,9 @@ namespace Files.App.Helpers
 
 		internal static async Task<bool> OpenFileDesktopAsync(string path, bool openViaApplicationPicker = false)
 		{
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return false;
+
 			if (openViaApplicationPicker)
 				return await DesktopOpenWithDialog.ShowAsync(path);
 
@@ -310,6 +323,9 @@ namespace Files.App.Helpers
 		/// </summary>
 		internal static async Task<bool> RunWithItemsDesktopAsync(string executablePath, IReadOnlyList<string> arguments)
 		{
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return false;
+
 			var plan = await PlanAsync(executablePath);
 			var argv = new List<string>(arguments.Count + 1) { plan.Target };
 			argv.AddRange(arguments);

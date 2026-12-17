@@ -432,6 +432,10 @@ namespace Files.App.Helpers
 
 		public static Task<bool> OpenPathInNewWindowAsync(string? path)
 		{
+			// A file chooser window never starts other windows
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return Task.FromResult(false);
+
 			if (string.IsNullOrWhiteSpace(path) || Files.App.Storage.FtpManager.ExtractUrlCredential(path) is not { } safePath)
 				return Task.FromResult(false);
 
@@ -442,6 +446,9 @@ namespace Files.App.Helpers
 
 		public static Task<bool> OpenTabInNewWindowAsync(string tabArgs, int? dropX = null, int? dropY = null)
 		{
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return Task.FromResult(false);
+
 			var drop = dropX is int x && dropY is int y ? $"&x={x}&y={y}" : "";
 			return Launcher.LaunchUriAsync(new Uri($"files-dev:?tab={Uri.EscapeDataString(tabArgs)}{drop}")).AsTask();
 		}
@@ -488,6 +495,9 @@ namespace Files.App.Helpers
 
 		public static Task LaunchNewWindowAsync()
 		{
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+				return Task.CompletedTask;
+
 			if (OperatingSystem.IsLinux())
 				return LaunchNewDesktopInstance();
 
@@ -508,6 +518,13 @@ namespace Files.App.Helpers
 				?? throw new InvalidOperationException("The shell page does not have a working directory.");
 			if (workingDirectory.StartsWith(Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.Ordinal))
 				return;
+
+			// In a file chooser window opening means choosing: nothing is launched
+			if (Files.App.Utils.FileChooser.PickerSession.IsActive)
+			{
+				await Files.App.Utils.FileChooser.PickerSession.HandleOpenAsync(associatedInstance, associatedInstance.SlimContentPage.SelectedItems.ToList());
+				return;
+			}
 
 			var forceOpenInNewTab = false;
 			var selectedItems = associatedInstance.SlimContentPage.SelectedItems.ToList();

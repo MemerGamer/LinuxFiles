@@ -178,6 +178,10 @@ namespace Files.App.ViewModels
 									if (entry.IsHidden && !includeHidden)
 										continue;
 
+									// The file type filter of a file chooser window hides files, never folders
+									if (Files.App.Utils.FileChooser.PickerSession.IsHiddenByFilter(entry.IsDirectory, entry.Name))
+										continue;
+
 									var item = CreateDesktopListedItem(entry, defaultFileType, extLookup);
 									listed.Add(item);
 									pending.Add(item);
@@ -1077,7 +1081,7 @@ namespace Files.App.ViewModels
 			var entries = new Dictionary<string, FileSystemEntryInfo>(StringComparer.Ordinal);
 			foreach (var path in paths)
 			{
-				if (FileSystemEntryReader.TryRead(path) is { } entry && (includeHidden || !entry.IsHidden))
+				if (FileSystemEntryReader.TryRead(path) is { } entry && (includeHidden || !entry.IsHidden) && !Files.App.Utils.FileChooser.PickerSession.IsHiddenByFilter(entry.IsDirectory, entry.Name))
 					entries[path] = entry;
 			}
 

@@ -67,6 +67,10 @@ namespace Files.App.Helpers
 
 		public static async Task<bool> RenameFileItemAsync(ListedItem item, string newName, IShellPage associatedInstance, bool showExtensionDialog = true, bool nameIsComplete = false)
 		{
+			// An empty name would keep only the hidden extension, e.g. ".lnk"
+			if (string.IsNullOrWhiteSpace(newName))
+				return true;
+
 			if (item is AlternateStreamItem ads) // For alternate streams Name is not a substring ItemNameRaw
 			{
 				var itemNameRaw = item.ItemNameRaw
@@ -84,9 +88,15 @@ namespace Files.App.Helpers
 				if (string.IsNullOrEmpty(item.Name))
 					newName = string.Concat(newName, item.FileExtension);
 				else
-					newName = (item.ItemNameRaw
-						?? throw new InvalidOperationException("The item does not have a name."))
-						.Replace(item.Name, newName, StringComparison.Ordinal);
+				{
+					var itemNameRaw = item.ItemNameRaw
+						?? throw new InvalidOperationException("The item does not have a name.");
+
+					// Only the name before the hidden extension is replaced, the extension itself may contain the same text
+					newName = itemNameRaw.StartsWith(item.Name, StringComparison.Ordinal)
+						? string.Concat(newName, itemNameRaw.AsSpan(item.Name.Length))
+						: itemNameRaw.Replace(item.Name, newName, StringComparison.Ordinal);
+				}
 			}
 
 			if (item.ItemNameRaw == newName || string.IsNullOrEmpty(newName))

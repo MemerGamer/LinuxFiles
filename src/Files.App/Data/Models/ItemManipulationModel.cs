@@ -15,6 +15,11 @@ namespace Files.App.Data.Models
 
 		public event EventHandler<ListedItem>? AddSelectedItemInvoked;
 
+		/// <summary>
+		/// Selects several items at once. Without a subscriber they are added one by one.
+		/// </summary>
+		public event EventHandler<List<ListedItem>>? AddSelectedItemsInvoked;
+
 		public event EventHandler<ListedItem>? RemoveSelectedItemInvoked;
 
 		public event EventHandler? FocusSelectedItemsInvoked;
@@ -60,6 +65,12 @@ namespace Files.App.Data.Models
 
 		public void AddSelectedItems(List<ListedItem> items)
 		{
+			if (items.Count > 1 && AddSelectedItemsInvoked is { } addSelectedItems)
+			{
+				addSelectedItems(this, items);
+				return;
+			}
+
 			foreach (ListedItem item in items)
 			{
 				AddSelectedItem(item);

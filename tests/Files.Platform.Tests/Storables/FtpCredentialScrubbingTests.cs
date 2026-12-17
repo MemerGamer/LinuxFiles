@@ -260,6 +260,8 @@ namespace Files.Platform.Tests.Storables
 
 			public string ReadFromFile() => _inner.ReadFromFile();
 
+			public void KeepDamagedCopy() { }
+
 			public bool WithWriteLock(Func<bool> writeSettings) => _inner.WithWriteLock(writeSettings);
 
 			public bool WriteToFile(string text)

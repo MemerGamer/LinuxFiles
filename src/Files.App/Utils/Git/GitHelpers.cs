@@ -3,6 +3,7 @@
 
 using Files.App.Dialogs;
 using Files.App.Services.Git;
+using Files.Platform.Abstractions.FileOperations;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
 using Sentry;
@@ -763,7 +764,7 @@ namespace Files.App.Utils.Git
 
 			try
 			{
-				await Task.Run(() =>
+				await Task.Run(async () =>
 				{
 					var cloneOptions = new CloneOptions
 					{
@@ -771,7 +772,10 @@ namespace Files.App.Utils.Git
 						{
 							OnTransferProgress = progress =>
 							{
-								cancellationToken.ThrowIfCancellationRequested();
+								// Returning false stops the transfer
+								if (cancellationToken.IsCancellationRequested)
+									return false;
+
 								statusOperation.ReportProgress(
 									progress.ReceivedObjects,
 									progress.TotalObjects,
@@ -783,7 +787,9 @@ namespace Files.App.Utils.Git
 						},
 						OnCheckoutProgress = (path, completed, total) =>
 						{
-							cancellationToken.ThrowIfCancellationRequested();
+							if (cancellationToken.IsCancellationRequested)
+								return;
+
 							statusOperation.ReportProgress(
 								completed,
 								total,
@@ -794,6 +800,13 @@ namespace Files.App.Utils.Git
 					};
 
 					Repository.Clone(repoUrl, targetDirectory, cloneOptions);
+
+					// Checkout can't be stopped midway, so a clone cancelled meanwhile is removed afterwards
+					if (cancellationToken.IsCancellationRequested)
+					{
+						await DeleteClonedRepoAsync(targetDirectory);
+						cancellationToken.ThrowIfCancellationRequested();
+					}
 				}, cancellationToken);
 				result = ReturnResult.Success;
 			}
@@ -813,6 +826,21 @@ namespace Files.App.Utils.Git
 			finally
 			{
 				statusOperation.Complete(result);
+			}
+		}
+
+		// Permanent, fd-relative delete that removes links instead of following them
+		private static async Task DeleteClonedRepoAsync(string path)
+		{
+			try
+			{
+				var results = await Ioc.Default.GetRequiredService<IFileOperationsService>().DeleteAsync([path]);
+				if (results.Any(result => !result.Succeeded))
+					App.Logger.LogWarning("Failed to remove a cancelled clone: {Message}", results.First(result => !result.Succeeded).ErrorMessage);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Failed to remove a cancelled clone");
 			}
 		}
 

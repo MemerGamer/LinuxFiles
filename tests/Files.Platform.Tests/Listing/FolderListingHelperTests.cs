@@ -133,6 +133,36 @@ namespace Files.Platform.Tests.Listing
 			Assert.AreEqual("/f/b", ops[0].NewPath);
 		}
 
+		// A name that changes only in case is a rename on Linux: the old spelling is gone, the new one exists
+		[TestMethod]
+		public void Reconciler_CaseOnlyRenameMovesTheExistingItem()
+		{
+			var batch = new FolderChangeBatch();
+			batch.AddRename("/f/data", "/f/Data");
+
+			var ops = Plan(batch, listed: ["/f/data"], existing: ["/f/Data"]);
+			Assert.AreEqual(1, ops.Count);
+			Assert.AreEqual(FolderChangeKind.Rename, ops[0].Kind);
+			Assert.AreEqual("/f/data", ops[0].Path);
+			Assert.AreEqual("/f/Data", ops[0].NewPath);
+		}
+
+		[TestMethod]
+		public void Reconciler_NamesThatDifferInCaseAreSeparateItems()
+		{
+			var batch = new FolderChangeBatch();
+			batch.Add("/f/data");
+			batch.Add("/f/Data");
+
+			// "Data" is deleted while "data" stays
+			var ops = Plan(batch, listed: ["/f/data", "/f/Data"], existing: ["/f/data"]);
+			Assert.AreEqual(2, ops.Count);
+			Assert.AreEqual(FolderChangeKind.Remove, ops[0].Kind);
+			Assert.AreEqual("/f/Data", ops[0].Path);
+			Assert.AreEqual(FolderChangeKind.Update, ops[1].Kind);
+			Assert.AreEqual("/f/data", ops[1].Path);
+		}
+
 		[TestMethod]
 		public void Reconciler_RenameOverwriteFallsBackToRemoveAndUpdate()
 		{

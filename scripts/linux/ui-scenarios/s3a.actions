@@ -1,0 +1,16 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+mousemove 700 244 click 1
+sleep 1
+type --delay 120 j200
+sleep 2.5
+shot 02-jumped
+key shift+Delete
+sleep 1.5
+shot 03-confirm
+key Return
+sleep 2
+key Return
+sleep 1
+shot 04-deleted

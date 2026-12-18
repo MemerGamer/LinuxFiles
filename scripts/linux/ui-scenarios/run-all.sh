@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the drop scenarios of other programs one after the other (CI). Usage: run-all.sh [scenario...]
+# Runs the UI scenarios one after the other (CI): drops of other programs (s2*) and the jump in a long Details list (s3a). Usage: run-all.sh [scenario...]
 # Each scenario starts the app on a private Xvfb display with a throwaway home (headless-run.sh), drops files on the window from a second
 # program, and checks the files on disk afterwards (<scenario>.check). Sources: xdnd-source.py (GTK, pointer drag with xdotool) and
 # xdnd-src (plain XDND through xlib; its log shows every XDND message and selection request).
@@ -30,14 +30,18 @@ declare -A about=(
 	[s2k]="plain source, drop right after an own drag"
 	[s2l]="plain source that keeps the data after the drop"
 	[s2m]="GTK source, drop right after an own drag"
+	[s3a]="type the name of j200 of 300 grouped files in Details (16 group headers above): it must be in view"
 )
+# Scenarios that need another fixture than the foreign-drop one: name=seed script
+declare -A seed=([s3a]="$dir/seed-jump.sh")
+declare -A drives=([s3a]="")
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 { echo "| Scenario | What | Result |"; echo "|---|---|---|"; } >>"$summary"
 
 scenario() { # name
 	local name="$1" secs=14
 	echo "::group::scenario $name: ${about[$name]}"
-	FILES_SANDBOX_DRIVES="$dir/drives.txt" FILES_SANDBOX_SEED="$dir/seed-foreign.sh" \
+	FILES_SANDBOX_DRIVES="${drives[$name]-$dir/drives.txt}" FILES_SANDBOX_SEED="${seed[$name]:-$dir/seed-foreign.sh}" \
 		nice -n 19 "$repo/scripts/linux/headless-run.sh" -s "$secs" -o "$base/$name" -a "$dir/$name.actions" || echo "::warning::$name failed to run"
 	bash "$dir/$name.check" "$base/$name/home" 2>&1 | tee "$base/$name/check.txt"
 	local result=PASS
@@ -58,4 +62,5 @@ scenario() { # name
 for c in a b c d e f g h i j k l m; do
 	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
 done
+if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
 exit "$failed"

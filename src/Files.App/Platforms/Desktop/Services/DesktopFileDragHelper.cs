@@ -5,7 +5,6 @@ using Files.App.Controls.DragDrop;
 using Files.Platform.Abstractions.Clipboard;
 using Microsoft.Extensions.Logging;
 using System.IO;
-using System.Threading;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.ApplicationModel.DataTransfer.DragDrop;
 
@@ -126,7 +125,6 @@ namespace Files.App.Services.Desktop
 			if (existing.Count == 0)
 				return;
 
-			Volatile.Write(ref s_activeDragPaths, existing);
 			_ = DragAsync(source, existing);
 
 			static async Task DragAsync(IFileDragSource source, List<string> existing)
@@ -139,26 +137,19 @@ namespace Files.App.Services.Desktop
 				{
 					App.Logger?.LogWarning(ex, "Dragging files to another application failed.");
 				}
-				finally
-				{
-					// The drop is handled a moment after the drag source returned, so the list stays for a short grace period
-					await Task.Delay(DropGracePeriod).ConfigureAwait(false);
-					// Only the drag that set the list may clear it
-					Interlocked.CompareExchange(ref s_activeDragPaths, null, existing);
-				}
 			}
 		}
 
-		private static readonly TimeSpan DropGracePeriod = TimeSpan.FromSeconds(3);
-
-		private static List<string>? s_activeDragPaths;
+		private static readonly OwnFileDrag s_ownDrag = new();
 
 		/// <summary>
-		/// Gets the paths of the drag that this process started with the X11 drag source, or null when no such drag is running (or ended more than a moment ago).
+		/// Gets the items of a drag that this process started with the X11 drag source, when <paramref name="dropSession"/> (the data view of
+		/// a drop) is the drop of that drag, otherwise null.
 		/// On X11 such a drag also arrives at Files' own window, as a drop from another application (the framework has no drag
-		/// inside a window), so the drop is recognised and its items are taken from this list.
+		/// inside a window), so the drop is recognised and its items are taken from the drag.
 		/// </summary>
-		public static IReadOnlyList<string>? ActiveDragPaths => Volatile.Read(ref s_activeDragPaths);
+		public static IReadOnlyList<string>? OwnDragItems(DataPackageView dropSession)
+			=> s_ownDrag.ItemsForDrop(dropSession, DragSource?.RunningDragPaths);
 
 		/// <summary>
 		/// Gets the modifier keys held during a drag started in this window, which reaches its drop targets without them.

@@ -73,7 +73,8 @@ namespace Files.Platform.Linux.Clipboard
 
 		private ClipboardFileList? _clipboardContent;
 		private DragSession? _drag;
-		private volatile int _heldMask;
+		private readonly DragKeyLatch _keys = new();
+		private volatile IReadOnlyList<string>? _runningPaths;
 
 		/// <summary>Raised on the host thread when another application takes the clipboard over.</summary>
 		public event EventHandler? ClipboardOwnerLost;
@@ -246,12 +247,17 @@ namespace Files.Platform.Linux.Clipboard
 		{
 			get
 			{
-				var mask = _heldMask;
+				var mask = _keys.Mask;
 				return ((mask & X11Native.ControlMask) != 0 ? FileDragModifiers.Control : FileDragModifiers.None) |
 					((mask & X11Native.ShiftMask) != 0 ? FileDragModifiers.Shift : FileDragModifiers.None) |
 					((mask & X11Native.Mod1Mask) != 0 ? FileDragModifiers.Alt : FileDragModifiers.None);
 			}
 		}
+
+		/// <summary>
+		/// Gets the items of the drag that runs now while this host owns the XDND selection; null otherwise.
+		/// </summary>
+		public IReadOnlyList<string>? RunningDragPaths => _runningPaths;
 
 		/// <summary>
 		/// Runs an XDND drag from the current pointer position until the primary button is released.
@@ -272,6 +278,8 @@ namespace Files.Platform.Linux.Clipboard
 				X11Native.XSetSelectionOwner(_display, _xdndSelection, _window, timestamp);
 				X11Native.XFlush(_display);
 				_drag = new DragSession(content, tcs, Environment.TickCount64) { Timestamp = timestamp };
+				_keys.Reset();
+				_runningPaths = content.Paths;
 			});
 			Wake();
 
@@ -403,9 +411,12 @@ namespace Files.Platform.Linux.Clipboard
 				_clipboardContent = null;
 				ClipboardOwnerLost?.Invoke(this, EventArgs.Empty);
 			}
-			else if (ev.Selection == _xdndSelection && _drag is { Dropping: false })
+			else if (ev.Selection == _xdndSelection)
 			{
-				EndDrag(FileDragOutcome.None, sendLeave: true);
+				// Another application took the drag data over: what is dropped now is not ours
+				_runningPaths = null;
+				if (_drag is { Dropping: false })
+					EndDrag(FileDragOutcome.None, sendLeave: true);
 			}
 		}
 
@@ -726,8 +737,8 @@ namespace Files.Platform.Linux.Clipboard
 			uint mask;
 			X11Native.XQueryPointer(_display, _root, &root, &child, &rootX, &rootY, &winX, &winY, &mask);
 
-			_heldMask = (int)mask;
 			var down = (mask & X11Native.Button1Mask) != 0;
+			_keys.Observe(mask, down);
 			if (!drag.ButtonSeen)
 			{
 				if (down)
@@ -815,6 +826,7 @@ namespace Files.Platform.Linux.Clipboard
 				return;
 
 			_drag = null;
+			_runningPaths = null;
 			if (sendLeave && drag.Target != 0)
 				SendClientMessage(drag.Target, _xdndLeave, (nint)_window, 0, 0, 0, 0);
 

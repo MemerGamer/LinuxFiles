@@ -51,6 +51,12 @@ namespace Files.Platform.Abstractions.Clipboard
 		FileDragModifiers HeldModifiers { get; }
 
 		/// <summary>
+		/// Gets the items of the drag that this application runs right now and whose data it offers, or null when there is none. It is
+		/// null as soon as another application takes the drag data over, so a drop that has another source is never taken for this drag.
+		/// </summary>
+		IReadOnlyList<string>? RunningDragPaths { get; }
+
+		/// <summary>
 		/// Tracks the pointer while the primary button is held and drops <paramref name="paths"/> on the application under it, if any.
 		/// Windows of this process are ignored, because in-app drags are handled by the UI framework.
 		/// </summary>

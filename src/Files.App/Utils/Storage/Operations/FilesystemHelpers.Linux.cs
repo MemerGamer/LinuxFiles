@@ -15,7 +15,7 @@ namespace Files.App.Utils.Storage
 		internal static void SetFolderDropOperation(DragEventArgs e, string folderName, bool defaultToMove, bool copyFromArchive = false, bool supportsLink = true)
 		{
 			var isInternal = (e.DataView.Properties.TryGetValue(FileDragActions.InternalDragProperty, out var value) && value is true) ||
-				Files.App.Services.Desktop.DesktopFileDragHelper.ActiveDragPaths is not null;
+				Files.App.Services.Desktop.DesktopFileDragHelper.OwnDragItems(e.DataView) is not null;
 			var operation = FileDragActions.ChooseFolderOperation(e.DataView.RequestedOperation, e.AllowedOperations, isInternal ? e.Modifiers | Files.App.Services.Desktop.DesktopFileDragHelper.HeldModifiers : e.Modifiers,
 				isInternal, defaultToMove, copyFromArchive, supportsLink);
 			e.AcceptedOperation = operation;
@@ -41,7 +41,7 @@ namespace Files.App.Utils.Storage
 			{
 				// A drag started in this window arrives as an outside drop. Reading its data at the drop blocks until the drag source gives
 				// up, so the items come from the drag itself.
-				if (Files.App.Services.Desktop.DesktopFileDragHelper.ActiveDragPaths is { Count: > 0 } ownPaths)
+				if (Files.App.Services.Desktop.DesktopFileDragHelper.OwnDragItems(packageView) is { Count: > 0 } ownPaths)
 				{
 					return ownPaths.Where(Path.IsPathFullyQualified).Distinct(StringComparer.Ordinal)
 						.Select(path => new StorableWithPath(path, Directory.Exists(path) ? FilesystemItemType.Directory : FilesystemItemType.File))

@@ -57,6 +57,14 @@ namespace Files.Platform.Abstractions.Clipboard
 		IReadOnlyList<string>? RunningDragPaths { get; }
 
 		/// <summary>
+		/// Reads the files that the source of a drag from another application offers, for a drop on a window of this application. Call it
+		/// while the drag is over the window: the source gives the data up when the drop is finished. The data is read with a short time
+		/// limit and treated as untrusted (local <c>file:</c> addresses only, limited in size and count).
+		/// </summary>
+		/// <returns>The absolute paths, empty when the source offers none or does not answer in time; null when this host cannot read them.</returns>
+		Task<IReadOnlyList<string>?> ReadDroppedFilesAsync(CancellationToken cancellationToken = default);
+
+		/// <summary>
 		/// Tracks the pointer while the primary button is held and drops <paramref name="paths"/> on the application under it, if any.
 		/// Windows of this process are ignored, because in-app drags are handled by the UI framework.
 		/// </summary>

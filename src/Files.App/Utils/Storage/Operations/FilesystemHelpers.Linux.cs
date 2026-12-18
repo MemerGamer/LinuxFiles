@@ -49,7 +49,12 @@ namespace Files.App.Utils.Storage
 				}
 
 				IEnumerable<string> paths;
-				if (packageView.Contains(ClipboardFormats.UriList))
+				if (await Files.App.Services.Desktop.DesktopFileDragHelper.ExternalDropItemsAsync(packageView) is { } externalPaths)
+				{
+					// X11, drop from another program: read from the drag source while the drag was over the window (see the helper)
+					paths = externalPaths;
+				}
+				else if (packageView.Contains(ClipboardFormats.UriList))
 				{
 					// Uno's X11 host exposes the list as text, the Wayland host as the raw bytes it received.
 					paths = await packageView.GetDataAsync(ClipboardFormats.UriList) switch

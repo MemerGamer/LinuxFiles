@@ -139,6 +139,10 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <inheritdoc/>
+		public Task<IReadOnlyList<string>?> ReadDroppedFilesAsync(CancellationToken cancellationToken = default)
+			=> Task.FromResult<IReadOnlyList<string>?>(null);
+
+		/// <inheritdoc/>
 		public Task<FileDragOutcome> DragFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
 			=> Task.FromResult(FileDragOutcome.None);
 	}

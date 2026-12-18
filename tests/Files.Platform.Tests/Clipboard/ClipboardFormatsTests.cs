@@ -126,5 +126,54 @@ namespace Files.Platform.Tests.Clipboard
 			var result = ClipboardFormats.Combine(Encoding.UTF8.GetBytes("garbage"), Encoding.UTF8.GetBytes("file:///u"), null);
 			CollectionAssert.AreEqual(new[] { "/u" }, result!.Paths.ToArray());
 		}
+
+		[TestMethod]
+		public void ParseDroppedUriList_TakesLocalFileUrisOnly_DecodedAndAbsolute()
+		{
+			var text = "file:///home/u/Caf%C3%A9%20M%C3%BCller%20%231%20100%25.txt\r\n" +
+				"file://localhost/tmp/a%20b\r\n" +
+				"# a comment\r\n" +
+				"http://example.com/x\r\n" +
+				"file://otherhost/etc/passwd\r\n" +
+				"file:relative/path\r\n" +
+				"file:///bad%zz\r\n" +
+				"file:///a%00b\r\n" +
+				"/plain/path\r\n";
+
+			var paths = ClipboardFormats.ParseDroppedUriList(Encoding.UTF8.GetBytes(text));
+
+			CollectionAssert.AreEqual(new[] { "/home/u/Café Müller #1 100%.txt", "/tmp/a b" }, paths.ToArray());
+			Assert.IsTrue(paths.All(p => System.IO.Path.IsPathFullyQualified(p)));
+		}
+
+		[TestMethod]
+		public void ParseDroppedUriList_AcceptsLfOnlyAndTrailingNul_DropsDuplicates()
+		{
+			var data = Encoding.UTF8.GetBytes("file:///a\nfile:///b\nfile:///a\n\0\0");
+
+			CollectionAssert.AreEqual(new[] { "/a", "/b" }, ClipboardFormats.ParseDroppedUriList(data).ToArray());
+		}
+
+		[TestMethod]
+		public void ParseDroppedUriList_NulInsideAnEntry_DoesNotShortenThePath()
+		{
+			var data = Encoding.UTF8.GetBytes("file:///home/u/docs\0/x\r\nfile:///ok\r\n");
+
+			CollectionAssert.AreEqual(new[] { "/ok" }, ClipboardFormats.ParseDroppedUriList(data).ToArray());
+		}
+
+		[TestMethod]
+		public void ParseDroppedUriList_LimitsSizeAndCount()
+		{
+			Assert.AreEqual(0, ClipboardFormats.ParseDroppedUriList([]).Count);
+
+			var tooBig = Encoding.UTF8.GetBytes("file:///a\r\n" + new string('#', ClipboardFormats.MaxDropBytes));
+			Assert.AreEqual(0, ClipboardFormats.ParseDroppedUriList(tooBig).Count);
+
+			var many = string.Concat(Enumerable.Range(0, ClipboardFormats.MaxDropItems + 500).Select(i => $"file:///d/f{i}\r\n"));
+			var paths = ClipboardFormats.ParseDroppedUriList(Encoding.UTF8.GetBytes(many));
+			Assert.AreEqual(ClipboardFormats.MaxDropItems, paths.Count);
+			Assert.AreEqual("/d/f0", paths[0]);
+		}
 	}
 }

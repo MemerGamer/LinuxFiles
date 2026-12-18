@@ -25,6 +25,7 @@ namespace Files.Platform.Linux.Clipboard
 	{
 		private const int MaxReadBytes = 64 * 1024 * 1024;
 		private const int ReadTimeoutMilliseconds = 3000;
+		private const int DropReadTimeoutMilliseconds = 1500;
 		private const int IncrIdleTimeoutMilliseconds = 10_000;
 		private const int DragTickMilliseconds = 15;
 		private const int DropFinishTimeoutMilliseconds = 10_000;
@@ -238,6 +239,23 @@ namespace Files.Platform.Linux.Clipboard
 
 			var uriList = Fetch(ClipboardFormats.UriList);
 			return uriList is null ? null : ClipboardFormats.Combine(null, uriList, Fetch(ClipboardFormats.KdeCutSelection));
+		});
+
+		/// <summary>
+		/// Reads the file list that the source of a drag from another application offers (<c>text/uri-list</c> of <c>XdndSelection</c>), in
+		/// the same time the drop handlers have: one deadline for the whole read, so a slow or silent source cannot hold the caller for long.
+		/// </summary>
+		/// <returns>The local paths (decoded, absolute, limited in size and count); empty when there is no drag data or it cannot be read in time.</returns>
+		public Task<IReadOnlyList<string>> ReadDroppedFilesAsync() => Post<IReadOnlyList<string>>(() =>
+		{
+			var owner = X11Native.XGetSelectionOwner(_display, _xdndSelection);
+
+			// Without an owner there is no drag data; our own window owns it only while this application drags, which is not a drop from another program
+			if (owner == 0 || owner == _window)
+				return [];
+
+			var data = ConvertSelection(_xdndSelection, _uriListAtom, DropReadTimeoutMilliseconds, ClipboardFormats.MaxDropBytes);
+			return data is null ? [] : ClipboardFormats.ParseDroppedUriList(data);
 		});
 
 		/// <summary>
@@ -562,14 +580,21 @@ namespace Files.Platform.Linux.Clipboard
 		/// <summary>
 		/// Asks the owner of <paramref name="selection"/> for <paramref name="target"/> and waits for the answer, following <c>INCR</c> transfers.
 		/// </summary>
-		private byte[]? ConvertSelection(nuint selection, nuint target)
+		/// <param name="selection">The selection to read.</param>
+		/// <param name="target">The format to ask for.</param>
+		/// <param name="totalTimeoutMilliseconds">One deadline for the whole transfer, all <c>INCR</c> chunks included; 0 gives every step its own <see cref="ReadTimeoutMilliseconds"/>.</param>
+		/// <param name="maxBytes">The size above which the data is not read and the result is <see langword="null"/>.</param>
+		private byte[]? ConvertSelection(nuint selection, nuint target, int totalTimeoutMilliseconds = 0, int maxBytes = MaxReadBytes)
 		{
+			var deadline = totalTimeoutMilliseconds > 0 ? Environment.TickCount64 + totalTimeoutMilliseconds : long.MaxValue;
+			int StepTimeout() => (int)Math.Min(ReadTimeoutMilliseconds, Math.Max(0, deadline - Environment.TickCount64));
+
 			X11Native.XDeleteProperty(_display, _window, _property);
 			X11Native.XConvertSelection(_display, selection, target, _property, _window, 0);
 			X11Native.XFlush(_display);
 
 			if (!WaitFor(ev => ev->Type == X11Native.SelectionNotify && ev->Selection.Requestor == _window && ev->Selection.Selection == selection
-				&& ev->Selection.Target == target, ReadTimeoutMilliseconds, out var notify))
+				&& ev->Selection.Target == target, StepTimeout(), out var notify))
 			{
 				return null;
 			}
@@ -577,7 +602,7 @@ namespace Files.Platform.Linux.Clipboard
 			if (notify.Selection.Property == 0)
 				return null;
 
-			var first = ReadProperty(_property, out var type);
+			var first = ReadProperty(_property, out var type, maxBytes);
 			if (first is null)
 				return null;
 
@@ -589,26 +614,26 @@ namespace Files.Platform.Linux.Clipboard
 			while (true)
 			{
 				if (!WaitFor(ev => ev->Type == X11Native.PropertyNotify && ev->Property.Window == _window && ev->Property.Atom == _property
-					&& ev->Property.State == X11Native.PropertyNewValue, ReadTimeoutMilliseconds, out _))
+					&& ev->Property.State == X11Native.PropertyNewValue, StepTimeout(), out _))
 				{
 					return null;
 				}
 
-				var chunk = ReadProperty(_property, out _);
+				var chunk = ReadProperty(_property, out _, maxBytes);
 				if (chunk is null)
 					return null;
 
 				if (chunk.Length == 0)
 					return result.ToArray();
 
-				if (result.Length + chunk.Length > MaxReadBytes)
+				if (result.Length + chunk.Length > maxBytes)
 					return null;
 
 				result.Write(chunk);
 			}
 		}
 
-		private byte[]? ReadProperty(nuint property, out nuint type)
+		private byte[]? ReadProperty(nuint property, out nuint type, int maxBytes = MaxReadBytes)
 		{
 			nuint actualType;
 			int format;
@@ -617,7 +642,7 @@ namespace Files.Platform.Linux.Clipboard
 			byte* data;
 
 			type = 0;
-			var status = X11Native.XGetWindowProperty(_display, _window, property, 0, MaxReadBytes / 4, true, 0, &actualType, &format, &count, &bytesAfter, &data);
+			var status = X11Native.XGetWindowProperty(_display, _window, property, 0, maxBytes / 4, true, 0, &actualType, &format, &count, &bytesAfter, &data);
 			if (status != 0 || data is null && count != 0)
 				return null;
 

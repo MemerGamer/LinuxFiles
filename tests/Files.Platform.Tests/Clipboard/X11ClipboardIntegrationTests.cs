@@ -6,7 +6,9 @@ using Files.Platform.Linux.Clipboard;
 using Files.Platform.Tests.Windowing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Files.Platform.Tests.Clipboard
@@ -125,6 +127,43 @@ namespace Files.Platform.Tests.Clipboard
 			var outcome = await source.DragFilesAsync(["/tmp/x"]).WaitAsync(TimeSpan.FromSeconds(10));
 
 			Assert.AreEqual(FileDragOutcome.None, outcome);
+		}
+
+		[TestMethod]
+		public async Task DropOfAnotherProgram_ReadsTheFilesFromTheDragSource()
+		{
+			RequireXvfb();
+			using var source = new LinuxClipboardService();
+			using var window = new LinuxClipboardService();
+			Assert.IsTrue(window.IsAvailable, Diagnose(window));
+			string[] paths = ["/tmp/a b.txt", "/home/u/Árvíztűrő #1 100%.txt"];
+			using var cancel = new CancellationTokenSource();
+
+			// The drag owns the XDND selection while it runs; the window reads the list as it would for a drop of another program
+			var drag = source.DragFilesAsync(paths, cancel.Token);
+			var waited = Stopwatch.StartNew();
+			while (source.RunningDragPaths is null && waited.Elapsed < TimeSpan.FromSeconds(5))
+				await Task.Delay(5);
+
+			var read = await window.ReadDroppedFilesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+			CollectionAssert.AreEqual(paths, read!.ToArray());
+			cancel.Cancel();
+			await drag.WaitAsync(TimeSpan.FromSeconds(10));
+		}
+
+		[TestMethod]
+		public async Task DropOfAnotherProgram_WithoutDragData_IsEmptyAndFast()
+		{
+			RequireXvfb();
+			using var window = new LinuxClipboardService();
+			Assert.IsTrue(window.IsAvailable, Diagnose(window));
+
+			var clock = Stopwatch.StartNew();
+			var read = await window.ReadDroppedFilesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual(0, read!.Count);
+			Assert.IsTrue(clock.ElapsedMilliseconds < 2000, $"took {clock.ElapsedMilliseconds} ms");
 		}
 	}
 }

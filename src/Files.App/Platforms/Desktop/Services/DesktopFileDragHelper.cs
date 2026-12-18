@@ -151,6 +151,46 @@ namespace Files.App.Services.Desktop
 		public static IReadOnlyList<string>? OwnDragItems(DataPackageView dropSession)
 			=> s_ownDrag.ItemsForDrop(dropSession, DragSource?.RunningDragPaths);
 
+		// The Linux platform library is not part of the other desktop heads
+		private const string UriListFormat = "text/uri-list";
+
+		private static readonly ExternalFileDrop s_externalDrop = new();
+
+		/// <summary>
+		/// Gets the files that another application offers in the drag that is over this window, read once per drop from the drag source
+		/// with a time limit, or null when this host does not read them (the framework's own transport is used then).
+		/// </summary>
+		/// <remarks>
+		/// On X11 the framework hands the data of such a drop over lazily, after it has told the source that the drop is finished, and the
+		/// source gives the data up by then; it also waits for a silent source on its event thread. Reading from the source while the drag is
+		/// over the window (the first drag-over event starts it) avoids both.
+		/// </remarks>
+		public static async Task<IReadOnlyList<string>?> ExternalDropItemsAsync(DataPackageView dropSession)
+		{
+			try
+			{
+				var isX11 = !MainWindow.Instance.IsWaylandWindow;
+				var offersUriList = dropSession.Contains(UriListFormat);
+				if (DragSource is not { IsDragSupported: true } source ||
+					!ExternalFileDrop.ShouldReadFromSource(isX11, offersUriList, OwnDragItems(dropSession) is not null))
+				{
+					return null;
+				}
+
+				var started = Environment.TickCount64;
+				var items = await s_externalDrop.ItemsForDrop(dropSession, async ct => await source.ReadDroppedFilesAsync(ct) ?? []);
+				if (items.Count == 0)
+					App.Logger?.LogWarning("The drag from another application gave no files (the source did not offer or answer in time, {Milliseconds} ms).", Environment.TickCount64 - started);
+
+				return items;
+			}
+			catch (Exception ex)
+			{
+				App.Logger?.LogWarning(ex, "Could not read the files of a drag from another application.");
+				return [];
+			}
+		}
+
 		/// <summary>
 		/// Gets the modifier keys held during a drag started in this window, which reaches its drop targets without them.
 		/// </summary>

@@ -83,6 +83,15 @@ namespace Files.Platform.Linux.Clipboard
 		}
 
 		/// <inheritdoc/>
+		public async Task<IReadOnlyList<string>?> ReadDroppedFilesAsync(CancellationToken cancellationToken = default)
+		{
+			if (!IsAvailable)
+				return null;
+
+			return await _host.Value!.ReadDroppedFilesAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+		}
+
+		/// <inheritdoc/>
 		public Task<FileDragOutcome> DragFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
 		{
 			var valid = Sanitize(paths);

@@ -1,0 +1,25 @@
+run scripts/linux/ui-scenarios/start-xdnd-source.sh /tmp/lf-ui/s2e/xdnd-source.txt 1250 800 /tmp/lf-ui/s2e/home/.offer-one
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+keydown shift
+mousemove 1400 875
+sleep 0.2
+mousedown 1
+sleep 0.2
+mousemove 1390 870
+sleep 0.1
+mousemove 1370 860
+sleep 0.1
+mousemove 1000 600
+sleep 0.1
+mousemove 345 285
+sleep 0.1
+mousemove 343 279
+sleep 0.6
+mousemove 345 280
+sleep 0.6
+mouseup 1
+keyup shift
+sleep 2.5
+shot s2e-dropped

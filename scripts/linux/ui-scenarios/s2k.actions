@@ -1,0 +1,27 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+mousemove 800 423 click 1
+sleep 1.2
+mousemove 340 423
+sleep 0.3
+mousedown 1
+sleep 0.5
+mousemove 344 422
+sleep 0.2
+mousemove 352 420
+sleep 0.2
+mousemove 370 417
+sleep 0.4
+shot own-started
+mousemove 225 440
+sleep 0.3
+mousemove 114 460
+sleep 0.3
+mousemove 110 458
+sleep 1
+mouseup 1
+sleep 0.2
+run scripts/linux/ui-scenarios/drop-plain.sh /tmp/lf-ui/s2k/xdnd-src.txt /tmp/lf-ui/s2k/home/.offer-one 345 280
+sleep 2.5
+shot s2k-dropped

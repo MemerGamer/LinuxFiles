@@ -67,7 +67,8 @@ fi
 [[ -n "${FILES_HEADLESS_XFT_DPI:-}" ]] && echo "Xft.dpi: ${FILES_HEADLESS_XFT_DPI}" | DISPLAY=":$display" xrdb -merge
 
 shot() {
-	ffmpeg -loglevel error -y -f x11grab -video_size "$size" -i ":$display" -frames:v 1 "$outdir/$1.png"
+	# -nostdin: ffmpeg would read the rest of the actions file from stdin
+	ffmpeg -nostdin -loglevel error -y -f x11grab -video_size "$size" -i ":$display" -frames:v 1 "$outdir/$1.png"
 	echo "screenshot: $outdir/$1.png"
 }
 
@@ -153,7 +154,7 @@ if [[ -n "$actions" ]]; then
 			focus) focus_files ;;
 			run\ *) # a helper program on the private display (e.g. an X clipboard client); word-split on purpose
 				# shellcheck disable=SC2086
-				DISPLAY=":$display" ${line#run } ;;
+				DISPLAY=":$display" ${line#run } </dev/null ;;
 			*) # shellcheck disable=SC2086
 				DISPLAY=":$display" xdotool $line ;;
 		esac

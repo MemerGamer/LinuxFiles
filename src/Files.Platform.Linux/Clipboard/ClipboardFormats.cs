@@ -4,6 +4,7 @@
 using Files.Platform.Abstractions.Clipboard;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Files.Platform.Linux.Clipboard
@@ -29,6 +30,12 @@ namespace Files.Platform.Linux.Clipboard
 
 		/// <summary>Upper bound on the number of entries read from an untrusted clipboard, to bound memory and the work a paste can queue.</summary>
 		public const int MaxItems = 100_000;
+
+		/// <summary>Upper bound on the size of a file list taken from the source of a drag of another program (a few hundred paths are the rule).</summary>
+		public const int MaxDropBytes = 4 * 1024 * 1024;
+
+		/// <summary>Upper bound on the number of entries taken from a drag of another program.</summary>
+		public const int MaxDropItems = 10_000;
 
 		private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -182,7 +189,12 @@ namespace Files.Platform.Linux.Clipboard
 		/// <summary>
 		/// Parses a <c>text/uri-list</c> body. Comments (<c>#</c>), blank lines and non-local or malformed URIs are skipped.
 		/// </summary>
-		public static IReadOnlyList<string> ParseUriList(string text)
+		public static IReadOnlyList<string> ParseUriList(string text) => ParseUriList(text, MaxItems);
+
+		/// <summary>
+		/// Parses a <c>text/uri-list</c> body and stops after <paramref name="maxItems"/> entries.
+		/// </summary>
+		public static IReadOnlyList<string> ParseUriList(string text, int maxItems)
 		{
 			var paths = new List<string>();
 			foreach (var raw in text.Split('\n'))
@@ -194,12 +206,27 @@ namespace Files.Platform.Linux.Clipboard
 				if (UriToPath(line) is { } path)
 				{
 					paths.Add(path);
-					if (paths.Count >= MaxItems)
+					if (paths.Count >= maxItems)
 						break;
 				}
 			}
 
 			return paths;
+		}
+
+		/// <summary>
+		/// Turns the <c>text/uri-list</c> data that the source of a drag from another program offers into local paths. The data is untrusted:
+		/// only <c>file:</c> addresses of this machine are kept (decoded, absolute, without NUL), duplicates are dropped, and data over
+		/// <see cref="MaxDropBytes"/> or entries over <see cref="MaxDropItems"/> are not used.
+		/// </summary>
+		public static IReadOnlyList<string> ParseDroppedUriList(byte[] data)
+		{
+			if (data.Length == 0 || data.Length > MaxDropBytes)
+				return [];
+
+			// Some sources end the text with NUL bytes (PCManFM); a NUL inside an entry makes that entry invalid
+			var text = Utf8.GetString(data).TrimEnd('\0');
+			return ParseUriList(text, MaxDropItems).Distinct(StringComparer.Ordinal).ToList();
 		}
 
 		/// <summary>

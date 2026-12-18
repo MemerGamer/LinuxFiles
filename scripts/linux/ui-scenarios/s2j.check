@@ -1,0 +1,6 @@
+home="$1"; . "$(dirname "$0")/lib-check.sh"
+dropped ext2.txt "ext2 content"
+no "$b/ext1.txt"
+only_in_b 1
+no_loss
+exit 0

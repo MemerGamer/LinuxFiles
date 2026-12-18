@@ -1,0 +1,2 @@
+# label|filesystem|totalBytes|freeBytes|fixed or removable|mountDirName
+D2D2D2D2|ext4|67108864|60000000|fixed|disk2

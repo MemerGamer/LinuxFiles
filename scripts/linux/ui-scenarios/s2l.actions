@@ -1,0 +1,6 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+run scripts/linux/ui-scenarios/drop-plain.sh /tmp/lf-ui/s2l/xdnd-src.txt /tmp/lf-ui/s2l/home/.offer-one 345 280 --mode keep
+sleep 2.5
+shot s2l-dropped

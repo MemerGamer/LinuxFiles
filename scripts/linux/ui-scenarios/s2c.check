@@ -1,0 +1,6 @@
+home="$1"; . "$(dirname "$0")/lib-check.sh"
+dropped "Árvíztűrő tükörfúrógép 100% #1 & co.txt" "accent1 content"
+dropped "naïve café (Zoë).txt" "accent2 content"
+only_in_b 2
+no_loss
+exit 0

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Runs the drop scenarios of other programs one after the other (CI). Usage: run-all.sh [scenario...]
+# Each scenario starts the app on a private Xvfb display with a throwaway home (headless-run.sh), drops files on the window from a second
+# program, and checks the files on disk afterwards (<scenario>.check). Sources: xdnd-source.py (GTK, pointer drag with xdotool) and
+# xdnd-src (plain XDND through xlib; its log shows every XDND message and selection request).
+set -u
+failed=0
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+dir="$repo/scripts/linux/ui-scenarios"
+export FILES_BIN="${FILES_BIN:-$repo/src/Files.App/bin/Debug/net10.0-desktop}"
+base=/tmp/lf-ui
+out=/tmp/lf-ui-out
+mkdir -p "$base" "$out"
+
+export LF_XDND_SRC="$base/xdnd-src"
+gcc -Wall -O1 -o "$LF_XDND_SRC" "$dir/xdnd-src.c" -lX11 || { echo "::error::xdnd-src does not build"; exit 1; }
+
+declare -A about=(
+	[s2a]="GTK source, one file"
+	[s2b]="GTK source, three files"
+	[s2c]="GTK source, names with spaces, accents, % # &"
+	[s2d]="GTK source, Ctrl held"
+	[s2e]="GTK source, Shift held"
+	[s2f]="plain XDND source, one file"
+	[s2g]="plain XDND source, three files"
+	[s2h]="plain XDND source, names with spaces, accents, % # &"
+	[s2i]="plain XDND source asks for a move"
+	[s2j]="source that never answers, then a normal drop"
+	[s2k]="plain source, drop right after an own drag"
+	[s2l]="plain source that keeps the data after the drop"
+	[s2m]="GTK source, drop right after an own drag"
+)
+summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+{ echo "| Scenario | What | Result |"; echo "|---|---|---|"; } >>"$summary"
+
+scenario() { # name
+	local name="$1" secs=14
+	echo "::group::scenario $name: ${about[$name]}"
+	FILES_SANDBOX_DRIVES="$dir/drives.txt" FILES_SANDBOX_SEED="$dir/seed-foreign.sh" \
+		nice -n 19 "$repo/scripts/linux/headless-run.sh" -s "$secs" -o "$base/$name" -a "$dir/$name.actions" || echo "::warning::$name failed to run"
+	bash "$dir/$name.check" "$base/$name/home" 2>&1 | tee "$base/$name/check.txt"
+	local result=PASS
+	grep -q '^FAIL' "$base/$name/check.txt" && { echo "::error::scenario $name (${about[$name]}): file system check failed"; failed=1; result=FAIL; }
+	for log in "$base/$name"/xdnd-src*.txt "$base/$name"/xdnd-source.txt; do
+		[[ -f "$log" ]] && { echo "--- $(basename "$log")"; cat "$log"; }
+	done
+	echo "--- app.log (drag and data lines)"
+	grep -i -E "uri-list|asynchronously|xdnd|drag|drop" "$base/$name/app.log" 2>/dev/null | cut -c1-300 | head -30
+	echo "| $name | ${about[$name]} | $result |" >>"$summary"
+	# Unmount the loop drive and keep only what is worth uploading (the home holds lost+found, unreadable for the uploader)
+	grep -q " $base/$name/home/" /proc/self/mountinfo && for m in $(awk -v p="$base/$name/home/" 'index($5,p)==1{print $5}' /proc/self/mountinfo); do sudo umount -l "$m"; done
+	mkdir -p "$out/$name"
+	cp "$base/$name"/*.png "$base/$name"/*.txt "$base/$name"/app.log "$out/$name/" 2>/dev/null
+	echo "::endgroup::"
+}
+
+for c in a b c d e f g h i j k l m; do
+	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
+done
+exit "$failed"

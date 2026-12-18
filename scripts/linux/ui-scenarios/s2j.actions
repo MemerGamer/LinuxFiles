@@ -1,0 +1,9 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+run scripts/linux/ui-scenarios/drop-plain.sh /tmp/lf-ui/s2j/xdnd-src.txt /tmp/lf-ui/s2j/home/.offer-one 345 280 --mode silent
+shot s2j-after-silent
+sleep 0.5
+run scripts/linux/ui-scenarios/drop-plain.sh /tmp/lf-ui/s2j/xdnd-src-2.txt /tmp/lf-ui/s2j/home/.offer-two 345 280
+sleep 2.5
+shot s2j-second-dropped

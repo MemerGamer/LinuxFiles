@@ -30,7 +30,7 @@ declare -A about=(
 	[s2k]="plain source, drop right after an own drag"
 	[s2l]="plain source that keeps the data after the drop"
 	[s2m]="GTK source, drop right after an own drag"
-	[s3a]="type the name of the last of 300 grouped files in Details: it must be in view"
+	[s3a]="type the name of j200 of 300 grouped files in Details (16 group headers above): it must be in view"
 )
 # Scenarios that need another fixture than the foreign-drop one: name=seed script
 declare -A seed=([s3a]="$dir/seed-jump.sh")

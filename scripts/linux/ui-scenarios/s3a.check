@@ -1,4 +1,4 @@
-# Jump to the last of 300 grouped files by typing its name in Details: the item has to be in view. $1 is the sandbox home; the screenshots are next to it.
+# Jump to j200 of 300 grouped files (16 group headers above it, 100 files below: the end of the list cannot hide a wrong offset) by typing its name in Details: the item has to be in view. $1 is the sandbox home; the screenshots are next to it.
 home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"
 echo "--- listing (count of files left in Downloads, and the missing ones)"
 find "$home/Downloads" -maxdepth 1 -name 'j*.txt' | wc -l
@@ -7,10 +7,10 @@ echo "--- before the jump"; python3 -I "$dir/selected-row.py" "$out/01-start.png
 shown="$(python3 -I "$dir/selected-row.py" "$out/02-jumped.png")"
 echo "--- after the jump: $shown"
 if [[ "$shown" == "no selected row" ]]; then
-	if [[ -e "$home/Downloads/j290.txt" ]]; then
-		echo "FAIL: no selected row after typing j290, and j290.txt was not deleted either: the jump may not have selected it (see 02-jumped.png)"
+	if [[ -e "$home/Downloads/j200.txt" ]]; then
+		echo "FAIL: no selected row after typing j200, and j200.txt was not deleted either: the jump may not have selected it (see 02-jumped.png)"
 	else
-		echo "FAIL: j290.txt was selected by the jump (it was deleted) but no selected row is in view: it was not scrolled into view"
+		echo "FAIL: j200.txt was selected by the jump (it was deleted) but no selected row is in view: it was not scrolled into view"
 	fi
 fi
 exit 0

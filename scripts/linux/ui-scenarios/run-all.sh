@@ -12,7 +12,8 @@ base=/tmp/lf-ui
 out=/tmp/lf-ui-out
 mkdir -p "$base" "$out"
 
-export LF_XDND_SRC="$base/xdnd-src"
+# The helper binary lives in a private directory of its own, not in the shared work directory
+export LF_XDND_SRC="$(mktemp -d)/xdnd-src"
 gcc -Wall -O1 -o "$LF_XDND_SRC" "$dir/xdnd-src.c" -lX11 || { echo "::error::xdnd-src does not build"; exit 1; }
 
 declare -A about=(

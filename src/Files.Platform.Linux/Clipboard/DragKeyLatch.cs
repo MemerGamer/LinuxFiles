@@ -13,8 +13,15 @@ namespace Files.Platform.Linux.Clipboard
 		/// <summary>Gets the modifier mask (X11 state bits) of the latest sample that counts.</summary>
 		public int Mask => _mask;
 
-		/// <summary>Takes a sample of the pointer state.</summary>
-		public void Observe(uint mask, bool buttonDown) => _mask = (int)mask;
+		/// <summary>
+		/// Takes a sample of the pointer state. Only samples with the button down count: the drop is handled after the button went up,
+		/// and keys let go of a moment after the button must still count for it.
+		/// </summary>
+		public void Observe(uint mask, bool buttonDown)
+		{
+			if (buttonDown)
+				_mask = (int)mask;
+		}
 
 		/// <summary>Forgets the keys of the previous drag.</summary>
 		public void Reset() => _mask = 0;

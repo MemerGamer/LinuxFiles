@@ -277,6 +277,13 @@ namespace Files.Platform.Linux.Clipboard
 				var timestamp = GetServerTime();
 				X11Native.XSetSelectionOwner(_display, _xdndSelection, _window, timestamp);
 				X11Native.XFlush(_display);
+				if (X11Native.XGetSelectionOwner(_display, _xdndSelection) != _window)
+				{
+					// The drag data is not ours, so no drop on this window could be told from a drop of another program
+					tcs.TrySetResult(FileDragOutcome.None);
+					return;
+				}
+
 				_drag = new DragSession(content, tcs, Environment.TickCount64) { Timestamp = timestamp };
 				_keys.Reset();
 				_runningPaths = content.Paths;

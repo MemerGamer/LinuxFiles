@@ -3,7 +3,6 @@
 
 using Files.App.Controls.DragDrop;
 using Files.Platform.Abstractions.Clipboard;
-using Files.Platform.Linux.Clipboard;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using Windows.ApplicationModel.DataTransfer;
@@ -152,6 +151,9 @@ namespace Files.App.Services.Desktop
 		public static IReadOnlyList<string>? OwnDragItems(DataPackageView dropSession)
 			=> s_ownDrag.ItemsForDrop(dropSession, DragSource?.RunningDragPaths);
 
+		// The Linux platform library is not part of the other desktop heads
+		private const string UriListFormat = "text/uri-list";
+
 		private static readonly ExternalFileDrop s_externalDrop = new();
 
 		/// <summary>
@@ -168,7 +170,7 @@ namespace Files.App.Services.Desktop
 			try
 			{
 				var isX11 = !MainWindow.Instance.IsWaylandWindow;
-				var offersUriList = dropSession.Contains(ClipboardFormats.UriList);
+				var offersUriList = dropSession.Contains(UriListFormat);
 				if (DragSource is not { IsDragSupported: true } source ||
 					!ExternalFileDrop.ShouldReadFromSource(isX11, offersUriList, OwnDragItems(dropSession) is not null))
 				{

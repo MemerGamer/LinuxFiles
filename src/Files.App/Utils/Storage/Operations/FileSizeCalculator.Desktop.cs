@@ -56,6 +56,9 @@ namespace Files.App.Utils.Storage.Operations
 
 		public void ForceComputeFileSize(string path)
 		{
+			if (_computedFiles.ContainsKey(path))
+				return;
+
 			if (Ioc.Default.GetRequiredService<IFileStatService>().TryGetStat(path, true, out var info) && !info.IsDirectory)
 				ComputeFileSize(path);
 		}

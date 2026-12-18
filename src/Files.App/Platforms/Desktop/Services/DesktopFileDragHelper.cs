@@ -6,6 +6,7 @@ using Files.Platform.Abstractions.Clipboard;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.DataTransfer.DragDrop;
 
 namespace Files.App.Services.Desktop
 {
@@ -136,6 +137,29 @@ namespace Files.App.Services.Desktop
 				{
 					App.Logger?.LogWarning(ex, "Dragging files to another application failed.");
 				}
+			}
+		}
+
+		private static readonly OwnFileDrag s_ownDrag = new();
+
+		/// <summary>
+		/// Gets the items of a drag that this process started with the X11 drag source, when <paramref name="dropSession"/> (the data view of
+		/// a drop) is the drop of that drag, otherwise null.
+		/// On X11 such a drag also arrives at Files' own window, as a drop from another application (the framework has no drag
+		/// inside a window), so the drop is recognised and its items are taken from the drag.
+		/// </summary>
+		public static IReadOnlyList<string>? OwnDragItems(DataPackageView dropSession)
+			=> s_ownDrag.ItemsForDrop(dropSession, DragSource?.RunningDragPaths);
+
+		/// <summary>
+		/// Gets the modifier keys held during a drag started in this window, which reaches its drop targets without them.
+		/// </summary>
+		public static DragDropModifiers HeldModifiers
+		{
+			get
+			{
+				var held = DragSource?.HeldModifiers ?? FileDragModifiers.None;
+				return FileDragActions.ModifiersFromKeys(held.HasFlag(FileDragModifiers.Control), held.HasFlag(FileDragModifiers.Shift), held.HasFlag(FileDragModifiers.Alt));
 			}
 		}
 

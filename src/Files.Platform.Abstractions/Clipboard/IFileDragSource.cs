@@ -23,6 +23,18 @@ namespace Files.Platform.Abstractions.Clipboard
 	}
 
 	/// <summary>
+	/// The modifier keys held while files are dragged.
+	/// </summary>
+	[System.Flags]
+	public enum FileDragModifiers
+	{
+		None = 0,
+		Control = 1,
+		Shift = 2,
+		Alt = 4,
+	}
+
+	/// <summary>
 	/// Offers files to other applications while the user drags them over windows outside this application.
 	/// </summary>
 	public interface IFileDragSource
@@ -31,6 +43,18 @@ namespace Files.Platform.Abstractions.Clipboard
 		/// Gets whether dragging files to other applications is supported in this session.
 		/// </summary>
 		bool IsDragSupported { get; }
+
+		/// <summary>
+		/// Gets the modifier keys held during the drag that is running, as the display server reports them. A drag from the window of this
+		/// application reaches its drop targets as a drop from another application, without modifier keys.
+		/// </summary>
+		FileDragModifiers HeldModifiers { get; }
+
+		/// <summary>
+		/// Gets the items of the drag that this application runs right now and whose data it offers, or null when there is none. It is
+		/// null as soon as another application takes the drag data over, so a drop that has another source is never taken for this drag.
+		/// </summary>
+		IReadOnlyList<string>? RunningDragPaths { get; }
 
 		/// <summary>
 		/// Tracks the pointer while the primary button is held and drops <paramref name="paths"/> on the application under it, if any.

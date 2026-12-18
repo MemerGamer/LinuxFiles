@@ -14,6 +14,14 @@ namespace Files.App.Controls.DragDrop
 		public const string InternalDragProperty = "Files_InternalFileDrag";
 
 		/// <summary>
+		/// Builds the modifier set of a drag from the keys held down. Used where the drag arrives without modifiers.
+		/// </summary>
+		public static DragDropModifiers ModifiersFromKeys(bool control, bool shift, bool alt)
+			=> (control ? DragDropModifiers.Control : DragDropModifiers.None) |
+				(shift ? DragDropModifiers.Shift : DragDropModifiers.None) |
+				(alt ? DragDropModifiers.Alt : DragDropModifiers.None);
+
+		/// <summary>
 		/// Chooses the accepted <see cref="DataPackageOperation"/> for a folder drop target.
 		/// </summary>
 		public static DataPackageOperation ChooseFolderOperation(

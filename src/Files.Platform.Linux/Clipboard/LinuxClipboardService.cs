@@ -41,6 +41,12 @@ namespace Files.Platform.Linux.Clipboard
 		public bool IsDragSupported => IsAvailable;
 
 		/// <inheritdoc/>
+		public FileDragModifiers HeldModifiers => _host.IsValueCreated && _host.Value is { } host ? host.HeldModifiers : FileDragModifiers.None;
+
+		/// <inheritdoc/>
+		public IReadOnlyList<string>? RunningDragPaths => _host.IsValueCreated && _host.Value is { } host ? host.RunningDragPaths : null;
+
+		/// <inheritdoc/>
 		public event EventHandler? ContentChanged;
 
 		/// <inheritdoc/>

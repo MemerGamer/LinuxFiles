@@ -14,8 +14,9 @@ namespace Files.App.Utils.Storage
 	{
 		internal static void SetFolderDropOperation(DragEventArgs e, string folderName, bool defaultToMove, bool copyFromArchive = false, bool supportsLink = true)
 		{
-			var isInternal = e.DataView.Properties.TryGetValue(FileDragActions.InternalDragProperty, out var value) && value is true;
-			var operation = FileDragActions.ChooseFolderOperation(e.DataView.RequestedOperation, e.AllowedOperations, e.Modifiers,
+			var isInternal = (e.DataView.Properties.TryGetValue(FileDragActions.InternalDragProperty, out var value) && value is true) ||
+				Files.App.Services.Desktop.DesktopFileDragHelper.OwnDragItems(e.DataView) is not null;
+			var operation = FileDragActions.ChooseFolderOperation(e.DataView.RequestedOperation, e.AllowedOperations, isInternal ? e.Modifiers | Files.App.Services.Desktop.DesktopFileDragHelper.HeldModifiers : e.Modifiers,
 				isInternal, defaultToMove, copyFromArchive, supportsLink);
 			e.AcceptedOperation = operation;
 			e.DragUIOverride.IsCaptionVisible = operation != DataPackageOperation.None;
@@ -38,6 +39,15 @@ namespace Files.App.Utils.Storage
 		{
 			try
 			{
+				// A drag started in this window arrives as an outside drop. Reading its data at the drop blocks until the drag source gives
+				// up, so the items come from the drag itself.
+				if (Files.App.Services.Desktop.DesktopFileDragHelper.OwnDragItems(packageView) is { Count: > 0 } ownPaths)
+				{
+					return ownPaths.Where(Path.IsPathFullyQualified).Distinct(StringComparer.Ordinal)
+						.Select(path => new StorableWithPath(path, Directory.Exists(path) ? FilesystemItemType.Directory : FilesystemItemType.File))
+						.ToList();
+				}
+
 				IEnumerable<string> paths;
 				if (packageView.Contains(ClipboardFormats.UriList))
 				{

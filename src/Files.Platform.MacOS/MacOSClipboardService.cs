@@ -32,6 +32,12 @@ namespace Files.Platform.MacOS
 		public bool IsDragSupported => false;
 
 		/// <inheritdoc/>
+		public FileDragModifiers HeldModifiers => FileDragModifiers.None;
+
+		/// <inheritdoc/>
+		public IReadOnlyList<string>? RunningDragPaths => null;
+
+		/// <inheritdoc/>
 		public event EventHandler? ContentChanged;
 
 		/// <inheritdoc/>

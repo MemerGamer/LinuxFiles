@@ -14,6 +14,21 @@ namespace Files.Platform.Tests.DragDrop
 		private const DataPackageOperation CopyOrMove = DataPackageOperation.Copy | DataPackageOperation.Move;
 
 		[TestMethod]
+		[DataRow(false, false, false, true, DataPackageOperation.Move | DataPackageOperation.Copy)]
+		[DataRow(false, false, false, false, DataPackageOperation.Copy)]
+		[DataRow(true, false, false, true, DataPackageOperation.Copy)]
+		[DataRow(false, true, false, false, DataPackageOperation.Move | DataPackageOperation.Copy)]
+		[DataRow(true, true, false, true, DataPackageOperation.Link)]
+		[DataRow(false, false, true, true, DataPackageOperation.Link)]
+		public void DragOfThisWindow_UsesHeldKeys(bool control, bool shift, bool alt, bool sameDrive, DataPackageOperation expected)
+		{
+			// A drag started in the window reaches the drop target without modifiers; the held keys stand in for them
+			var modifiers = FileDragActions.ModifiersFromKeys(control, shift, alt);
+			Assert.AreEqual(expected, FileDragActions.ChooseFolderOperation(DataPackageOperation.None, DataPackageOperation.Copy, modifiers,
+				isInternal: true, defaultToMove: sameDrive, copyFromArchive: false));
+		}
+
+		[TestMethod]
 		[DataRow(DataPackageOperation.Copy, CopyOrMove, true, DataPackageOperation.Copy)]
 		[DataRow(DataPackageOperation.Move, CopyOrMove, false, DataPackageOperation.Move)]
 		[DataRow(DataPackageOperation.Link, CopyOrMove | DataPackageOperation.Link, true, DataPackageOperation.Link)]

@@ -153,7 +153,8 @@ namespace Files.App.Views.Layouts
 					.Concat(App.LibraryManager.Libraries.Select(x => NormalizePath(x.Path))).ToList();
 				rootPathList.Add(NormalizePath(pathRoot));
 
-				while (!rootPathList.Contains(NormalizePath(path)))
+				// The length ends the search when the root of a server is spelled differently
+				while (!rootPathList.Contains(NormalizePath(path)) && path.Length > pathRoot.Length)
 				{
 					pathStack.Push(path);
 					path = GetParentDir(path);

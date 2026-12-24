@@ -636,7 +636,7 @@ namespace Files.App.ViewModels.UserControls
 				.OfType<DriveItem>()
 				.Concat(CloudDrivesManager.Drives)
 				.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d.Path) &&
-					normalizedPath.Equals(PathNormalization.NormalizePath(d.Path), StringComparison.OrdinalIgnoreCase));
+					normalizedPath.Equals(PathNormalization.NormalizePath(d.Path), FilePathComparison.Comparison));
 		}
 
 		public void Dispose()

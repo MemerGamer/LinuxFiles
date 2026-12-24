@@ -112,5 +112,16 @@ for name in s10a s10b s10c; do
 	seed[$name]="$dir/seed-frozen.sh"; drives[$name]=""
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done
+# What the panes and tabs that show a folder say after a file operation
+about+=(
+	[s11a]="undo a move into the folder that two panes and a tab show: none of them lists the file any more"
+	[s11b]="replace a file by a larger one: the status bar of both panes and of the other tab has the new size"
+	[s11c]="rotate the selected picture: the status bar of both panes has the new size"
+)
+seed+=([s11a]="$dir/seed-refresh.sh" [s11b]="$dir/seed-refresh.sh" [s11c]="$dir/seed-image.sh")
+for name in s11a s11b s11c; do
+	drives[$name]=""
+	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
+done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
 exit "$failed"

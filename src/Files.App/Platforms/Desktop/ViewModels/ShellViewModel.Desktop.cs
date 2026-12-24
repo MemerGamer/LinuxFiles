@@ -1077,6 +1077,7 @@ namespace Files.App.ViewModels
 			var iconSize = GetPreloadIconSize();
 			var added = new List<ListedItem>();
 			var removedAny = false;
+			var resizedAny = false;
 
 			try
 			{
@@ -1142,6 +1143,7 @@ namespace Files.App.ViewModels
 									existing.ItemDateAccessedReal = fresh.LastAccessTimeUtc.ToLocalTime();
 									if (!fresh.IsDirectory)
 									{
+										resizedAny |= existing.FileSizeBytes != fresh.Length;
 										existing.FileSizeBytes = fresh.Length;
 										existing.FileSize = fresh.Length.ToSizeString();
 									}
@@ -1192,6 +1194,10 @@ namespace Files.App.ViewModels
 
 				if (added.Count == 1)
 					await RequestSelectionAsync(added);
+			}
+			else if (resizedAny)
+			{
+				await dispatcherQueue.EnqueueOrInvokeAsync(() => ItemSizesUpdated?.Invoke(this, EventArgs.Empty));
 			}
 		}
 

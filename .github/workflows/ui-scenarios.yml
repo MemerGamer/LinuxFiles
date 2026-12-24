@@ -26,6 +26,8 @@ on:
       - 'src/Files.Platform.Abstractions/Clipboard/**'
       - 'src/Files.App/Platforms/Desktop/Services/DesktopFileDragHelper.cs'
       - 'src/Files.App/Utils/Storage/Operations/FilesystemHelpers*.cs'
+      - 'src/Files.App/Utils/Storage/Operations/DesktopFilesystemOperations.cs'
+      - 'src/Files.App/Platforms/Desktop/ViewModels/ShellViewModel.Desktop.cs'
       - 'src/Files.App/Utils/StatusCenter/**'
       - 'src/Files.App.Controls/DragDrop/**'
       - 'src/Files.App.UnoVirtualization/**'

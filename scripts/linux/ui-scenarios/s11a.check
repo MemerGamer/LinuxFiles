@@ -1,0 +1,11 @@
+# A file is moved into the folder that two panes and another tab show, then the move is undone: none of them may list it any more. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"; source "$dir/lib-refresh.sh"
+[[ -f "$home/Downloads/from/moved.txt" && ! -e "$home/Downloads/to/moved.txt" ]] || echo "FAIL: the move was not undone"
+differs 01-panes 02-moved "the first pane" "${row_first[@]}"
+differs 01-panes 02-moved "the second pane" "${row_second[@]}"
+same 03-undone 01-panes "the list in the first pane" "${row_first[@]}"
+same 03-undone 01-panes "the list in the second pane" "${row_second[@]}"
+same 03-undone 00-before "the status bar" "${first[@]}"
+same 04-other-tab 00-before "the list in the other tab" "${row_first[@]}"
+same 04-other-tab 00-before "the status bar in the other tab" "${first[@]}"
+exit 0

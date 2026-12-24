@@ -39,11 +39,7 @@ namespace Files.App.Actions
 							: FilesystemItemType.Directory));
 
 			if (context.ShellPage is { } shellPage)
-			{
 				await shellPage.FilesystemHelpers.DeleteItemsAsync(items, settings.DeleteConfirmationPolicy, permanently, true);
-				var shellViewModel = shellPage.GetRequiredShellViewModel();
-				await shellViewModel.ApplyFilesAndFoldersChangesAsync();
-			}
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)

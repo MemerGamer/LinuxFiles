@@ -138,18 +138,19 @@ namespace Files.App.Utils.Storage
 		private static IStorageItemWithPath FromResult(string path, FilesystemItemType type)
 			=> new StorableWithPath(path, type);
 
-		private async Task RemoveFromViewAsync(string path)
+		// The view has to show the change itself: the folder watcher finds these items gone from the listing already, and does nothing
+		private async Task RemoveFromViewAsync(IEnumerable<string> paths)
 		{
 			if (_associatedInstance is null)
 				return;
 
 			try
 			{
-				await _associatedInstance.GetRequiredShellViewModel().RemoveFileOrFolderAsync(path);
+				await _associatedInstance.GetRequiredShellViewModel().RemoveFilesOrFoldersAsync([.. paths]);
 			}
 			catch (Exception ex)
 			{
-				App.Logger.LogDebug(ex, "Could not remove an item from the view.");
+				App.Logger.LogDebug(ex, "Could not remove items from the view.");
 			}
 		}
 
@@ -342,7 +343,6 @@ namespace Files.App.Utils.Storage
 							doneSources.Add(entry.Src);
 							doneDestinations.Add(FromResult(result.ResultPath, entry.Src.ItemType));
 							WarnAboutRestore([result]);
-							await RemoveFromViewAsync(entry.Src.Path);
 						}
 						else
 						{
@@ -415,11 +415,11 @@ namespace Files.App.Utils.Storage
 
 					doneSources.Add(entry.Src);
 					doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
-
-					if (move)
-						await RemoveFromViewAsync(entry.Src.Path);
 				}
 			}
+
+			if (move)
+				await RemoveFromViewAsync(doneSources.Select(source => source.Path));
 
 			if (cancelled || cancellationToken.IsCancellationRequested)
 			{
@@ -554,8 +554,7 @@ namespace Files.App.Utils.Storage
 				}
 			}
 
-			foreach (var path in succeeded.Select(s => s.Src.Path).Concat(deletedInstead))
-				await RemoveFromViewAsync(path);
+			await RemoveFromViewAsync(succeeded.Select(s => s.Src.Path).Concat(deletedInstead));
 
 			if (failed)
 			{

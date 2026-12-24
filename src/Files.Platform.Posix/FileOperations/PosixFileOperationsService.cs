@@ -254,12 +254,6 @@ namespace Files.Platform.Posix.FileOperations
 
 				context.Report(null);
 
-				if (destinationDirectory is not null)
-				{
-					foreach (var group in normalized.OfType<string>().GroupBy(path => Path.GetDirectoryName(path)!, StringComparer.Ordinal))
-						context.NoteCaseVariants(group.Key, group.Select(path => Path.GetFileName(path)).ToList());
-				}
-
 				long itemsBefore = 0;
 				long bytesBefore = 0;
 				for (var i = 0; i < sources.Count; i++)
@@ -389,7 +383,10 @@ namespace Files.Platform.Posix.FileOperations
 			DirectoryHandle? destinationParent = null)
 		{
 			if (destinationKind == EntryKind.None)
+			{
+				context.NotePlaced(destination);
 				return new ConflictOutcome(null, destination, false);
+			}
 
 			var destinationIsDirectory = destinationKind == EntryKind.Directory;
 			var resolution = await context.ResolveAsync(new FileConflict(source, destination, sourceIsDirectory, destinationIsDirectory)).ConfigureAwait(false);
@@ -415,12 +412,12 @@ namespace Files.Platform.Posix.FileOperations
 						var unique = destinationParent is null
 							? FileNameGenerator.GenerateUniqueName(directory, Path.GetFileName(destination), sourceIsDirectory)
 							: FileNameGenerator.GenerateUniqueName(Path.GetFileName(destination), sourceIsDirectory, destinationParent.EntryExists);
+						context.NotePlaced(Path.Combine(directory, unique));
 						return new ConflictOutcome(null, Path.Combine(directory, unique), false);
 					}
 
-				// On a drive that ignores letter case "Photo" and "photo" are one name: the existing item is the one this operation
-				// has just placed there, not the one the user agreed to replace
-				case ConflictAction.Overwrite when IsSameItemByCase(context, source, destination, destinationParent):
+				// Two items of this operation can end up with one name: from different folders, or on a drive that ignores letter case
+				case ConflictAction.Overwrite when !destinationIsDirectory && context.WasPlaced(destination):
 					goto case ConflictAction.KeepBoth;
 
 				default:
@@ -432,16 +429,11 @@ namespace Files.Platform.Posix.FileOperations
 							false);
 					}
 
+					if (!destinationIsDirectory)
+						context.NotePlaced(destination);
 					return new ConflictOutcome(null, destination, true);
 			}
 		}
-
-		private static bool IsSameItemByCase(FileOperationContext context, string source, string destination, DirectoryHandle? destinationParent)
-			=> destinationParent is not null
-				&& context.CaseVariantOf(source) is { } earlier
-				&& PosixNative.TryStat(destinationParent.Descriptor, earlier, PosixNative.AtSymlinkNofollow, out var placed, out _)
-				&& PosixNative.TryStat(destinationParent.Descriptor, Path.GetFileName(destination), PosixNative.AtSymlinkNofollow, out var existing, out _)
-				&& PosixNative.SameEntry(placed, existing);
 
 		private static void ThrowIfInvalidName(string path)
 		{

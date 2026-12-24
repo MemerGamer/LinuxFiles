@@ -50,6 +50,25 @@ namespace Files.Platform.Posix.Native
 			return errno == 0;
 		}
 
+		/// <summary>Exchanges two entries in one step (RENAME_EXCHANGE). False when the file system or system cannot do that.</summary>
+		public static bool TryExchangeAt(int firstFd, string first, int secondFd, string second, string displayPath)
+		{
+			if (s_isMacOS)
+				return false;
+			try
+			{
+				if (renameat2(firstFd, first, secondFd, second, 2) == 0)
+					return true;
+			}
+			catch (EntryPointNotFoundException)
+			{
+				return false;
+			}
+
+			var errno = Marshal.GetLastPInvokeError();
+			return errno is EINVAL or ENOSYS or EOPNOTSUPP ? false : throw CreateException(errno, displayPath);
+		}
+
 		public static bool TryRenameAt(int sourceFd, string source, int destinationFd, string destination, bool replace, out int errno, PosixFileOperationsHooks? hooks = null)
 		{
 			var cache = hooks?.UnsupportedRenameMounts ?? s_noRename2;
@@ -274,6 +293,7 @@ namespace Files.Platform.Posix.Native
 
 		private const int FicloneRequest = 0x40049409; // _IOW(0x94, 9, int): clone the whole source file.
 		private const long CopyFileRangeMaxCount = 0x7ffff000; // Per-call limit from copy_file_range(2).
+		private const int EINVAL = 22;
 		private const int ENOSYS = 38;
 		private const int EOPNOTSUPP = 95;
 

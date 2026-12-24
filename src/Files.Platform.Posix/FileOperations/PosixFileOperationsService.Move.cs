@@ -123,9 +123,7 @@ namespace Files.Platform.Posix.FileOperations
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
 
 			var result = Outcome.Success(destination);
-			var names = sourceDirectory.ListNames();
-			context.NoteCaseVariants(source, names);
-			foreach (var name in names)
+			foreach (var name in sourceDirectory.ListNames())
 			{
 				var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
 				result = result.Combine(childOutcome, destination);

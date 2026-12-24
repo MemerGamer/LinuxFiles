@@ -22,6 +22,9 @@ namespace Files.Platform.Posix.Archives
 	{
 		internal Action<string>? PublicationCheckpoint { get; set; }
 
+		/// <summary>Simulates a drive that cannot exchange two files in one step.</summary>
+		internal bool ExchangeUnsupported { get; set; }
+
 		/// <inheritdoc/>
 		public Task<ArchiveResult> ExtractAsync(string archivePath, string destinationFolder, ArchiveExtractOptions? options = null, CancellationToken cancellationToken = default)
 		{
@@ -107,6 +110,7 @@ namespace Files.Platform.Posix.Archives
 					options.Progress.Report(new ArchiveProgress(processed, entryCount, bytesDone, declaredBytes, currentEntry));
 				}
 				{
+					var extractedNames = new Dictionary<string, string>(StringComparer.Ordinal);
 					foreach (var (entry, openEntry) in archive.Entries())
 					{
 						ct.ThrowIfCancellationRequested();
@@ -160,6 +164,7 @@ namespace Files.Platform.Posix.Archives
 							}
 
 							PosixNative.SymlinkAt(entry.LinkTarget, parent.Descriptor, name, full);
+							extractedNames[relative] = name;
 							processed++;
 							continue;
 						}
@@ -195,6 +200,12 @@ namespace Files.Platform.Posix.Archives
 							ApplyMode(output.SafeFileHandle, entry);
 						}
 
+						// A later entry of the same name replaces the earlier one. An entry that only looks the same to a drive that
+						// ignores letter case is another file and gets a free name.
+						if (extractedNames.TryGetValue(relative, out var extractedName))
+							name = extractedName;
+						else
+							extractedNames[relative] = name = FileNameGenerator.GenerateUniqueName(name, false, parent.EntryExists);
 						PosixNative.RenameAt(parent.Descriptor, temporaryName, parent.Descriptor, name, true, full);
 						processed++;
 					}
@@ -203,7 +214,7 @@ namespace Files.Platform.Posix.Archives
 				if (!extract)
 					return new ArchiveResult(true, false, processed, skipped);
 
-				var state = new MergeState(options, ct, destination!, destinationHandle!, PublicationCheckpoint);
+				var state = new MergeState(options, ct, destination!, destinationHandle!, PublicationCheckpoint) { ExchangeUnsupported = ExchangeUnsupported };
 				var rootIdentity = PosixNative.StatAt(destinationHandle!.Descriptor, ".", destination!);
 				void ValidateRoot()
 				{
@@ -295,6 +306,8 @@ namespace Files.Platform.Posix.Archives
 		{
 			private readonly ArchiveExtractOptions options;
 			private ConflictResolution? sticky;
+
+			public bool ExchangeUnsupported { get; init; }
 
 			public MergeState(ArchiveExtractOptions options, CancellationToken cancellationToken, string root, DirectoryHandle rootHandle, Action<string>? checkpoint)
 			{
@@ -388,7 +401,7 @@ namespace Files.Platform.Posix.Archives
 				if (heldConflict is not null && (!PosixNative.TryStat(heldConflict.DangerousGetHandle().ToInt32(), out var consentedStat) || !PosixNative.SameEntry(targetStat, consentedStat)))
 					throw new ArchiveSecurityException("The extraction conflict changed.");
 				var publicationName = name;
-				RetiredFile? replaced = null;
+				var replace = false;
 				if (exists)
 				{
 					var action = state.Resolve(new ArchiveConflict(ArchivePathValidator.Printable(relativePath), target, isDirectory));
@@ -411,16 +424,20 @@ namespace Files.Platform.Posix.Archives
 							// Never recursively remove a consented directory: it can move outside the destination.
 							if (targetStat.IsDirectory)
 								throw new ArchiveSecurityException("Cannot safely overwrite a directory with an archive file.");
-							replaced = Retire(state, relative, destination, name, targetStat, target);
+							replace = true;
 							break;
 						}
 					}
 				}
-				// Until the new file is in place the old one is only set aside; every failure puts it back
-				using var retired = replaced;
 				validateDestination();
 				using var publicationParent = OpenPublicationParent(state, relative, destination, "publish");
 				var publicationFd = publicationParent.DangerousGetHandle().ToInt32();
+				if (replace)
+				{
+					Replace(source, name, publicationParent, relative, targetStat, state, target);
+					continue;
+				}
+
 				PosixNative.RenameAt(source.Descriptor, name, publicationFd, publicationName, false, target);
 				try
 				{
@@ -432,59 +449,39 @@ namespace Files.Platform.Posix.Archives
 					PosixNative.RenameAt(publicationFd, publicationName, source.Descriptor, name, false, target);
 					throw;
 				}
-				retired?.Delete();
 			}
 		}
 
-		/// <summary>Sets an existing file aside under a hidden name so that it can still be put back.</summary>
-		private static RetiredFile Retire(MergeState state, string relative, DirectoryHandle destination, string name, PosixStat expected, string displayPath)
+		/// <summary>
+		/// Puts a staged file in the place of an existing one in a single step, so that the name never goes missing. The old file takes
+		/// the staged one's place and is removed with the staging folder; until then a detected change is undone.
+		/// </summary>
+		private static void Replace(DirectoryHandle source, string name, SafeFileHandle publicationParent, string relative, PosixStat expected, MergeState state, string displayPath)
 		{
-			var parent = OpenPublicationParent(state, relative, destination, "retire");
-			RetiredFile? retired = null;
+			var parentFd = publicationParent.DangerousGetHandle().ToInt32();
+			if (!PosixNative.SameEntry(expected, PosixNative.StatAt(parentFd, name, displayPath)))
+				throw new ArchiveSecurityException("The extraction conflict changed.");
+
+			if (state.ExchangeUnsupported || !PosixNative.TryExchangeAt(source.Descriptor, name, parentFd, name, displayPath))
+			{
+				// FAT, NTFS and network drives cannot exchange. The old file is gone with this step, as the user agreed.
+				PosixNative.RenameAt(source.Descriptor, name, parentFd, name, true, displayPath);
+				state.Checkpoint?.Invoke("publish-renamed");
+				VerifyPublicationParent(state, relative, publicationParent);
+				return;
+			}
+
 			try
 			{
-				var parentFd = parent.DangerousGetHandle().ToInt32();
-				if (!PosixNative.SameEntry(expected, PosixNative.StatAt(parentFd, name, displayPath)))
+				state.Checkpoint?.Invoke("publish-renamed");
+				VerifyPublicationParent(state, relative, publicationParent);
+				if (!PosixNative.SameEntry(expected, PosixNative.StatAt(source.Descriptor, name, displayPath)))
 					throw new ArchiveSecurityException("The extraction conflict changed.");
-				var retiredName = ".files-overwrite-" + Guid.NewGuid().ToString("N");
-				PosixNative.RenameAt(parentFd, name, parentFd, retiredName, false, displayPath);
-				retired = new RetiredFile(parent, name, retiredName, displayPath);
-				state.Checkpoint?.Invoke("retire-renamed");
-				VerifyPublicationParent(state, relative, parent);
-				if (!PosixNative.SameEntry(expected, PosixNative.StatAt(parentFd, retiredName, displayPath)))
-					throw new ArchiveSecurityException("The extraction conflict changed.");
-				return retired;
 			}
 			catch
 			{
-				if (retired is not null)
-					retired.Dispose();
-				else
-					parent.Dispose();
+				_ = PosixNative.TryExchangeAt(source.Descriptor, name, parentFd, name, displayPath);
 				throw;
-			}
-		}
-
-		/// <summary>A file that is being replaced; disposing puts it back unless it was deleted.</summary>
-		private sealed class RetiredFile(SafeFileHandle parent, string name, string retiredName, string displayPath) : IDisposable
-		{
-			private bool finished;
-
-			public void Delete()
-			{
-				finished = true;
-				PosixNative.UnlinkAt(parent.DangerousGetHandle().ToInt32(), retiredName, 0, displayPath);
-			}
-
-			public void Dispose()
-			{
-				if (!finished)
-				{
-					finished = true;
-					var parentFd = parent.DangerousGetHandle().ToInt32();
-					_ = PosixNative.TryRenameAt(parentFd, retiredName, parentFd, name, false, out _);
-				}
-				parent.Dispose();
 			}
 		}
 

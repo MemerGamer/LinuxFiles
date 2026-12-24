@@ -677,15 +677,11 @@ namespace Files.Platform.Tests.Archives
 		[DataRow("publish-opening", false, true)]
 		[DataRow("publish-opened", false, true)]
 		[DataRow("publish-renamed", false, true)]
-		[DataRow("retire-opening", true, true)]
-		[DataRow("retire-opened", true, true)]
-		[DataRow("retire-renamed", true, true)]
 		[DataRow("publish-opening", true, true)]
 		[DataRow("publish-opened", true, true)]
 		[DataRow("publish-renamed", true, true)]
 		[DataRow("publish-renamed", true, false)]
 		[DataRow("publish-renamed", false, false)]
-		[DataRow("retire-renamed", true, false)]
 		public async Task MovedPublicationParentIsRejectedAndRolledBack(string checkpoint, bool overwrite, bool replaceParent)
 		{
 			ExistingFile();
@@ -713,6 +709,41 @@ namespace Files.Platform.Tests.Archives
 			CollectionAssert.AreEquivalent(new[] { "a.txt" }, Directory.GetFileSystemEntries(outside).Select(Path.GetFileName).ToArray());
 			if (replaceParent) Assert.AreEqual(0, Directory.GetFileSystemEntries(Path.Combine(Out, "dir")).Length);
 			else Assert.IsFalse(Directory.Exists(Path.Combine(Out, "dir")));
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Overwrite_TheNameAlwaysHoldsAFile(bool exchangeUnsupported)
+		{
+			// Ending the app at any of these points must not leave the user without the file
+			ExistingFile();
+			var file = Path.Combine(Out, "dir", "a.txt");
+			var missing = new List<string>();
+			var phases = 0;
+			var extracting = new PosixArchiveService
+			{
+				ExchangeUnsupported = exchangeUnsupported,
+				PublicationCheckpoint = phase =>
+				{
+					phases++;
+					if (!File.Exists(file))
+						missing.Add(phase);
+				},
+			};
+			var zip = ZipWith(Path.Combine(Work, "gap.zip"), ("dir/a.txt", Bytes("incoming")));
+
+			var result = await extracting.ExtractAsync(zip, Out, new ArchiveExtractOptions
+			{
+				ResolveConflict = (_, _) => Task.FromResult(new ConflictResolution(ConflictAction.Overwrite)),
+			});
+
+			Assert.IsTrue(result.Succeeded, result.Error);
+			Assert.AreNotEqual(0, phases);
+			Assert.AreEqual(string.Empty, string.Join(", ", missing));
+			Assert.AreEqual("incoming", File.ReadAllText(file));
+			Assert.HasCount(1, Directory.GetFileSystemEntries(Path.Combine(Out, "dir")));
+			Assert.HasCount(1, Directory.GetFileSystemEntries(Out));
 		}
 
 		[TestMethod]

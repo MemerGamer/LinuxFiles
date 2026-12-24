@@ -187,9 +187,7 @@ namespace Files.Platform.Posix.FileOperations
 					: DirectoryHandle.OpenChild(staging.Descriptor, ".", destination);
 
 				var result = Outcome.Success(destination);
-				var names = handle.ListNames();
-				context.NoteCaseVariants(source, names);
-				foreach (var name in names)
+				foreach (var name in handle.ListNames())
 				{
 					var childOutcome = await CopyEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), context, verifySource, destinationHandle, context.FollowSymlinks ? null : handle).ConfigureAwait(false);
 					result = result.Combine(childOutcome, destination);

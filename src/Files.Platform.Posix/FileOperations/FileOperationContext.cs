@@ -7,6 +7,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Files.Platform.Abstractions.FileOperations;
+using Files.Platform.Posix.Native;
 
 namespace Files.Platform.Posix.FileOperations
 {
@@ -44,25 +45,37 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Canonical paths of folders currently being walked through symbolic links, to detect cycles.</summary>
 		public HashSet<string> ActiveDirectories { get; } = new(StringComparer.Ordinal);
 
-		private readonly Dictionary<string, string> _caseVariants = new(StringComparer.Ordinal);
+		// Destinations of this operation; the key treats names as one that a drive may treat as one (letter case, Unicode form)
+		private readonly Dictionary<string, string> _placed = new(StringComparer.OrdinalIgnoreCase);
+		private readonly HashSet<string> _placedVariants = new(StringComparer.Ordinal);
 
-		/// <summary>Remembers the names among the given items of one destination folder that differ from an earlier one only in letter case.</summary>
-		public void NoteCaseVariants(string sourceDirectory, IReadOnlyCollection<string> names)
+		/// <summary>Remembers a file or new folder this operation puts at a destination. Only needed when something may be replaced.</summary>
+		public void NotePlaced(string destination)
 		{
-			if (names.Count < 2)
-				return;
-
-			var seen = new HashSet<string>(names.Count, StringComparer.OrdinalIgnoreCase);
-			foreach (var name in names)
-			{
-				if (!seen.Add(name) && seen.TryGetValue(name, out var first) && first != name)
-					_caseVariants[Path.Combine(sourceDirectory, name)] = first;
-			}
+			if (_options.ConflictResolver is not null && !_placed.TryAdd(destination.Normalize(), destination))
+				_placedVariants.Add(destination);
 		}
 
-		/// <summary>The earlier item of the same operation whose name differs from the source's only in letter case, if any.</summary>
-		public string? CaseVariantOf(string source)
-			=> _caseVariants.GetValueOrDefault(source);
+		/// <summary>
+		/// Whether the existing item at the path was put there by this operation, itself or as part of a new folder. The user agreed to
+		/// replace what was there before, never an item of the same operation.
+		/// </summary>
+		public bool WasPlaced(string destination)
+		{
+			for (var path = destination; !string.IsNullOrEmpty(path); path = Path.GetDirectoryName(path))
+			{
+				if (_placed.TryGetValue(path.Normalize(), out var placed) &&
+					(placed == path || _placedVariants.Contains(path) || IsSameEntry(placed, path)))
+					return true;
+			}
+
+			return false;
+		}
+
+		private static bool IsSameEntry(string first, string second)
+			=> PosixNative.TryStat(PosixNative.AtFdCwd, first, PosixNative.AtSymlinkNofollow, out var firstStat, out _)
+				&& PosixNative.TryStat(PosixNative.AtFdCwd, second, PosixNative.AtSymlinkNofollow, out var secondStat, out _)
+				&& PosixNative.SameEntry(firstStat, secondStat);
 
 		public void PathChanged(string source, string? destination, bool recursive = false, bool xattrStale = false)
 			=> _options.PathChanged?.Invoke(source, destination, recursive, xattrStale);

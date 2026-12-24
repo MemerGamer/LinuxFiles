@@ -170,6 +170,63 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual((UnixFileMode)0b110_100_100, File.GetUnixFileMode(Path.Combine(moved, "open.txt")));
 		}
 
+		[TestMethod]
+		[DataRow(false, false, false)]
+		[DataRow(false, false, true)]
+		[DataRow(true, false, false)]
+		[DataRow(true, false, true)]
+		[DataRow(true, true, false)]
+		[DataRow(true, true, true)]
+		public async Task Replace_SameNameFromTwoFolders_ReplacesTheOldFileButNotTheNewOne(bool move, bool sameDevice, bool insideFolder)
+		{
+			// Two selected items of one name, as in search results: files, or folders that are merged
+			var name = insideFolder ? "folder" : "a.txt";
+			var file = insideFolder ? Path.Combine("folder", "a.txt") : "a.txt";
+			Write(Path.Combine(Src, "x", file), "first");
+			Write(Path.Combine(Src, "y", file), "second");
+			if (!insideFolder)
+				Write(Path.Combine(Dst, file), "old");
+			string[] sources = [Path.Combine(Src, "x", name), Path.Combine(Src, "y", name)];
+			var service = new PosixFileOperationsService((_, _) => sameDevice);
+			var options = Resolving(ConflictAction.Overwrite);
+
+			var results = move ? await service.MoveAsync(sources, Dst, options) : await service.CopyAsync(sources, Dst, options);
+
+			Assert.IsTrue(results.All(result => result.Succeeded), string.Join("; ", results.Select(result => result.ErrorMessage)));
+			var contents = Directory.GetFiles(Dst, "*", SearchOption.AllDirectories).Select(File.ReadAllText).Order(StringComparer.Ordinal).ToArray();
+			CollectionAssert.AreEqual(new[] { "first", "second" }, contents);
+		}
+
+		[TestMethod]
+		public async Task Replace_NamesThatDifferOnlyInLetterCaseOnANormalDrive_StillReplacesBoth()
+		{
+			string[] sources = [Write(Path.Combine(Src, "Photo.jpg"), "new 1"), Write(Path.Combine(Src, "photo.jpg"), "new 2")];
+			Write(Path.Combine(Dst, "Photo.jpg"), "old");
+			Write(Path.Combine(Dst, "photo.jpg"), "old");
+
+			await new PosixFileOperationsService().CopyAsync(sources, Dst, Resolving(ConflictAction.Overwrite));
+
+			CollectionAssert.AreEqual(new[] { "new 1", "new 2" }, Directory.GetFiles(Dst).Select(File.ReadAllText).Order(StringComparer.Ordinal).ToArray());
+		}
+
+		[TestMethod]
+		public void CopyAccess_GroupThatCannotBeKept_NeverOpensTheCopy()
+		{
+			// The journal folder belongs to a group this user cannot give files to, and has an access list
+			const string journal = "/var/log/journal";
+			if (RunningAsRoot() || !Directory.Exists(journal))
+				Assert.Inconclusive("needs a normal user and " + journal);
+			var copy = Path.Combine(Dst, "copy");
+			Directory.CreateDirectory(copy, (UnixFileMode)0b111_000_000);
+			using var source = DirectoryHandle.OpenChild(PosixNative.AtFdCwd, journal, journal);
+			using var destination = DirectoryHandle.OpenChild(PosixNative.AtFdCwd, copy, copy);
+
+			if (PosixNative.TryCopyAccess(source.Descriptor, destination.Descriptor))
+				Assert.Inconclusive("the group of " + journal + " could be kept");
+
+			Assert.AreEqual((UnixFileMode)0b111_000_000, File.GetUnixFileMode(copy));
+		}
+
 		private static bool SetAttribute(string path, string value)
 			=> Files.Platform.Linux.Native.XattrNative.Set(path, "user.xdg.comment", System.Text.Encoding.UTF8.GetBytes(value), out _);
 

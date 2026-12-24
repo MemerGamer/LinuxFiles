@@ -93,6 +93,60 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Replace_GeneratedNameThatAlsoOccursInTheSource_KeepsEveryFile(bool move)
+		{
+			// Selected one by one, because the loss depends on the order
+			var drive = OpenDrive(CaseInsensitiveVariable);
+			string[] sources =
+			[
+				Write(Path.Combine(Src, "Photo.jpg"), "1"),
+				Write(Path.Combine(Src, "photo.jpg"), "2"),
+				Write(Path.Combine(Src, "photo (2).jpg"), "3"),
+			];
+			var service = new PosixFileOperationsService();
+			var options = Resolving(ConflictAction.Overwrite);
+
+			var results = move ? await service.MoveAsync(sources, drive, options) : await service.CopyAsync(sources, drive, options);
+
+			Assert.IsTrue(results.All(result => result.Succeeded), string.Join("; ", results.Select(result => result.ErrorMessage)));
+			CollectionAssert.AreEqual(new[] { "1", "2", "3" }, Contents(drive));
+		}
+
+		[TestMethod]
+		public async Task Replace_NamesThatDifferOnlyInUnicodeForm_KeepsBothFiles()
+		{
+			var drive = OpenDrive(CaseInsensitiveVariable);
+			string[] sources = [Write(Path.Combine(Src, "caf\u00e9.txt"), "1"), Write(Path.Combine(Src, "cafe\u0301.txt"), "2")];
+
+			var results = await new PosixFileOperationsService().MoveAsync(sources, drive, Resolving(ConflictAction.Overwrite));
+
+			Assert.IsTrue(results.All(result => result.Succeeded), string.Join("; ", results.Select(result => result.ErrorMessage)));
+			CollectionAssert.AreEqual(new[] { "1", "2" }, Contents(drive));
+		}
+
+		[TestMethod]
+		public async Task Extract_NamesThatDifferOnlyInLetterCase_KeepsBothFiles()
+		{
+			var drive = OpenDrive(CaseInsensitiveVariable);
+			var archive = Path.Combine(Src, "photos.zip");
+			using (var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Create))
+			{
+				foreach (var (name, content) in new[] { ("Photo.jpg", "1"), ("photo.jpg", "2"), ("photo (2).jpg", "3"), ("photo.jpg", "2 again") })
+				{
+					using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+					writer.Write(content);
+				}
+			}
+
+			var result = await new Files.Platform.Posix.Archives.PosixArchiveService().ExtractAsync(archive, drive);
+
+			Assert.IsTrue(result.Succeeded, result.Error);
+			CollectionAssert.AreEqual(new[] { "1", "2 again", "3" }, Contents(drive));
+		}
+
+		[TestMethod]
 		public async Task Replace_ExistingFileOnCaseInsensitiveDrive_IsStillReplaced()
 		{
 			var drive = OpenDrive(CaseInsensitiveVariable);

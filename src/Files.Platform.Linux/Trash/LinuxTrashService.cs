@@ -361,19 +361,27 @@ namespace Files.Platform.Linux.Trash
 		private bool MoveIntoTrash(string source, TrashLocation location, string name, bool isDirectory, CancellationToken cancellationToken)
 		{
 			var destination = Path.Combine(location.FilesDirectory, name);
-			using (var parent = DirectoryHandle.OpenPath(Path.GetDirectoryName(source)!))
-			using (var root = OpenTrashRoot(location))
-			using (var files = OpenTrustedChild(root.Descriptor, FilesDirectoryName, location.FilesDirectory))
-			{
-				if (PosixNative.TryRenameAt(parent.Descriptor, Path.GetFileName(source), files.Descriptor, name, false, out var errno))
-					return false;
-				if (isDirectory || !PosixNative.IsCrossDevice(errno))
-					throw PosixNative.CreateException(errno, source);
-			}
+			var sourceName = Path.GetFileName(source);
+			using var parent = DirectoryHandle.OpenPath(Path.GetDirectoryName(source)!);
+			using var root = OpenTrashRoot(location);
+			using var files = OpenTrustedChild(root.Descriptor, FilesDirectoryName, location.FilesDirectory);
+			var stat = PosixNative.StatAt(parent.Descriptor, sourceName, source);
+			if (PosixNative.TryRenameAt(parent.Descriptor, sourceName, files.Descriptor, name, false, out var errno))
+				return false;
+			if (isDirectory || !PosixNative.IsCrossDevice(errno))
+				throw PosixNative.CreateException(errno, source);
 
 			var operations = new PosixFileOperationsService(null, _options.FileOperationsHooks);
 			var options = new FileOperationOptions { DestinationName = _ => name };
 			var result = operations.MoveAsync([source], location.FilesDirectory, options, cancellationToken).GetAwaiter().GetResult()[0];
+
+			// The copy was complete but the original could not be removed: drop the copy, which the trash would not list. It is kept
+			// unless the original is certain to be in its place.
+			if (!result.Succeeded && files.EntryExists(name) &&
+				PosixNative.TryStat(parent.Descriptor, sourceName, PosixNative.AtSymlinkNofollow, out var remaining, out _) &&
+				PosixNative.SameEntry(stat, remaining))
+				files.DeleteEntry(name);
+
 			return result.Status switch
 			{
 				FileOperationStatus.Succeeded => true,

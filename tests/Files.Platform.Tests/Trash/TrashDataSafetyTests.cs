@@ -122,6 +122,25 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task Trash_FileThatCannotBeRemovedFromAnotherFileSystem_FailsAndLeavesNoHiddenCopy()
+		{
+			if (Environment.UserName == "root")
+				Assert.Inconclusive("root may remove files from every folder");
+
+			var folder = Path.Combine(OtherFileSystem(), "read-only");
+			Directory.CreateDirectory(folder);
+			var file = Write(Path.Combine(folder, "a.txt"));
+			File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+			var result = (await CreateService().TrashAsync([file]))[0];
+
+			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual("content", File.ReadAllText(file));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(FilesDirectory));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(InfoDirectory));
+		}
+
+		[TestMethod]
 		public async Task Trash_FolderOnAnotherFileSystem_FailsAndLeavesNothingBehind()
 		{
 			var folder = Path.Combine(OtherFileSystem(), "folder");

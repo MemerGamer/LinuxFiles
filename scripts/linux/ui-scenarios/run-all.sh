@@ -59,6 +59,19 @@ scenario() { # name
 	echo "::endgroup::"
 }
 
+# Layouts: Columns (s6a, s6b) and Grid (s6c). The trace counts the folder reads.
+about+=(
+	[s6a]="open a folder in Columns, then switch to Details: every item must be listed"
+	[s6b]="open a subfolder in a second column: each folder is read only once"
+	[s6c]="make the window smaller and back in Grid: the list must look the same"
+)
+seed+=([s6a]="$dir/seed-columns.sh" [s6b]="$dir/seed-columns.sh" [s6c]="$dir/seed-grid.sh")
+drives+=([s6a]="" [s6b]="" [s6c]="")
+export FILES_TRACE=1
+for c in a b c; do
+	if [[ $# -eq 0 || " $* " == *" s6$c "* ]]; then scenario "s6$c"; fi
+done
+
 for c in a b c d e f g h i j k l m; do
 	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
 done

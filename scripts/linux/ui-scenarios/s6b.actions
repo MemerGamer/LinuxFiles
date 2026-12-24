@@ -1,0 +1,16 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-columns
+mousemove 340 160 click --repeat 2 --delay 120 1
+sleep 3
+shot 02-subfolder
+mousemove 540 164 click 1
+sleep 1
+shot 03-selected
+key shift+Delete
+sleep 2
+key Return
+sleep 2
+key Return
+sleep 1
+shot 04-deleted

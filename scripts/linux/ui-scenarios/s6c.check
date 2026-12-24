@@ -1,0 +1,11 @@
+# The window is made smaller and back again in Grid: the list must look the same as before, and a click must hit one file. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"
+top="$(python3 -I "$dir/same-picture.py" "$out/01-start.png" "$out/02-resized.png")"
+echo "--- at the top: $top"
+[[ "$top" == same ]] || echo "FAIL: the grid looks different after the resize (01-start.png, 02-resized.png)"
+[[ "$(python3 -I "$dir/same-picture.py" "$out/02-resized.png" "$out/03-scrolled.png")" == same ]] && echo "FAIL: Page Down did not scroll the grid"
+echo "--- scrolled: $(python3 -I "$dir/same-picture.py" "$out/03-scrolled.png" "$out/04-scrolled-resized.png")"
+left="$(find "$home/Downloads" -name 'g*.txt' | wc -l)"
+echo "--- files left: $left"
+[[ "$left" == 399 ]] || echo "FAIL: $left files left, expected 399: the click after the resize did not hit one file"
+exit 0

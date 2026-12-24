@@ -1,0 +1,9 @@
+# The folder A is opened in a second column and one of its files is deleted there: each folder may be read only once. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; cd "$home/Downloads" || exit 0
+echo "--- listing"; find . | sort
+[[ -e A/in1.txt ]] && echo "FAIL: A/in1.txt was not deleted: A was not opened in a second column"
+for f in A/in2 out1 out2 out3; do [[ -e "$f.txt" ]] || echo "FAIL: $f.txt was deleted"; done
+reads="$(grep -c 'operation=folder-enumeration ' "$out/app.log")"
+echo "--- folder reads: $reads"
+[[ "$reads" == 2 ]] || echo "FAIL: $reads folder reads, expected 2 (Downloads and A)"
+exit 0

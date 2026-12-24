@@ -135,6 +135,38 @@ namespace Files.App.Utils.Storage
 			return new FileOperationOptions { Progress = progress, ConflictResolver = resolver, PathChanged = FileTagsHelper.UpdatePath };
 		}
 
+		/// <summary>What a move across drives has moved so far. A folder that is complete stands for everything in it.</summary>
+		private sealed class MovedItems
+		{
+			private readonly List<(string Source, string Destination)> _items = [];
+
+			public void Add(string source, string? destination)
+			{
+				// Merged into an existing folder, so only the items in it can be moved back
+				if (destination is null)
+					return;
+
+				// The items of a folder come right before the folder itself
+				var inside = source + "/";
+				var count = _items.Count;
+				while (count > 0 && _items[count - 1].Source.StartsWith(inside, StringComparison.Ordinal))
+					count--;
+				_items.RemoveRange(count, _items.Count - count);
+				_items.Add((source, destination));
+			}
+
+			public IEnumerable<(string Source, string Destination)> Inside(HashSet<string> folders)
+				=> folders.Count == 0 ? [] : _items.Where(item =>
+				{
+					for (var path = item.Source; path is not null; path = Path.GetDirectoryName(path))
+					{
+						if (folders.Contains(path))
+							return true;
+					}
+					return false;
+				});
+		}
+
 		private static IStorageItemWithPath FromResult(string path, FilesystemItemType type)
 			=> new StorableWithPath(path, type);
 
@@ -367,7 +399,19 @@ namespace Files.App.Utils.Storage
 					names[e.Src.Path] = Path.GetFileName(e.Dest.TrimEnd('/'));
 
 				var adapter = new ProgressAdapter(fsProgress, baseItems, baseBytes);
+				var moved = new MovedItems();
 				var options = OptionsFor(group.Key.Collision, adapter) with { DestinationName = path => names.GetValueOrDefault(path) };
+				if (move)
+				{
+					options = options with
+					{
+						PathChanged = (source, destination, recursive, xattrStale) =>
+						{
+							FileTagsHelper.UpdatePath(source, destination, recursive, xattrStale);
+							moved.Add(source, destination);
+						},
+					};
+				}
 				var paths = batch.Select(e => e.Src.Path).ToList();
 
 				var results = move
@@ -377,8 +421,12 @@ namespace Files.App.Utils.Storage
 				baseItems += adapter.Items;
 				baseBytes += adapter.Bytes;
 
+				var unfinished = new HashSet<string>(StringComparer.Ordinal);
 				foreach (var result in results)
 				{
+					if (!result.Succeeded)
+						unfinished.Add(result.Source.TrimEnd('/'));
+
 					var entry = batch.FirstOrDefault(e => e.Src.Path == result.Source);
 					if (entry.Src is null)
 						continue;
@@ -415,6 +463,14 @@ namespace Files.App.Utils.Storage
 
 					doneSources.Add(entry.Src);
 					doneDestinations.Add(FromResult(resultPath, entry.Src.ItemType));
+				}
+
+				// A folder that was moved in part: undo brings back that part
+				foreach (var (itemSource, itemDestination) in moved.Inside(unfinished))
+				{
+					var itemType = Directory.Exists(itemDestination) ? FilesystemItemType.Directory : FilesystemItemType.File;
+					doneSources.Add(FromResult(itemSource, itemType));
+					doneDestinations.Add(FromResult(itemDestination, itemType));
 				}
 			}
 

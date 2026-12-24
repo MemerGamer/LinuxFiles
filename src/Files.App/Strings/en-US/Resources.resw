@@ -480,6 +480,15 @@
   <data name="Now" xml:space="preserve">
     <value>Now</value>
   </data>
+  <data name="ErrorDialogNoSpace" xml:space="preserve">
+    <value>There is not enough free space on the drive. Free up some space, then try again.</value>
+  </data>
+  <data name="ErrorDialogFileTooLarge" xml:space="preserve">
+    <value>A file is too large for the drive. Drives formatted as FAT32 cannot store files of 4 GB or more.</value>
+  </data>
+  <data name="ErrorDialogDriveUnavailable" xml:space="preserve">
+    <value>The drive or network location stopped answering or reported an error. Check that it is connected, then try again.</value>
+  </data>
   <data name="ErrorDialogUnsupportedOperation" xml:space="preserve">
     <value>The requested operation is not supported</value>
   </data>

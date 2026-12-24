@@ -90,6 +90,15 @@ namespace Files.App.Utils.Storage
 				case FileOperationErrorKind.NameTooLong:
 					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogNameNotAllowed.GetLocalizedResource());
 					break;
+				case FileOperationErrorKind.NoSpace:
+					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogNoSpace.GetLocalizedResource());
+					break;
+				case FileOperationErrorKind.FileTooLarge:
+					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogFileTooLarge.GetLocalizedResource());
+					break;
+				case FileOperationErrorKind.DriveUnavailable:
+					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogDriveUnavailable.GetLocalizedResource());
+					break;
 				default:
 					App.Logger.LogWarning("File operation failed ({Kind}) for {Path}", kind, LogPathHelper.RedactPath(path ?? string.Empty));
 					break;

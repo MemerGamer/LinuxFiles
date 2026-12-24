@@ -150,6 +150,21 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		[DataRow(28, FileOperationErrorKind.NoSpace)]
+		[DataRow(27, FileOperationErrorKind.FileTooLarge)]
+		[DataRow(5, FileOperationErrorKind.DriveUnavailable)]
+		[DataRow(107, FileOperationErrorKind.DriveUnavailable)]
+		[DataRow(116, FileOperationErrorKind.DriveUnavailable)]
+		public async Task Copy_DriveThatFails_NamesTheReason(int errno, FileOperationErrorKind expected)
+		{
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloseError = _ => errno });
+
+			Assert.AreEqual(expected, (await service.CopyAsync([source], Dst))[0].ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
 		public async Task Move_CrossDevice_GroupThatCannotBeKept_GivesNobodyNewAccess()
 		{
 			var folder = Path.Combine(Src, "folder");

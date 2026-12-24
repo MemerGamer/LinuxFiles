@@ -37,6 +37,9 @@ namespace Files.App.Helpers
 			if (string.IsNullOrEmpty(path))
 				return path;
 
+			if (OperatingSystem.IsLinux())
+				return NormalizeCaseSensitivePath(path);
+
 			if (path.StartsWith("\\\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) || FtpHelpers.IsFtpPath(path))
 				return path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToUpperInvariant();
 

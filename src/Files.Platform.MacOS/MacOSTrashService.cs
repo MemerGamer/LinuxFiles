@@ -244,7 +244,7 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <inheritdoc/>
-		public async Task EmptyAsync(CancellationToken cancellationToken = default)
+		public async Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default)
 		{
 			var paths = LoadIndex().Select(e => e.TrashedPath)
 				.Concat(EnumerateTrash())
@@ -252,12 +252,22 @@ namespace Files.Platform.MacOS
 				.Distinct(StringComparer.Ordinal)
 				.ToList();
 
+			var failures = new List<TrashOperationResult>();
 			foreach (var entry in paths)
 			{
 				cancellationToken.ThrowIfCancellationRequested();
-				await DeleteAsync(entry, cancellationToken).ConfigureAwait(false);
-				RemoveIndex(entry);
+				try
+				{
+					await DeleteAsync(entry, cancellationToken).ConfigureAwait(false);
+					RemoveIndex(entry);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					failures.Add(TrashOperationResult.Failure(entry, ex.Message));
+				}
 			}
+
+			return failures;
 		}
 
 		/// <inheritdoc/>

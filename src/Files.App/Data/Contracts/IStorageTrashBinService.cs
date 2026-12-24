@@ -55,8 +55,8 @@ namespace Files.App.Data.Contracts
 		/// <summary>
 		/// Deletes files and folders in Recycle Bin permanently.
 		/// </summary>
-		/// <returns>True if succeeded; otherwise, false</returns>
-		bool EmptyTrashBin();
+		/// <returns>The names of the items that could not be deleted; empty when everything was deleted.</returns>
+		Task<IReadOnlyList<string>> EmptyTrashBinAsync(CancellationToken cancellationToken);
 
 		/// <summary>
 		/// Restores files and folders in Recycle Bin to original paths.

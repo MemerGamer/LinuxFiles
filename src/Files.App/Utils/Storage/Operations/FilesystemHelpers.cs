@@ -82,7 +82,7 @@ namespace Files.App.Utils.Storage
 			return (returnStatus, result.Item2);
 		}
 
-		public async Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory)
+		public async Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory, Action<IStorageHistory?>? historyCallback = null)
 		{
 			source = await source.ToListAsync();
 
@@ -159,6 +159,8 @@ namespace Files.App.Utils.Storage
 			if (!permanently && registerHistory && history is not null)
 				App.HistoryWrapper.AddHistory(history);
 
+			historyCallback?.Invoke(history);
+
 			// Execute removal tasks concurrently in background
 			var sourcePaths = source.Select(x => x.Path);
 			_ = Task.WhenAll(sourcePaths.Select(jumpListService.RemoveFolderAsync));
@@ -202,7 +204,8 @@ namespace Files.App.Utils.Storage
 			var sw = new Stopwatch();
 			sw.Start();
 
-			IStorageHistory? history = await filesystemOperations.RestoreItemsFromTrashAsync((IList<IStorageItemWithPath>)source, (IList<string>)destination, progress, cancellationToken);
+			using var operation = _statusCenterViewModel.PendingOperations.Begin(cancellationToken);
+			IStorageHistory? history = await filesystemOperations.RestoreItemsFromTrashAsync((IList<IStorageItemWithPath>)source, (IList<string>)destination, progress, operation.Token);
 			await Task.Yield();
 
 			if (registerHistory && history is not null && source.Any((item) => !string.IsNullOrWhiteSpace(item.Path)))

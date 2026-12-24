@@ -40,6 +40,9 @@ namespace Files.App.Helpers
 		{
 			if (multitaskingControl is not null)
 			{
+				if (!App.CloseGuard.CanClose(() => CloseAllTabs(multitaskingControl)))
+					return;
+
 				var tabs = MainPageViewModel.AppInstances;
 				tabs.ToList().ForEach(tab => multitaskingControl.CloseTab(tab));
 			}

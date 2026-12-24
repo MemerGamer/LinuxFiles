@@ -8,6 +8,11 @@ namespace Files.App.ViewModels.UserControls
 
 		public ObservableCollection<StatusCenterItem> StatusCenterItems { get; } = [];
 
+		/// <summary>The operations that must not be cut off when the app closes: every card in progress, and what runs without one.</summary>
+		public PendingOperations PendingOperations { get; } = new();
+
+		private readonly Dictionary<StatusCenterItem, IDisposable> pendingCards = [];
+
 		private int _AverageOperationProgressValue = 0;
 		public int AverageOperationProgressValue
 		{
@@ -103,6 +108,9 @@ namespace Files.App.ViewModels.UserControls
 			StatusCenterItems.Insert(0, banner);
 			NewItemAdded?.Invoke(this, banner);
 
+			if (banner.IsInProgress)
+				pendingCards[banner] = PendingOperations.Track(banner.ExecuteCancelCommand);
+
 			NotifyChanges();
 
 			return banner;
@@ -114,6 +122,8 @@ namespace Files.App.ViewModels.UserControls
 				return false;
 
 			StatusCenterItems.Remove(card);
+			if (pendingCards.Remove(card, out var pending))
+				pending.Dispose();
 
 			NotifyChanges();
 

@@ -83,8 +83,11 @@ namespace Files.App
 					UpdateChromeRegions(_dragStart, _titleHeight);
 					ChromeChanged?.Invoke(this, EventArgs.Empty);
 				};
-				Closed += (_, _) =>
+				Closed += (_, args) =>
 				{
+					if (args.Handled)
+						return;
+
 					Ioc.Default.GetRequiredService<IAppearanceSettingsService>().PropertyChanged -= _appearanceChanged;
 					Ioc.Default.GetRequiredService<ISystemAppearanceService>().Changed -= _systemAppearanceChanged;
 					X11AppearanceSupport.Changed -= _systemAppearanceChanged;

@@ -42,6 +42,24 @@ namespace Files.App.Helpers
 			return await ShowDialogAsync(dialog) == DynamicDialogResult.Primary;
 		}
 
+		/// <summary>
+		/// Asks before something is lost for good. <paramref name="keepText"/> is the default button, and closing the dialog means the
+		/// same. Returns true only when the user pressed the button with <paramref name="loseText"/>.
+		/// </summary>
+		public static async Task<bool> ConfirmLossAsync(string title, string message, string keepText, string loseText)
+		{
+			var dialog = new DynamicDialog(new DynamicDialogViewModel()
+			{
+				TitleText = title,
+				SubtitleText = message,
+				PrimaryButtonText = keepText,
+				SecondaryButtonText = loseText,
+				DynamicButtons = DynamicDialogButtons.Primary | DynamicDialogButtons.Secondary
+			});
+
+			return await ShowDialogAsync(dialog) == DynamicDialogResult.Secondary;
+		}
+
 		[DynamicWindowsRuntimeCast(typeof(Frame))]
 		public static async Task<DynamicDialogResult> ShowDialogAsync(DynamicDialog dialog)
 		{

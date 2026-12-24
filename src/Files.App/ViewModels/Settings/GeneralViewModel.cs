@@ -116,6 +116,9 @@ namespace Files.App.ViewModels.Settings
 
 		private async void DoRestartAsync()
 		{
+			if (!App.CloseGuard.CanClose(DoRestartAsync))
+				return;
+
 			// Tells the app to restore tabs when it's next launched
 			UserSettingsService.AppSettingsService.RestoreTabsOnStartup = true;
 

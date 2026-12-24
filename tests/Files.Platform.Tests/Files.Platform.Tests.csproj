@@ -95,6 +95,9 @@
         <Compile Include="../../src/Files.App/Helpers/NaturalStringComparer.cs" Link="Listing/NaturalStringComparer.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortOption.cs" Link="Listing/SortOption.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortDirection.cs" Link="Listing/SortDirection.cs" />
+        <Compile Include="../../src/Files.App/Utils/StatusCenter/PendingOperations.cs" Link="StatusCenter/PendingOperations.cs" />
+        <Compile Include="../../src/Files.App/Utils/StatusCenter/CloseGuard.cs" Link="StatusCenter/CloseGuard.cs" />
+        <Compile Include="../../src/Files.App/Helpers/ItemNameList.cs" Link="StatusCenter/ItemNameList.cs" />
     </ItemGroup>
 
     <ItemGroup>

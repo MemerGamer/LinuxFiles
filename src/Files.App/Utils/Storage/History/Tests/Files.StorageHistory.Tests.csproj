@@ -7,6 +7,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<DefineConstants>$(DefineConstants);STORAGE_HISTORY_TESTS</DefineConstants>
 		<IsPackable>false</IsPackable>
+		<!-- No window is made here, so the Uno reference assemblies are enough -->
+		<UnoDisableUNOB0025Validation>true</UnoDisableUNOB0025Validation>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="MSTest.TestAdapter" />

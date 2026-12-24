@@ -10,6 +10,7 @@ namespace Files.App.Utils.Storage
 	internal sealed class HistoryTestHelpers(DesktopFilesystemOperations operations) : IFilesystemHelpers
 	{
 		public DeleteConfirmationPolicies? LastDeleteConfirmation { get; private set; }
+		public bool? LastDeletePermanently { get; private set; }
 		public bool RegisteredHistory { get; private set; }
 
 		private sealed class Progress : IProgress<StatusCenterItemProgressModel>
@@ -19,12 +20,14 @@ namespace Files.App.Utils.Storage
 			public void Report(StatusCenterItemProgressModel value) => model = value;
 		}
 
-		public async Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory)
+		public async Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory, Action<IStorageHistory?>? historyCallback = null)
 		{
 			LastDeleteConfirmation = showDialog;
+			LastDeletePermanently = permanently;
 			RegisteredHistory |= registerHistory;
 			var progress = new Progress();
-			await operations.DeleteItemsAsync(source.ToList(), progress, permanently, CancellationToken.None);
+			var history = await operations.DeleteItemsAsync(source.ToList(), progress, permanently, CancellationToken.None);
+			historyCallback?.Invoke(history);
 			return progress.Status;
 		}
 

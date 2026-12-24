@@ -213,11 +213,11 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		/// <inheritdoc/>
-		public Task EmptyAsync(CancellationToken cancellationToken = default)
+		public Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default)
 		{
-			return Task.Run(() =>
+			return Task.Run<IReadOnlyList<TrashOperationResult>>(() =>
 			{
-				var failures = 0;
+				var failures = new List<TrashOperationResult>();
 				foreach (var location in GetLocations())
 				{
 					cancellationToken.ThrowIfCancellationRequested();
@@ -233,7 +233,7 @@ namespace Files.Platform.Linux.Trash
 							if (directory is null)
 							{
 								if (PosixNative.IsNotFound(errno)) continue;
-								failures++;
+								failures.Add(TrashOperationResult.Failure(path, PosixNative.CreateException(errno, path).Message));
 								continue;
 							}
 							ValidateTrustedDirectory(directory);
@@ -252,7 +252,7 @@ namespace Files.Platform.Linux.Trash
 								}
 								catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 								{
-									failures++;
+									failures.Add(TrashOperationResult.Failure(Path.Combine(path, name), ex.Message));
 								}
 							}
 						}
@@ -260,12 +260,16 @@ namespace Files.Platform.Linux.Trash
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 					{
-						failures++;
+						failures.Add(TrashOperationResult.Failure(location.Root, ex.Message));
 					}
 				}
 
-				if (failures > 0)
-					throw new IOException($"Failed to delete {failures} item(s) from the trash.");
+				if (failures.Count == 0)
+					return failures;
+
+				// What is left is still listed, so its original name is known
+				var left = ListCore(CancellationToken.None).ToLookup(item => item.TrashedPath, StringComparer.Ordinal);
+				return failures.Select(failure => failure with { Item = left[failure.Source].FirstOrDefault() }).ToList();
 			}, cancellationToken);
 		}
 

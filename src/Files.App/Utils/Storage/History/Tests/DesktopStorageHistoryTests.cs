@@ -72,7 +72,7 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
-		public async Task UndoCopyDeletesOnlyTheCopyAndRedoCopiesAgain()
+		public async Task UndoCopyTrashesOnlyTheCopyAndRedoCopiesAgain()
 		{
 			var source = CreateSource();
 			var history = RequireHistory(await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None), FileOperationType.Copy, source.Path, Destination());
@@ -80,11 +80,68 @@ namespace Files.App.Utils.Storage
 			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
 			Assert.AreEqual("original content", File.ReadAllText(source.Path));
 			Assert.IsFalse(File.Exists(Destination()));
-			Assert.AreEqual(DeleteConfirmationPolicies.Always, helpers.LastDeleteConfirmation);
+			AssertTrashedOrAsked(Destination());
 			Assert.IsFalse(helpers.RegisteredHistory);
 
 			Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
 			Assert.AreEqual("original content", File.ReadAllText(Destination()));
+		}
+
+		private void AssertTrashedOrAsked(params string[] paths)
+		{
+			// Asks only when the item cannot go to the trash (see DeleteConfirmation)
+			Assert.AreEqual(DeleteConfirmationPolicies.PermanentOnly, helpers.LastDeleteConfirmation);
+			Assert.IsFalse(helpers.LastDeletePermanently);
+			CollectionAssert.AreEquivalent(paths, trash.ListAsync().GetAwaiter().GetResult().Select(item => item.OriginalPath).ToArray());
+		}
+
+		[TestMethod]
+		[DataRow(FilesystemItemType.File)]
+		[DataRow(FilesystemItemType.Directory)]
+		public async Task UndoCreateTrashesTheItemAndRedoBringsBackWhatWasWrittenIntoIt(FilesystemItemType type)
+		{
+			var path = Destination("new");
+			var file = type is FilesystemItemType.File ? path : Path.Combine(path, "inside.txt");
+			var (history, _) = await operations.CreateAsync(new StorableWithPath(path, type), progress, CancellationToken.None);
+			Assert.IsNotNull(history);
+			Assert.AreEqual(FileOperationType.CreateNew, history.OperationType);
+			File.WriteAllText(file, "written later");
+
+			// The second round also checks that the history follows the new place in the trash
+			for (var round = 0; round < 2; round++)
+			{
+				Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+				Assert.IsFalse(Path.Exists(path));
+				AssertTrashedOrAsked(path);
+
+				Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
+				Assert.AreEqual("written later", File.ReadAllText(file));
+				Assert.IsEmpty(await trash.ListAsync());
+			}
+
+			Assert.IsFalse(helpers.RegisteredHistory);
+		}
+
+		[TestMethod]
+		public async Task UndoCreateLinkTrashesTheLinkAndRedoTracksTheNewLink()
+		{
+			var source = CreateSource();
+			var history = await operations.CreateShortcutItemsAsync([source], [Destination("link")], progress, CancellationToken.None);
+
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+			AssertTrashedOrAsked(Destination("link"));
+			Assert.AreEqual("original content", File.ReadAllText(source.Path));
+
+			// Something else took the name in the meantime: the next undo must not touch it
+			File.WriteAllText(Destination("link"), "unrelated content");
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
+			var link = history.Destination![0].Path;
+			Assert.AreNotEqual(Destination("link"), link);
+			Assert.AreEqual(source.Path, File.ResolveLinkTarget(link, false)?.FullName);
+
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+			Assert.AreEqual("unrelated content", File.ReadAllText(Destination("link")));
+			Assert.IsFalse(Path.Exists(link));
 		}
 
 		[TestMethod]

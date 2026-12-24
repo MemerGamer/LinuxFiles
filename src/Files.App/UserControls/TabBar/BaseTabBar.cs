@@ -161,6 +161,10 @@ namespace Files.App.UserControls.TabBar
 			if (tabItem is null)
 				return;
 
+			// The window closes with its last tab
+			if (Items.Count == 1 && Items.Contains(tabItem) && !App.CloseGuard.CanClose(() => CloseTab(tabItem)))
+				return;
+
 			if (MainWindow.Instance.Content is Frame rootFrame && rootFrame.Content is Files.App.Views.MainPage mainPage)
 				mainPage.DetachTabContent(tabItem);
 

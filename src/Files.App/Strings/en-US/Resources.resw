@@ -3965,6 +3965,40 @@
     <value>Error emptying the Trash</value>
     <comment>Shown in a StatusCenter card.</comment>
   </data>
+  <data name="EmptyTrashItemsLeft" xml:space="preserve">
+    <value>These items could not be deleted and are still in the Trash:</value>
+    <comment>Followed by a list of names.</comment>
+  </data>
+  <data name="AndMoreItems" xml:space="preserve">
+    <value>{0, plural, one {and # more} other {and # more}}</value>
+    <comment>Last line of a list of names that is too long to show.</comment>
+  </data>
+  <data name="FileOperationsStillRunning" xml:space="preserve">
+    <value>File operations are still running</value>
+  </data>
+  <data name="FileOperationsStillRunningText" xml:space="preserve">
+    <value>If you close now, they are stopped. Finished items stay, unfinished ones are cleaned up.</value>
+  </data>
+  <data name="KeepWorking" xml:space="preserve">
+    <value>Keep working</value>
+    <comment>Button. The window stays open and the file operations go on.</comment>
+  </data>
+  <data name="StopAndClose" xml:space="preserve">
+    <value>Stop and close</value>
+    <comment>Button. Stops the running file operations and closes the window.</comment>
+  </data>
+  <data name="FileOperationsStillStopping" xml:space="preserve">
+    <value>File operations are still being stopped</value>
+  </data>
+  <data name="FileOperationsStillStoppingText" xml:space="preserve">
+    <value>If you close now, unfinished files can be left behind.</value>
+  </data>
+  <data name="KeepWaiting" xml:space="preserve">
+    <value>Keep waiting</value>
+  </data>
+  <data name="CloseNow" xml:space="preserve">
+    <value>Close now</value>
+  </data>
   <data name="StatusCenter_EmptyRecycleBinFailed_SubHeader" xml:space="preserve">
     <value>Failed to empty the Trash</value>
     <comment>Shown in a StatusCenter card.</comment>

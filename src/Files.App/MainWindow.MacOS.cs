@@ -139,7 +139,11 @@ namespace Files.App
 			{
 				_macCloseHooked = true;
 				AppWindow.Closing += OnMacAppWindowClosing;
-				Closed += (_, _) => AppWindow.Closing -= OnMacAppWindowClosing;
+				Closed += (_, args) =>
+				{
+					if (!args.Handled)
+						AppWindow.Closing -= OnMacAppWindowClosing;
+				};
 			}
 			ChromeChanged?.Invoke(this, EventArgs.Empty);
 		}
@@ -195,6 +199,9 @@ namespace Files.App
 
 		private void OnMacBackdropWindowClosed(object sender, WindowEventArgs e)
 		{
+			if (e.Handled)
+				return;
+
 			Closed -= OnMacBackdropWindowClosed;
 			_macBackdropTimer?.Stop();
 			_macBackdropTimer = null;

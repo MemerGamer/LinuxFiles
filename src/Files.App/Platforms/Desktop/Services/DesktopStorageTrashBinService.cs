@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.Platform.Abstractions.Trash;
+using Microsoft.Extensions.Logging;
 
 namespace Files.App.Services.Desktop
 {
@@ -46,16 +47,30 @@ namespace Files.App.Services.Desktop
 
 		public Task<bool> CanGoTrashBin(string? path) => Task.FromResult(_trash.IsSupported(path));
 
-		public bool EmptyTrashBin()
+		public async Task<IReadOnlyList<string>> EmptyTrashBinAsync(CancellationToken cancellationToken)
 		{
-			Task.Run(() => _trash.EmptyAsync()).GetAwaiter().GetResult();
-			return true;
+			var failures = await _trash.EmptyAsync(cancellationToken);
+			foreach (var failure in failures)
+				App.Logger.LogWarning("Could not delete an item from the trash: {Message}", failure.ErrorMessage);
+
+			return failures.Select(failure => failure.Item?.Name ?? SystemIO.Path.GetFileName(failure.Source)).ToList();
 		}
 
 		public async Task<bool> RestoreAllTrashesAsync()
 		{
+			using var operation = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.Begin();
+
 			var items = await _trash.ListAsync();
-			var results = await _trash.RestoreAsync(items);
+			IReadOnlyList<TrashOperationResult> results;
+			try
+			{
+				results = await _trash.RestoreAsync(items, cancellationToken: operation.Token);
+			}
+			catch (OperationCanceledException)
+			{
+				return false;
+			}
+
 			var warned = results.Where(r => r.Succeeded && !string.IsNullOrEmpty(r.ErrorMessage)).ToList();
 			if (warned.Count > 0)
 				StatusCenterHelper.AddCard_RestoreWarning(warned.Select(r => r.ResultPath ?? r.Item?.OriginalPath).OfType<string>());

@@ -94,7 +94,7 @@ namespace Files.App.ViewModels.UserControls.Widgets
 					string.Equals(
 						PathNormalization.NormalizePath(x.Path!),
 						PathNormalization.NormalizePath(item.Path!),
-					StringComparison.OrdinalIgnoreCase))
+					FilePathComparison.Comparison))
 				.FirstOrDefault();
 
 			var options = drive?.Item.MenuOptions;

@@ -383,7 +383,10 @@ namespace Files.Platform.Posix.FileOperations
 			DirectoryHandle? destinationParent = null)
 		{
 			if (destinationKind == EntryKind.None)
+			{
+				context.NotePlaced(destination);
 				return new ConflictOutcome(null, destination, false);
+			}
 
 			var destinationIsDirectory = destinationKind == EntryKind.Directory;
 			var resolution = await context.ResolveAsync(new FileConflict(source, destination, sourceIsDirectory, destinationIsDirectory)).ConfigureAwait(false);
@@ -409,8 +412,13 @@ namespace Files.Platform.Posix.FileOperations
 						var unique = destinationParent is null
 							? FileNameGenerator.GenerateUniqueName(directory, Path.GetFileName(destination), sourceIsDirectory)
 							: FileNameGenerator.GenerateUniqueName(Path.GetFileName(destination), sourceIsDirectory, destinationParent.EntryExists);
+						context.NotePlaced(Path.Combine(directory, unique));
 						return new ConflictOutcome(null, Path.Combine(directory, unique), false);
 					}
+
+				// Two items of this operation can end up with one name: from different folders, or on a drive that ignores letter case
+				case ConflictAction.Overwrite when !destinationIsDirectory && context.WasPlaced(destination):
+					goto case ConflictAction.KeepBoth;
 
 				default:
 					if (sourceIsDirectory != destinationIsDirectory)
@@ -421,6 +429,8 @@ namespace Files.Platform.Posix.FileOperations
 							false);
 					}
 
+					if (!destinationIsDirectory)
+						context.NotePlaced(destination);
 					return new ConflictOutcome(null, destination, true);
 			}
 		}

@@ -3,9 +3,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Files.Platform.Abstractions.FileOperations;
+using Files.Platform.Posix.Native;
 
 namespace Files.Platform.Posix.FileOperations
 {
@@ -42,6 +44,38 @@ namespace Files.Platform.Posix.FileOperations
 
 		/// <summary>Canonical paths of folders currently being walked through symbolic links, to detect cycles.</summary>
 		public HashSet<string> ActiveDirectories { get; } = new(StringComparer.Ordinal);
+
+		// Destinations of this operation; the key treats names as one that a drive may treat as one (letter case, Unicode form)
+		private readonly Dictionary<string, string> _placed = new(StringComparer.OrdinalIgnoreCase);
+		private readonly HashSet<string> _placedVariants = new(StringComparer.Ordinal);
+
+		/// <summary>Remembers a file or new folder this operation puts at a destination. Only needed when something may be replaced.</summary>
+		public void NotePlaced(string destination)
+		{
+			if (_options.ConflictResolver is not null && !_placed.TryAdd(destination.Normalize(), destination))
+				_placedVariants.Add(destination);
+		}
+
+		/// <summary>
+		/// Whether the existing item at the path was put there by this operation, itself or as part of a new folder. The user agreed to
+		/// replace what was there before, never an item of the same operation.
+		/// </summary>
+		public bool WasPlaced(string destination)
+		{
+			for (var path = destination; !string.IsNullOrEmpty(path); path = Path.GetDirectoryName(path))
+			{
+				if (_placed.TryGetValue(path.Normalize(), out var placed) &&
+					(placed == path || _placedVariants.Contains(path) || IsSameEntry(placed, path)))
+					return true;
+			}
+
+			return false;
+		}
+
+		private static bool IsSameEntry(string first, string second)
+			=> PosixNative.TryStat(PosixNative.AtFdCwd, first, PosixNative.AtSymlinkNofollow, out var firstStat, out _)
+				&& PosixNative.TryStat(PosixNative.AtFdCwd, second, PosixNative.AtSymlinkNofollow, out var secondStat, out _)
+				&& PosixNative.SameEntry(firstStat, secondStat);
 
 		public void PathChanged(string source, string? destination, bool recursive = false, bool xattrStale = false)
 			=> _options.PathChanged?.Invoke(source, destination, recursive, xattrStale);

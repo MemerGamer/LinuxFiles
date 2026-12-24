@@ -15,7 +15,7 @@ namespace Files.Platform.Posix.Native
 	/// <summary>Mount-related <c>statx</c> fields: attribute bits with their support mask, the mount id (when reported) and the device.</summary>
 	public readonly record struct MountInfo(ulong Attributes, ulong AttributesMask, bool MountIdValid, ulong MountId, uint DevMajor, uint DevMinor);
 
-	internal readonly record struct PosixStat(uint Mode, ulong Size, uint OwnerUserId, long ModifiedSeconds, uint ModifiedNanoseconds, ulong Inode = 0, uint DevMajor = 0, uint DevMinor = 0, ulong? MountId = null, long ChangedSeconds = 0, uint ChangedNanoseconds = 0, uint LinkCount = 0)
+	internal readonly record struct PosixStat(uint Mode, ulong Size, uint OwnerUserId, long ModifiedSeconds, uint ModifiedNanoseconds, ulong Inode = 0, uint DevMajor = 0, uint DevMinor = 0, ulong? MountId = null, long ChangedSeconds = 0, uint ChangedNanoseconds = 0, uint LinkCount = 0, ulong? AllocatedBytes = null)
 	{
 		public uint FileType => Mode & 0xF000;
 
@@ -56,6 +56,7 @@ namespace Files.Platform.Posix.Native
 		private const uint StatxCtime = 0x80;
 		private const uint StatxIno = 0x100;
 		private const uint StatxSize = 0x200;
+		private const uint StatxBlocks = 0x400;
 		private const uint StatxMountId = 0x1000;
 		private const int StatxBufferSize = 256;
 
@@ -107,7 +108,7 @@ namespace Files.Platform.Posix.Native
 
 			try
 			{
-				const uint mask = StatxType | StatxMode | StatxUid | StatxMtime | StatxCtime | StatxSize | StatxIno | StatxMountId | StatxNlink;
+				const uint mask = StatxType | StatxMode | StatxUid | StatxMtime | StatxCtime | StatxSize | StatxIno | StatxMountId | StatxNlink | StatxBlocks;
 				Span<byte> buffer = stackalloc byte[StatxBufferSize];
 				if (!TryStatx(dirfd, path, flags, mask, buffer, out errno))
 					return false;
@@ -126,7 +127,8 @@ namespace Files.Platform.Posix.Native
 					(returned & StatxMountId) != 0 ? BitConverter.ToUInt64(buffer[144..]) : null,
 					(returned & StatxCtime) != 0 ? BitConverter.ToInt64(buffer[96..]) : 0,
 					(returned & StatxCtime) != 0 ? BitConverter.ToUInt32(buffer[104..]) : 0,
-					(returned & StatxNlink) != 0 ? BitConverter.ToUInt32(buffer[16..]) : 0);
+					(returned & StatxNlink) != 0 ? BitConverter.ToUInt32(buffer[16..]) : 0,
+					(returned & StatxBlocks) != 0 ? BitConverter.ToUInt64(buffer[48..]) * 512 : null);
 				return true;
 			}
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
@@ -274,6 +276,10 @@ namespace Files.Platform.Posix.Native
 		}
 
 		public static string ReadLinkAt(int dirfd, string name, string displayPath)
+			=> Encoding.UTF8.GetString(ReadLinkBytesAt(dirfd, name, displayPath));
+
+		/// <summary>Reads the target of a link as it is stored; it need not be valid UTF-8.</summary>
+		public static ReadOnlySpan<byte> ReadLinkBytesAt(int dirfd, string name, string displayPath)
 		{
 			var buffer = new byte[4096];
 			fixed (byte* p = buffer)
@@ -282,7 +288,7 @@ namespace Files.Platform.Posix.Native
 				if (length < 0)
 					throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
 
-				return Encoding.UTF8.GetString(buffer, 0, (int)length);
+				return buffer.AsSpan(0, (int)length);
 			}
 		}
 
@@ -321,7 +327,13 @@ namespace Files.Platform.Posix.Native
 				{
 					var entry = readdir(stream);
 					if (entry is null)
+					{
+						// The end of the folder leaves errno at 0. A listing that broke off must not pass for a complete one.
+						var errno = Marshal.GetLastPInvokeError();
+						if (errno != 0)
+							throw CreateException(errno, displayPath);
 						break;
+					}
 
 					// struct dirent d_name offset: 19 on Linux, 21 on Darwin.
 					var name = Marshal.PtrToStringUTF8((nint)(entry + (s_isMacOS ? 21 : 19)))!;

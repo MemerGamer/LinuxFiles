@@ -44,10 +44,13 @@ namespace Files.Platform.Posix.Native
 			var complete = TryGetGroup(sourceFd, out var group) && TryGetGroup(destinationFd, out var current) &&
 				(group == current || fchown(destinationFd, uint.MaxValue, group) == 0);
 
+			// An access list would open the destination at once, and to the wrong group when the group could not be kept
+			var copyLists = complete;
+
 			// Asked for by name, not found in the list, so that a failed listing cannot hide one
-			complete &= TryMatchAccessList(sourceFd, destinationFd, AccessAclName);
+			complete &= TryMatchAccessList(sourceFd, destinationFd, AccessAclName, copyLists);
 			if (TryStat(sourceFd, out var source) && source.IsDirectory)
-				complete &= TryMatchAccessList(sourceFd, destinationFd, DefaultAclName);
+				complete &= TryMatchAccessList(sourceFd, destinationFd, DefaultAclName, copyLists);
 
 			if (ListAttributes(sourceFd) is not { } names)
 				return false;
@@ -63,13 +66,13 @@ namespace Files.Platform.Posix.Native
 			return complete;
 		}
 
-		/// <summary>Copies the list, or removes the one the destination inherited from its folder when the source has none.</summary>
-		private static bool TryMatchAccessList(int sourceFd, int destinationFd, string name)
+		/// <summary>Copies the list, or removes the one the destination inherited from its folder when the source has none or it must not be copied.</summary>
+		private static bool TryMatchAccessList(int sourceFd, int destinationFd, string name, bool copy)
 		{
-			if (fgetxattr(sourceFd, name, null, 0) >= 0)
+			if (copy && fgetxattr(sourceFd, name, null, 0) >= 0)
 				return TryCopyAttribute(sourceFd, destinationFd, name);
 
-			return IsAbsent(Marshal.GetLastPInvokeError()) && (fremovexattr(destinationFd, name) == 0 || IsAbsent(Marshal.GetLastPInvokeError()));
+			return (!copy || IsAbsent(Marshal.GetLastPInvokeError())) && (fremovexattr(destinationFd, name) == 0 || IsAbsent(Marshal.GetLastPInvokeError()));
 		}
 
 		private static bool IsAbsent(int errno)

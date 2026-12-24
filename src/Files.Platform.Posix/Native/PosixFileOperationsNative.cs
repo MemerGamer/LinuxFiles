@@ -50,6 +50,25 @@ namespace Files.Platform.Posix.Native
 			return errno == 0;
 		}
 
+		/// <summary>Exchanges two entries in one step (RENAME_EXCHANGE). False when the file system or system cannot do that.</summary>
+		public static bool TryExchangeAt(int firstFd, string first, int secondFd, string second, string displayPath)
+		{
+			if (s_isMacOS)
+				return false;
+			try
+			{
+				if (renameat2(firstFd, first, secondFd, second, 2) == 0)
+					return true;
+			}
+			catch (EntryPointNotFoundException)
+			{
+				return false;
+			}
+
+			var errno = Marshal.GetLastPInvokeError();
+			return errno is EINVAL or ENOSYS or EOPNOTSUPP ? false : throw CreateException(errno, displayPath);
+		}
+
 		public static bool TryRenameAt(int sourceFd, string source, int destinationFd, string destination, bool replace, out int errno, PosixFileOperationsHooks? hooks = null)
 		{
 			var cache = hooks?.UnsupportedRenameMounts ?? s_noRename2;
@@ -177,6 +196,35 @@ namespace Files.Platform.Posix.Native
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		/// <summary>Creates a link with exactly the given target bytes (without the terminating NUL).</summary>
+		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath)
+		{
+			var terminated = new byte[target.Length + 1];
+			target.CopyTo(terminated);
+			fixed (byte* pointer = terminated)
+			{
+				if (symlinkat(pointer, dirfd, name) != 0)
+					throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+			}
+		}
+
+		/// <summary>
+		/// Closes a written file and reports a failure. Network file systems can report only here that data did not arrive
+		/// (server full, quota, connection lost), and disposing the stream would hide it.
+		/// </summary>
+		public static void CloseWritten(FileStream stream, int? injectedError, string displayPath)
+		{
+			var handle = stream.SafeFileHandle;
+			var fd = (int)handle.DangerousGetHandle();
+			handle.SetHandleAsInvalid();
+			var errno = close(fd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+			errno = injectedError ?? errno;
+
+			// The descriptor is gone after EINTR as well
+			if (errno is not (0 or EINTR))
+				throw CreateException(errno, displayPath);
+		}
+
 		public static FileStream OpenFileAt(int dirfd, string name, string displayPath, bool create)
 		{
 			var flags = NonBlockingFlags | ONofollow | (create ? 1 | OCreate | OExclusive : 0); // O_WRONLY | O_CREAT | O_EXCL
@@ -212,9 +260,30 @@ namespace Files.Platform.Posix.Native
 		public static void SetMetadata(int fd, PosixStat stat, string displayPath)
 		{
 			ChangeModeOfDescriptor(fd, false, stat.Mode & (stat.IsDirectory ? 0x3FFu : 0x1FFu), displayPath);
-			long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds }; // UTIME_OMIT for atime
-			if (futimens(fd, times) != 0)
+			if (!SetModifiedTime(fd, stat))
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+		}
+
+		private static bool SetModifiedTime(int fd, PosixStat stat)
+		{
+			long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds }; // UTIME_OMIT for atime
+			return futimens(fd, times) == 0;
+		}
+
+		/// <summary>
+		/// <see cref="SetMetadata"/> for a file this process has just created. FAT and similar drives assign every file to a fixed owner;
+		/// when that is someone else, only the drive's own options decide about access, and the refusal must not fail the copy.
+		/// </summary>
+		public static void SetMetadataOfNewFile(int fd, PosixStat stat, string displayPath)
+		{
+			try
+			{
+				SetMetadata(fd, stat, displayPath);
+			}
+			catch (UnauthorizedAccessException) when (TryStat(fd, out var created) && created.OwnerUserId != EffectiveUserId())
+			{
+				_ = SetModifiedTime(fd, stat);
+			}
 		}
 
 		// Fast-copy primitives (Linux). Failures only pick the next stage of the copy chain (reflink, copy_file_range,
@@ -224,6 +293,7 @@ namespace Files.Platform.Posix.Native
 
 		private const int FicloneRequest = 0x40049409; // _IOW(0x94, 9, int): clone the whole source file.
 		private const long CopyFileRangeMaxCount = 0x7ffff000; // Per-call limit from copy_file_range(2).
+		private const int EINVAL = 22;
 		private const int ENOSYS = 38;
 		private const int EOPNOTSUPP = 95;
 
@@ -308,6 +378,9 @@ namespace Files.Platform.Posix.Native
 
 		[LibraryImport("libc", EntryPoint = "symlinkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
 		private static partial int symlinkat(string target, int dirfd, string name);
+
+		[LibraryImport("libc", EntryPoint = "symlinkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+		private static partial int symlinkat(byte* target, int dirfd, string name);
 
 		[LibraryImport("libc", EntryPoint = "futimens", SetLastError = true)]
 		private static partial int futimens(int fd, long* times);

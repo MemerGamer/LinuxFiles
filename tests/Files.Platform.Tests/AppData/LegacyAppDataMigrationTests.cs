@@ -335,6 +335,9 @@ namespace Files.Platform.Tests.AppData
 			Assert.AreEqual("Welcome to Creel!", AppBranding.Apply("WelcomeDialogTitle", "Welcome to Files!"));
 			Assert.AreEqual("Files & folders", AppBranding.Apply("FilesAndFolders", "Files & folders"));
 			Assert.AreEqual("Files", AppBranding.Apply("Files", "Files"));
+			Assert.AreEqual("A Creel újraindítása szükséges", AppBranding.Apply("RestartNotificationText/Text", "A Files újraindítása szükséges"));
+			Assert.AreEqual("Creel について", AppBranding.Apply("About", "Files について"));
+			Assert.AreEqual("Kur dingo Creel?", AppBranding.Apply("BackgroundRunningNotificationHeader", "Kur dingo failai?"));
 		}
 
 		private static Func<string, string?> Env(Dictionary<string, string> variables)

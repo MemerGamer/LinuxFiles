@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the UI scenarios one after the other (CI): drops of other programs (s2*) and the jump in a long Details list (s3a). Usage: run-all.sh [scenario...]
+# Runs the UI scenarios one after the other (CI): drops of other programs (s2*) and the jump in a long Details list (s3a), and listings and the address bar (s5*). Usage: run-all.sh [scenario...]
 # Each scenario starts the app on a private Xvfb display with a throwaway home (headless-run.sh), drops files on the window from a second
 # program, and checks the files on disk afterwards (<scenario>.check). Sources: xdnd-source.py (GTK, pointer drag with xdotool) and
 # xdnd-src (plain XDND through xlib; its log shows every XDND message and selection request).
@@ -31,10 +31,13 @@ declare -A about=(
 	[s2l]="plain source that keeps the data after the drop"
 	[s2m]="GTK source, drop right after an own drag"
 	[s3a]="type the name of j200 of 300 grouped files in Details (16 group headers above): it must be in view"
+	[s5a]="300 files created one after the other in the open folder: all must be listed"
+	[s5b]="the name of a subfolder typed in the address bar opens it"
 )
 # Scenarios that need another fixture than the foreign-drop one: name=seed script
 declare -A seed=([s3a]="$dir/seed-jump.sh")
 declare -A drives=([s3a]="")
+for name in s5a s5b; do seed[$name]="$dir/seed-listing.sh"; drives[$name]=""; done
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 { echo "| Scenario | What | Result |"; echo "|---|---|---|"; } >>"$summary"
 
@@ -63,4 +66,7 @@ for c in a b c d e f g h i j k l m; do
 	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
 done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
+for name in s5a s5b; do
+	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
+done
 exit "$failed"

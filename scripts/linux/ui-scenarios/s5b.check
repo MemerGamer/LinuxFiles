@@ -1,0 +1,7 @@
+# The name of a subfolder typed in the address bar opens it: its files are then selected and deleted. $1 is the sandbox home.
+home="$1"; cd "$home/Downloads" || exit 0
+echo "--- listing"; find . | sort
+[[ -d Homework ]] || echo "FAIL: Homework itself was deleted: it was not opened"
+for f in one two; do [[ -e "Homework/$f.txt" ]] && echo "FAIL: Homework/$f.txt was not deleted: Homework was not opened"; done
+[[ -e outside.txt ]] || echo "FAIL: outside.txt was deleted: another folder was open"
+exit 0

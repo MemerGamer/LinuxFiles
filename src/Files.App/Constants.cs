@@ -182,10 +182,10 @@ namespace Files.App
 			public const string PrivacyPolicyUrl = @"https://files.community/privacy";
 			public const string SupportUsUrl = @"https://files.community/sponsor";
 
-			// LINUX-TODO(sponsor): set to the fork's sponsor page to show the sponsor entries on Linux
+			// LINUX-TODO(sponsor): set to the fork's sponsor page to show the sponsor entries on Linux and macOS
 			public const string ForkSupportUsUrl = "";
-			public static bool IsSupportUsAvailable => !OperatingSystem.IsLinux() || ForkSupportUsUrl.Length > 0;
-			public static string ActiveSupportUsUrl => OperatingSystem.IsLinux() ? ForkSupportUsUrl : SupportUsUrl;
+			public static bool IsSupportUsAvailable => OperatingSystem.IsWindows() || ForkSupportUsUrl.Length > 0;
+			public static string ActiveSupportUsUrl => OperatingSystem.IsWindows() ? SupportUsUrl : ForkSupportUsUrl;
 			public const string CrowdinUrl = @"https://crowdin.com/project/files-app";
 			// Release tags look like linux-v0.1.0-alpha8, built from the informational version (<Version> in Files.App.csproj).
 			public static readonly string LinuxReleaseTag = $"linux-v{ReleaseNotesHelper.AppVersionName}";

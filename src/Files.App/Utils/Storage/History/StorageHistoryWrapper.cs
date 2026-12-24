@@ -24,23 +24,28 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
-		public void RemoveHistory(IStorageHistory history, bool decreaseIndex = true)
+		/// <summary>Removes one operation, and leaves those before and after it.</summary>
+		public void RemoveHistory(IStorageHistory history)
 		{
-			if (history is not null)
-			{
-				histories.RemoveRange(index + 1, histories.Count - index - 1);
-				if (decreaseIndex)
-				{
-					--index;
-				}
-				histories.Remove(history);
-			}
+			var position = histories.IndexOf(history);
+			if (position < 0)
+				return;
+
+			histories.RemoveAt(position);
+			if (position <= index)
+				--index;
 		}
 
-		public void ModifyCurrentHistory(IStorageHistory newHistory)
-			=> histories[index].Modify(newHistory);
+		/// <summary>Makes an operation that is not in effect the next one to redo.</summary>
+		public void MarkUndone(IStorageHistory history)
+		{
+			// Another operation may have been added meanwhile. Redo cannot reach this one below it, and undo must not
+			if (CanUndo() && ReferenceEquals(histories[index], history))
+				--index;
+			else
+				RemoveHistory(history);
+		}
 
-		public void DecreaseIndex() => --index;
 		public void IncreaseIndex() => ++index;
 
 		public void Dispose()

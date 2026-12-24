@@ -34,6 +34,7 @@ We went through copy, move, rename, paste, extract, undo and the trash and looke
 - **Names with a backslash** were pasted or moved to a wrong place, and changing only the letter case of a name could leave the file under a hidden name ([#347](https://github.com/MemerGamer/Creel/pull/347)).
 - **Moving files to another drive** keeps tags, comments, access lists and the group when that drive can store them ([#347](https://github.com/MemerGamer/Creel/pull/347)).
 - **Rotating a picture** never damages the original, and pictures with impossible sizes are refused ([#350](https://github.com/MemerGamer/Creel/pull/350), [#354](https://github.com/MemerGamer/Creel/pull/354)).
+- **The open folder shows the right files and sizes:** after undoing a move or a copy it could still list the file, and after "Replace" or a rotation the status bar kept the old size ([#358](https://github.com/MemerGamer/Creel/pull/358)).
 - **Smaller fixes:** cancelled deletes and restores can be undone, a full disk no longer fills the trash with empty information files, long names can be moved to the trash, and disk images with empty parts no longer grow when they are copied ([#347](https://github.com/MemerGamer/Creel/pull/347), [#348](https://github.com/MemerGamer/Creel/pull/348)).
 
 ### Highlights

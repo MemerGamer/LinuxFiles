@@ -149,6 +149,27 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.HasCount(1, Directory.GetFileSystemEntries(Dst));
 		}
 
+		[TestMethod]
+		public async Task Move_CrossDevice_GroupThatCannotBeKept_GivesNobodyNewAccess()
+		{
+			var folder = Path.Combine(Src, "folder");
+			Directory.CreateDirectory(folder);
+			var shared = Write(Path.Combine(folder, "shared.txt"), "group only");
+			var open = Write(Path.Combine(folder, "open.txt"), "everyone may read");
+			File.SetUnixFileMode(shared, (UnixFileMode)0b110_110_000);
+			File.SetUnixFileMode(open, (UnixFileMode)0b110_110_100);
+			File.SetUnixFileMode(folder, (UnixFileMode)0b111_111_000);
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks { AccessCopyFails = _ => true });
+
+			var result = (await service.MoveAsync([folder], Dst))[0];
+
+			Assert.IsTrue(result.Succeeded, result.ErrorMessage);
+			var moved = Path.Combine(Dst, "folder");
+			Assert.AreEqual((UnixFileMode)0b111_000_000, File.GetUnixFileMode(moved));
+			Assert.AreEqual((UnixFileMode)0b110_000_000, File.GetUnixFileMode(Path.Combine(moved, "shared.txt")));
+			Assert.AreEqual((UnixFileMode)0b110_100_100, File.GetUnixFileMode(Path.Combine(moved, "open.txt")));
+		}
+
 		private static bool SetAttribute(string path, string value)
 			=> Files.Platform.Linux.Native.XattrNative.Set(path, "user.xdg.comment", System.Text.Encoding.UTF8.GetBytes(value), out _);
 

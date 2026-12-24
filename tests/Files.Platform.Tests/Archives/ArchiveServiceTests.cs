@@ -680,6 +680,10 @@ namespace Files.Platform.Tests.Archives
 		[DataRow("retire-opening", true, true)]
 		[DataRow("retire-opened", true, true)]
 		[DataRow("retire-renamed", true, true)]
+		[DataRow("publish-opening", true, true)]
+		[DataRow("publish-opened", true, true)]
+		[DataRow("publish-renamed", true, true)]
+		[DataRow("publish-renamed", true, false)]
 		[DataRow("publish-renamed", false, false)]
 		[DataRow("retire-renamed", true, false)]
 		public async Task MovedPublicationParentIsRejectedAndRolledBack(string checkpoint, bool overwrite, bool replaceParent)

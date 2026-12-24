@@ -62,7 +62,6 @@ namespace Files.Platform.Posix.FileOperations
 				var result = await CopyDirectoryAsync(source, temporary, context, verifySource: true, sourceParent, destinationParent, merge: true, staging).ConfigureAwait(false);
 				if (result.Status != FileOperationStatus.Succeeded)
 					throw new IOException(result.ErrorMessage ?? "The trashed folder could not be copied.");
-				ApplyDirectoryMetadata(staging, sourceStat, temporary);
 				cancellationToken.ThrowIfCancellationRequested();
 				if (!PosixNative.SameEntry(temporaryStat, PosixNative.StatAt(destinationParent.Descriptor, temporaryName, temporary)))
 					throw new IOException("The restore staging folder changed.");
@@ -188,16 +187,20 @@ namespace Files.Platform.Posix.FileOperations
 					: DirectoryHandle.OpenChild(staging.Descriptor, ".", destination);
 
 				var result = Outcome.Success(destination);
-				foreach (var name in handle.ListNames())
+				var names = handle.ListNames();
+				context.NoteCaseVariants(source, names);
+				foreach (var name in names)
 				{
 					var childOutcome = await CopyEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), context, verifySource, destinationHandle, context.FollowSymlinks ? null : handle).ConfigureAwait(false);
 					result = result.Combine(childOutcome, destination);
 				}
 
-				if (verifySource && (created || staging is not null))
-					_ = PosixNative.TryCopyAccess(handle.Descriptor, destinationHandle.Descriptor);
-				if (created)
+				if (created || staging is not null)
+				{
+					if (verifySource)
+						metadata = CopyAccess(handle.Descriptor, destinationHandle.Descriptor, metadata, source, context);
 					ApplyDirectoryMetadata(destinationHandle, metadata, destination);
+				}
 
 				context.ItemDone(source);
 				return result;
@@ -207,6 +210,20 @@ namespace Files.Platform.Posix.FileOperations
 				if (canonical is not null)
 					context.ActiveDirectories.Remove(canonical);
 			}
+		}
+
+		/// <summary>
+		/// Gives a moved item the group, access list and user attributes of its source and returns the metadata to apply. When the group
+		/// or the list cannot be carried over, the group bits would admit other people than before, so they are cut to what everyone has.
+		/// </summary>
+		private static PosixStat CopyAccess(int sourceFd, int destinationFd, PosixStat metadata, string source, FileOperationContext context)
+		{
+			var complete = PosixNative.TryCopyAccess(sourceFd, destinationFd) && context.Hooks?.AccessCopyFails?.Invoke(source) != true;
+			if (complete || !OperatingSystem.IsLinux())
+				return metadata;
+
+			const uint groupBits = 0x38;
+			return metadata with { Mode = metadata.Mode & (~groupBits | (metadata.Mode & 0x7) << 3) };
 		}
 
 		private static void ApplyDirectoryMetadata(DirectoryHandle destination, PosixStat metadata, string displayPath)
@@ -351,9 +368,10 @@ namespace Files.Platform.Posix.FileOperations
 					if (verifySource && (!PosixNative.TryStat((int)input.SafeFileHandle.DangerousGetHandle(), out var after) || !PosixNative.SameFileVersion(sourceStat, after) || (long)after.Size != copied))
 						throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The source changed while it was being copied.", source);
 					// A move removes the original, so the group, access list and user attributes (comments, tags) go along
-					if (verifySource)
-						_ = PosixNative.TryCopyAccess((int)input.SafeFileHandle.DangerousGetHandle(), (int)output.SafeFileHandle.DangerousGetHandle());
-					PosixNative.SetMetadata((int)output.SafeFileHandle.DangerousGetHandle(), sourceStat, temporary);
+					var metadata = verifySource
+						? CopyAccess((int)input.SafeFileHandle.DangerousGetHandle(), (int)output.SafeFileHandle.DangerousGetHandle(), sourceStat, source, context)
+						: sourceStat;
+					PosixNative.SetMetadata((int)output.SafeFileHandle.DangerousGetHandle(), metadata, temporary);
 					PosixNative.CloseWritten(output, context.Hooks?.CloseError?.Invoke(source), destination);
 				}
 

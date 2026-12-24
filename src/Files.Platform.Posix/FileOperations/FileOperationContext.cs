@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Files.Platform.Abstractions.FileOperations;
@@ -42,6 +43,26 @@ namespace Files.Platform.Posix.FileOperations
 
 		/// <summary>Canonical paths of folders currently being walked through symbolic links, to detect cycles.</summary>
 		public HashSet<string> ActiveDirectories { get; } = new(StringComparer.Ordinal);
+
+		private readonly Dictionary<string, string> _caseVariants = new(StringComparer.Ordinal);
+
+		/// <summary>Remembers the names among the given items of one destination folder that differ from an earlier one only in letter case.</summary>
+		public void NoteCaseVariants(string sourceDirectory, IReadOnlyCollection<string> names)
+		{
+			if (names.Count < 2)
+				return;
+
+			var seen = new HashSet<string>(names.Count, StringComparer.OrdinalIgnoreCase);
+			foreach (var name in names)
+			{
+				if (!seen.Add(name) && seen.TryGetValue(name, out var first) && first != name)
+					_caseVariants[Path.Combine(sourceDirectory, name)] = first;
+			}
+		}
+
+		/// <summary>The earlier item of the same operation whose name differs from the source's only in letter case, if any.</summary>
+		public string? CaseVariantOf(string source)
+			=> _caseVariants.GetValueOrDefault(source);
 
 		public void PathChanged(string source, string? destination, bool recursive = false, bool xattrStale = false)
 			=> _options.PathChanged?.Invoke(source, destination, recursive, xattrStale);

@@ -123,17 +123,16 @@ namespace Files.Platform.Posix.FileOperations
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
 
 			var result = Outcome.Success(destination);
-			foreach (var name in sourceDirectory.ListNames())
+			var names = sourceDirectory.ListNames();
+			context.NoteCaseVariants(source, names);
+			foreach (var name in names)
 			{
 				var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
 				result = result.Combine(childOutcome, destination);
 			}
 
 			if (created)
-			{
-				_ = PosixNative.TryCopyAccess(sourceDirectory.Descriptor, destinationDirectory.Descriptor);
-				ApplyDirectoryMetadata(destinationDirectory, stat, destination);
-			}
+				ApplyDirectoryMetadata(destinationDirectory, CopyAccess(sourceDirectory.Descriptor, destinationDirectory.Descriptor, stat, source, context), destination);
 
 			if (result.Status == FileOperationStatus.Succeeded)
 			{

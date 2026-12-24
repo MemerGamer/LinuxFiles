@@ -388,6 +388,7 @@ namespace Files.Platform.Posix.Archives
 				if (heldConflict is not null && (!PosixNative.TryStat(heldConflict.DangerousGetHandle().ToInt32(), out var consentedStat) || !PosixNative.SameEntry(targetStat, consentedStat)))
 					throw new ArchiveSecurityException("The extraction conflict changed.");
 				var publicationName = name;
+				RetiredFile? replaced = null;
 				if (exists)
 				{
 					var action = state.Resolve(new ArchiveConflict(ArchivePathValidator.Printable(relativePath), target, isDirectory));
@@ -410,38 +411,13 @@ namespace Files.Platform.Posix.Archives
 							// Never recursively remove a consented directory: it can move outside the destination.
 							if (targetStat.IsDirectory)
 								throw new ArchiveSecurityException("Cannot safely overwrite a directory with an archive file.");
-							using var retirementParent = OpenPublicationParent(state, relative, destination, "retire");
-							var parentFd = retirementParent.DangerousGetHandle().ToInt32();
-							if (!PosixNative.SameEntry(targetStat, PosixNative.StatAt(parentFd, name, target)))
-								throw new ArchiveSecurityException("The extraction conflict changed.");
-							var retiredName = ".files-overwrite-" + Guid.NewGuid().ToString("N");
-							PosixNative.RenameAt(parentFd, name, parentFd, retiredName, false, target);
-							try
-							{
-								state.Checkpoint?.Invoke("retire-renamed");
-								VerifyPublicationParent(state, relative, retirementParent);
-							}
-							catch
-							{
-								PosixNative.RenameAt(parentFd, retiredName, parentFd, name, false, target);
-								throw;
-							}
-							var retiredFd = PosixNative.OpenPathAt(parentFd, retiredName, out var retiredError);
-							if (retiredFd < 0) throw PosixNative.CreateException(retiredError, target);
-							try
-							{
-								if (!PosixNative.TryStat(retiredFd, out var retiredStat) || !PosixNative.SameEntry(targetStat, retiredStat))
-								{
-									PosixNative.RenameAt(parentFd, retiredName, parentFd, name, false, target);
-									throw new ArchiveSecurityException("The extraction conflict changed.");
-								}
-								PosixNative.UnlinkAt(parentFd, retiredName, 0, target);
-							}
-							finally { PosixNative.Close(retiredFd); }
+							replaced = Retire(state, relative, destination, name, targetStat, target);
 							break;
 						}
 					}
 				}
+				// Until the new file is in place the old one is only set aside; every failure puts it back
+				using var retired = replaced;
 				validateDestination();
 				using var publicationParent = OpenPublicationParent(state, relative, destination, "publish");
 				var publicationFd = publicationParent.DangerousGetHandle().ToInt32();
@@ -456,6 +432,59 @@ namespace Files.Platform.Posix.Archives
 					PosixNative.RenameAt(publicationFd, publicationName, source.Descriptor, name, false, target);
 					throw;
 				}
+				retired?.Delete();
+			}
+		}
+
+		/// <summary>Sets an existing file aside under a hidden name so that it can still be put back.</summary>
+		private static RetiredFile Retire(MergeState state, string relative, DirectoryHandle destination, string name, PosixStat expected, string displayPath)
+		{
+			var parent = OpenPublicationParent(state, relative, destination, "retire");
+			RetiredFile? retired = null;
+			try
+			{
+				var parentFd = parent.DangerousGetHandle().ToInt32();
+				if (!PosixNative.SameEntry(expected, PosixNative.StatAt(parentFd, name, displayPath)))
+					throw new ArchiveSecurityException("The extraction conflict changed.");
+				var retiredName = ".files-overwrite-" + Guid.NewGuid().ToString("N");
+				PosixNative.RenameAt(parentFd, name, parentFd, retiredName, false, displayPath);
+				retired = new RetiredFile(parent, name, retiredName, displayPath);
+				state.Checkpoint?.Invoke("retire-renamed");
+				VerifyPublicationParent(state, relative, parent);
+				if (!PosixNative.SameEntry(expected, PosixNative.StatAt(parentFd, retiredName, displayPath)))
+					throw new ArchiveSecurityException("The extraction conflict changed.");
+				return retired;
+			}
+			catch
+			{
+				if (retired is not null)
+					retired.Dispose();
+				else
+					parent.Dispose();
+				throw;
+			}
+		}
+
+		/// <summary>A file that is being replaced; disposing puts it back unless it was deleted.</summary>
+		private sealed class RetiredFile(SafeFileHandle parent, string name, string retiredName, string displayPath) : IDisposable
+		{
+			private bool finished;
+
+			public void Delete()
+			{
+				finished = true;
+				PosixNative.UnlinkAt(parent.DangerousGetHandle().ToInt32(), retiredName, 0, displayPath);
+			}
+
+			public void Dispose()
+			{
+				if (!finished)
+				{
+					finished = true;
+					var parentFd = parent.DangerousGetHandle().ToInt32();
+					_ = PosixNative.TryRenameAt(parentFd, retiredName, parentFd, name, false, out _);
+				}
+				parent.Dispose();
 			}
 		}
 

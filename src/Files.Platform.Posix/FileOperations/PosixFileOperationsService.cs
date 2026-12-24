@@ -254,6 +254,12 @@ namespace Files.Platform.Posix.FileOperations
 
 				context.Report(null);
 
+				if (destinationDirectory is not null)
+				{
+					foreach (var group in normalized.OfType<string>().GroupBy(path => Path.GetDirectoryName(path)!, StringComparer.Ordinal))
+						context.NoteCaseVariants(group.Key, group.Select(path => Path.GetFileName(path)).ToList());
+				}
+
 				long itemsBefore = 0;
 				long bytesBefore = 0;
 				for (var i = 0; i < sources.Count; i++)
@@ -412,6 +418,11 @@ namespace Files.Platform.Posix.FileOperations
 						return new ConflictOutcome(null, Path.Combine(directory, unique), false);
 					}
 
+				// On a drive that ignores letter case "Photo" and "photo" are one name: the existing item is the one this operation
+				// has just placed there, not the one the user agreed to replace
+				case ConflictAction.Overwrite when IsSameItemByCase(context, source, destination, destinationParent):
+					goto case ConflictAction.KeepBoth;
+
 				default:
 					if (sourceIsDirectory != destinationIsDirectory)
 					{
@@ -424,6 +435,13 @@ namespace Files.Platform.Posix.FileOperations
 					return new ConflictOutcome(null, destination, true);
 			}
 		}
+
+		private static bool IsSameItemByCase(FileOperationContext context, string source, string destination, DirectoryHandle? destinationParent)
+			=> destinationParent is not null
+				&& context.CaseVariantOf(source) is { } earlier
+				&& PosixNative.TryStat(destinationParent.Descriptor, earlier, PosixNative.AtSymlinkNofollow, out var placed, out _)
+				&& PosixNative.TryStat(destinationParent.Descriptor, Path.GetFileName(destination), PosixNative.AtSymlinkNofollow, out var existing, out _)
+				&& PosixNative.SameEntry(placed, existing);
 
 		private static void ThrowIfInvalidName(string path)
 		{

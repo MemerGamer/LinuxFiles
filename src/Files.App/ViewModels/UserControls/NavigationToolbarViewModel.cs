@@ -4,6 +4,7 @@
 using CommunityToolkit.WinUI;
 using Files.App.Controls;
 using Files.App.ViewModels.Settings;
+using Files.Platform.Posix.Navigation;
 using Files.Shared.Helpers;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
@@ -602,6 +603,9 @@ namespace Files.App.ViewModels.UserControls
 
 			var sourceShellPage = shellPage;
 			var currentPath = PathComponents.LastOrDefault()?.Path;
+
+			// Paths copied with "Copy as path" are wrapped in quotes
+			path = TypedPath.Unquote(path);
 			if (Files.App.Storage.FtpManager.ExtractUrlCredential(path) is not { } address)
 			{
 				await NavigationItemGuard.ShowInvalidItemAsync(sourceShellPage, FileSystemStatusCode.NotFound);
@@ -639,7 +643,7 @@ namespace Files.App.ViewModels.UserControls
 			}
 			else
 			{
-				normalizedInput = StorageFileExtensions.GetResolvedPath(normalizedInput, isFtp);
+				normalizedInput = ResolveTypedPath(normalizedInput, isFtp, shellPage);
 				if (currentPath is not null && FilePathComparison.AreSame(currentPath, normalizedInput))
 					return true;
 
@@ -649,7 +653,7 @@ namespace Files.App.ViewModels.UserControls
 				shellPage = ContentPageContext.ShellPage
 					?? throw new InvalidOperationException("The current shell page is no longer available.");
 
-				if (resFolder || FolderHelpers.CheckFolderAccessWithWin32(normalizedInput))
+				if (resFolder || Path.IsPathRooted(normalizedInput) && FolderHelpers.CheckFolderAccessWithWin32(normalizedInput))
 				{
 					var matchingDrive = drivesViewModel.Drives.Cast<DriveItem>().FirstOrDefault(x => PathNormalization.NormalizePath(normalizedInput).StartsWith(
 						PathNormalization.NormalizePath(x.GetRequiredPath()),
@@ -689,11 +693,7 @@ namespace Files.App.ViewModels.UserControls
 						shellViewModel = shellPage.ShellViewModel
 							?? throw new InvalidOperationException("The current shell page does not have a view model.");
 
-						var workingDir =
-							string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
-							shellPage.CurrentPageType == typeof(HomePage)
-								? Constants.UserEnvironmentPaths.HomePath
-								: shellViewModel.WorkingDirectory;
+						var workingDir = GetTypedPathFolder(shellPage);
 						var pathText = PathText ?? path;
 
 						if (await LaunchApplicationFromPath(pathText, workingDir))
@@ -885,6 +885,19 @@ namespace Files.App.ViewModels.UserControls
 				flyoutItem.Icon = new ImageIcon { Source = imageSource };
 		}
 
+		// The folder that names typed without a path refer to
+		private static string GetTypedPathFolder(IShellPage shellPage)
+			=> shellPage.ShellViewModel?.WorkingDirectory is { Length: > 0 } workingDirectory && shellPage.CurrentPageType != typeof(HomePage)
+				? workingDirectory
+				: Constants.UserEnvironmentPaths.HomePath;
+
+		// .NET would look a relative name up in the folder the app was started in, not in the one that is shown
+		private static string ResolveTypedPath(string normalizedInput, bool isFtp, IShellPage shellPage)
+		{
+			var resolvedPath = StorageFileExtensions.GetResolvedPath(normalizedInput, isFtp);
+			return isFtp ? resolvedPath : TypedPath.FindSubfolder(resolvedPath, GetTypedPathFolder(shellPage)) ?? resolvedPath;
+		}
+
 		private static string NormalizePathInput(string currentInput, bool isFtp)
 		{
 			// PowerShell prefixes network locations with the name of its file system provider
@@ -936,6 +949,7 @@ namespace Files.App.ViewModels.UserControls
 				return;
 			}
 
+			currentInput = TypedPath.Unquote(currentInput);
 			if (Files.App.Storage.FtpManager.ExtractUrlCredential(currentInput) is not { } address)
 			{
 				await NavigationItemGuard.ShowInvalidItemAsync(shellPage, FileSystemStatusCode.NotFound);
@@ -969,14 +983,14 @@ namespace Files.App.ViewModels.UserControls
 				}
 				else
 				{
-					normalizedInput = StorageFileExtensions.GetResolvedPath(normalizedInput, isFtp);
+					normalizedInput = ResolveTypedPath(normalizedInput, isFtp, shellPage);
 					if (currentSelectedPath == normalizedInput)
 						return;
 
 					var item = await FilesystemTasks.WrapNullable(() => DriveHelpers.GetRootFromPathAsync(normalizedInput));
 
 					var resFolder = await FilesystemTasks.Wrap(() => StorageFileExtensions.DangerousGetFolderWithPathFromPathAsync(normalizedInput, item));
-					if (resFolder || FolderHelpers.CheckFolderAccessWithWin32(normalizedInput))
+					if (resFolder || Path.IsPathRooted(normalizedInput) && FolderHelpers.CheckFolderAccessWithWin32(normalizedInput))
 					{
 						var matchingDrive = drivesViewModel.Drives.Cast<DriveItem>().FirstOrDefault(x => PathNormalization.NormalizePath(normalizedInput).StartsWith(
 							PathNormalization.NormalizePath(x.GetRequiredPath()),
@@ -1009,11 +1023,7 @@ namespace Files.App.ViewModels.UserControls
 						}
 						else // Not a file or not accessible
 						{
-							var workingDir =
-								string.IsNullOrEmpty(shellViewModel.WorkingDirectory) ||
-								shellPage.CurrentPageType == typeof(HomePage) ?
-									Constants.UserEnvironmentPaths.HomePath :
-									shellViewModel.WorkingDirectory;
+							var workingDir = GetTypedPathFolder(shellPage);
 
 							if (await LaunchApplicationFromPath(currentInput, workingDir))
 								return;
@@ -1084,6 +1094,7 @@ namespace Files.App.ViewModels.UserControls
 				}
 				else
 				{
+					pathText = TypedPath.Unquote(pathText);
 					if (Files.App.Storage.FtpUrl.IsFtpScheme(pathText.TrimStart()))
 					{
 						if (Files.App.Storage.FtpManager.ScrubUrlCredential(pathText) is not { } scrubbedPath)

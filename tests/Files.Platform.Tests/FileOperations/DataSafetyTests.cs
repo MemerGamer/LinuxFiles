@@ -150,6 +150,32 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		[DataRow(28, FileOperationErrorKind.NoSpace)]
+		[DataRow(27, FileOperationErrorKind.FileTooLarge)]
+		[DataRow(5, FileOperationErrorKind.DriveUnavailable)]
+		[DataRow(107, FileOperationErrorKind.DriveUnavailable)]
+		[DataRow(116, FileOperationErrorKind.DriveUnavailable)]
+		public async Task Copy_DriveThatFails_NamesTheReason(int errno, FileOperationErrorKind expected)
+		{
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloseError = _ => errno });
+
+			Assert.AreEqual(expected, (await service.CopyAsync([source], Dst))[0].ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
+		public async Task Copy_FileTooLargeWhileWriting_NamesTheReason()
+		{
+			// .NET reports EFBIG from a write like this, not as an IOException
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { TemporaryFileCreated = _ => throw new ArgumentOutOfRangeException("value") });
+
+			Assert.AreEqual(FileOperationErrorKind.FileTooLarge, (await service.CopyAsync([source], Dst))[0].ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
 		[DataRow("file")]
 		[DataRow("link")]
 		[DataRow("folder")]

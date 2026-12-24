@@ -5,7 +5,9 @@ using Files.Platform.Abstractions.Imaging;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace Files.Platform.Posix.Imaging
 {
@@ -20,6 +22,7 @@ namespace Files.Platform.Posix.Imaging
 		private const ushort TypeLong = 4;
 		private const int EntrySize = 12;
 		private const int MaxSegmentLength = 0xFFFF;
+		private const int MaxSegments = 0xFFFF;
 		private const int MaxImageDirectories = 4096;
 
 		private static ReadOnlySpan<byte> ExifHeader => "Exif\0\0"u8;
@@ -34,10 +37,10 @@ namespace Files.Platform.Posix.Imaging
 		public static ushort Turn(ushort orientation, bool clockwise)
 			=> (clockwise ? AfterRight : AfterLeft)[orientation is >= 1 and <= 8 ? orientation : 1];
 
-		/// <summary>Returns the turned JPEG; the pixel data is copied byte for byte.</summary>
-		public static byte[] RotateJpeg(byte[] image, bool clockwise)
+		/// <summary>Writes the turned JPEG; the pixel data is copied byte for byte.</summary>
+		public static void RotateJpeg(byte[] image, bool clockwise, Stream output, CancellationToken cancellationToken = default)
 		{
-			var (segments, end) = ReadJpegHeader(image);
+			var (segments, end) = ReadJpegHeader(image, cancellationToken);
 
 			var exif = segments.FindIndex(x => HasHeader(image, x, ExifHeader));
 			ushort orientation;
@@ -45,8 +48,8 @@ namespace Files.Platform.Posix.Imaging
 			if (exif >= 0)
 			{
 				var tiff = image[(segments[exif].Start + 4 + ExifHeader.Length)..segments[exif].End];
-				(tiff, orientation) = TurnDirectories(tiff, clockwise, firstOnly: true);
-				exifSegment = BuildExifSegment(tiff);
+				(var added, orientation) = TurnDirectories(tiff, clockwise, firstOnly: true, cancellationToken);
+				exifSegment = BuildExifSegment([.. tiff, .. added.SelectMany(x => x)]);
 			}
 			else
 			{
@@ -57,44 +60,49 @@ namespace Files.Platform.Posix.Imaging
 			// Without a tag of its own the image gets one after the JFIF segments, which have to stay first
 			var insertAt = exif >= 0 ? -1 : segments.TakeWhile(x => x.Marker == 0xE0).Count();
 
-			var result = new List<byte>(image.Length + exifSegment.Length);
-			result.AddRange(image.AsSpan(0, 2));
+			output.Write(image.AsSpan(0, 2));
 			for (var i = 0; i < segments.Count; i++)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				if (i == insertAt)
-					result.AddRange(exifSegment);
+					output.Write(exifSegment);
 
 				if (i == exif)
 				{
-					result.AddRange(exifSegment);
+					output.Write(exifSegment);
 					continue;
 				}
 
-				var segment = image[segments[i].Start..segments[i].End];
+				var segment = image.AsSpan(segments[i].Start, segments[i].End - segments[i].Start);
 				if (HasHeader(image, segments[i], XmpHeader))
 					SetXmpOrientation(segment, orientation);
-				result.AddRange(segment);
+				output.Write(segment);
 			}
 
 			if (insertAt == segments.Count)
-				result.AddRange(exifSegment);
+				output.Write(exifSegment);
 
-			result.AddRange(image.AsSpan(end));
-			return [.. result];
+			output.Write(image.AsSpan(end));
 		}
 
-		/// <summary>Returns the turned TIFF, with every page turned.</summary>
-		public static byte[] RotateTiff(byte[] image, bool clockwise)
-			=> TurnDirectories((byte[])image.Clone(), clockwise, firstOnly: false).Data;
+		/// <summary>Writes the turned TIFF, with every page turned.</summary>
+		public static void RotateTiff(byte[] image, bool clockwise, Stream output, CancellationToken cancellationToken = default)
+		{
+			var (added, _) = TurnDirectories(image, clockwise, firstOnly: false, cancellationToken);
+			output.Write(image);
+			foreach (var data in added)
+				output.Write(data);
+		}
 
 		/// <summary>Reads the segments up to the start of the pixel data.</summary>
-		private static (List<Segment> Segments, int End) ReadJpegHeader(byte[] image)
+		private static (List<Segment> Segments, int End) ReadJpegHeader(byte[] image, CancellationToken cancellationToken)
 		{
 			var segments = new List<Segment>();
 			var position = 2;
 			while (true)
 			{
-				if (position + 4 > image.Length || image[position] != 0xFF)
+				cancellationToken.ThrowIfCancellationRequested();
+				if (position + 4 > image.Length || image[position] != 0xFF || segments.Count > MaxSegments)
 					throw Damaged();
 
 				var start = position;
@@ -151,8 +159,10 @@ namespace Files.Platform.Posix.Imaging
 			return tiff;
 		}
 
-		/// <summary>Turns the first, or every, image directory and returns the new orientation of the first one.</summary>
-		private static (byte[] Data, ushort First) TurnDirectories(byte[] tiff, bool clockwise, bool firstOnly)
+		/// <summary>
+		/// Turns the first, or every, image directory in place. Returns what has to follow the data now, and the new orientation of the first directory.
+		/// </summary>
+		private static (List<byte[]> Added, ushort First) TurnDirectories(byte[] tiff, bool clockwise, bool firstOnly, CancellationToken cancellationToken)
 		{
 			if (tiff.Length < 8)
 				throw Damaged();
@@ -162,10 +172,16 @@ namespace Files.Platform.Posix.Imaging
 				throw new ImageNotRotatableException("The kind of TIFF data is not supported.");
 
 			ushort first = 0;
-			var pointer = 4;
+			var added = new List<byte[]>();
+			long end = tiff.Length;
+			var (pointerData, pointer) = (tiff, 4);
 			var visited = new HashSet<uint>();
-			while (ReadUInt32(tiff, pointer, little) is var offset and not 0)
+			long directoryBytes = 0;
+			var packets = new Dictionary<(uint Position, uint Length), ushort>();
+			long packetBytes = 0;
+			while (ReadUInt32(pointerData, pointer, little) is var offset and not 0)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				if (!visited.Add(offset) || visited.Count > MaxImageDirectories || offset < 8 || offset > tiff.Length - 2)
 					throw Damaged();
 
@@ -176,6 +192,11 @@ namespace Files.Platform.Posix.Imaging
 				// Some writers leave out the pointer to the next directory in Exif data
 				var hasNext = next <= tiff.Length - 4;
 				if (next > tiff.Length || !hasNext && !firstOnly)
+					throw Damaged();
+
+				// Directories have a place of their own, so together they fit into the file. This also limits what is added
+				directoryBytes += next - start;
+				if (directoryBytes > tiff.Length)
 					throw Damaged();
 
 				var entries = Enumerable.Range(0, count).Select(x => start + 2 + x * EntrySize).ToArray();
@@ -190,53 +211,65 @@ namespace Files.Platform.Posix.Imaging
 					var current = type == TypeShort ? ReadUInt16(tiff, entry + 8, little) : ReadUInt32(tiff, entry + 8, little);
 					orientation = Turn((ushort)Math.Min(current, ushort.MaxValue), clockwise);
 					WriteOrientationEntry(tiff.AsSpan(entry), orientation, little);
+					(pointerData, pointer) = (tiff, next);
 				}
 				else
 				{
 					// The directory moves to the end with one more entry; everything else keeps its place, as it is found by offsets
 					orientation = Turn(1, clockwise);
-					(tiff, var moved) = AppendDirectory(tiff, start, entries, hasNext ? next : null, orientation, little);
-					WriteUInt32(tiff, pointer, (uint)moved, little);
-					next = moved + 2 + (count + 1) * EntrySize;
+					var moved = MoveDirectory(tiff, start, entries, hasNext ? next : null, orientation, little);
+
+					// Directories begin at an even offset
+					if ((end & 1) != 0)
+					{
+						added.Add([0]);
+						end++;
+					}
+
+					WriteUInt32(pointerData, pointer, (uint)end, little);
+					added.Add(moved);
+					end += moved.Length;
+					(pointerData, pointer) = (moved, moved.Length - 4);
 					hasNext = true;
 				}
 
 				if (Array.Find(entries, x => ReadUInt16(tiff, x, little) == XmpTag) is var xmp and not 0)
 				{
-					var length = ReadUInt32(tiff, xmp + 4, little);
-					var position = ReadUInt32(tiff, xmp + 8, little);
-					if ((ulong)position + length <= (ulong)tiff.Length)
-						SetXmpOrientation(tiff.AsSpan((int)position, (int)length), orientation);
+					// Pages may share a packet, but different packets do not overlap
+					var packet = (Position: ReadUInt32(tiff, xmp + 8, little), Length: ReadUInt32(tiff, xmp + 4, little));
+					if ((long)packet.Position + packet.Length <= tiff.Length)
+					{
+						if (!packets.ContainsKey(packet) && (packetBytes += packet.Length) > tiff.Length)
+							throw Damaged();
+						packets[packet] = orientation;
+					}
 				}
 
 				if (first == 0)
 					first = orientation;
 				if (firstOnly || !hasNext)
 					break;
-
-				pointer = next;
 			}
 
-			return first == 0 ? throw Damaged() : (tiff, first);
+			foreach (var (packet, orientation) in packets)
+				SetXmpOrientation(tiff.AsSpan((int)packet.Position, (int)packet.Length), orientation);
+
+			return first == 0 ? throw Damaged() : (added, first);
 		}
 
-		private static (byte[] Data, int Start) AppendDirectory(byte[] tiff, int start, int[] entries, int? next, ushort orientation, bool little)
+		private static byte[] MoveDirectory(byte[] tiff, int start, int[] entries, int? next, ushort orientation, bool little)
 		{
-			// Directories begin at an even offset
-			var moved = tiff.Length + (tiff.Length & 1);
-			var data = new byte[checked(moved + 2 + (entries.Length + 1) * EntrySize + 4)];
-			tiff.CopyTo(data, 0);
-
+			var data = new byte[2 + (entries.Length + 1) * EntrySize + 4];
 			var before = entries.TakeWhile(x => ReadUInt16(tiff, x, little) < OrientationTag).Count() * EntrySize;
 			var after = entries.Length * EntrySize - before;
-			WriteUInt16(data.AsSpan(moved), checked((ushort)(entries.Length + 1)), little);
-			tiff.AsSpan(start + 2, before).CopyTo(data.AsSpan(moved + 2));
-			WriteOrientationEntry(data.AsSpan(moved + 2 + before), orientation, little);
-			tiff.AsSpan(start + 2 + before, after).CopyTo(data.AsSpan(moved + 2 + before + EntrySize));
+			WriteUInt16(data, checked((ushort)(entries.Length + 1)), little);
+			tiff.AsSpan(start + 2, before).CopyTo(data.AsSpan(2));
+			WriteOrientationEntry(data.AsSpan(2 + before), orientation, little);
+			tiff.AsSpan(start + 2 + before, after).CopyTo(data.AsSpan(2 + before + EntrySize));
 			if (next is { } pointer)
 				tiff.AsSpan(pointer, 4).CopyTo(data.AsSpan(data.Length - 4));
 
-			return (data, moved);
+			return data;
 		}
 
 		/// <summary>Some programs prefer the copy of the tag in the XMP packet, so it has to say the same. It is always a single digit.</summary>

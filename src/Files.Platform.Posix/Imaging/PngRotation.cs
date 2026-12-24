@@ -6,6 +6,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using System.Threading;
 
 namespace Files.Platform.Posix.Imaging
 {
@@ -19,7 +20,13 @@ namespace Files.Platform.Posix.Imaging
 		private const uint PhysicalSize = 0x70485973; // pHYs
 		private const uint SafeToCopy = 0x20;
 		private const int DataChunkSize = 256 * 1024;
-		private const long MaxPixelBytes = 512L * 1024 * 1024;
+
+		// Deflate stores at best 258 bytes in two bits
+		private const int MaxCompressionRatio = 1032;
+
+		// The rows that are in memory next to the pixels while they are read and written
+		private const int RowsWhileReading = 2;
+		private const int RowsWhileWriting = 4;
 
 		// The columns and rows each of the seven passes of an interlaced image starts at, and the distance between them
 		private static readonly (int X, int Y, int StepX, int StepY)[] s_passes =
@@ -29,7 +36,7 @@ namespace Files.Platform.Posix.Imaging
 
 		public static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-		public static void Rotate(byte[] image, bool clockwise, Stream output)
+		public static void Rotate(byte[] image, bool clockwise, Stream output, CancellationToken cancellationToken = default)
 		{
 			var position = Signature.Length;
 			var (type, body) = ReadChunk(image, ref position);
@@ -42,10 +49,18 @@ namespace Files.Platform.Posix.Imaging
 			var bitsPerPixel = GetBitsPerPixel(header[8], header[9]);
 			if (width <= 0 || height <= 0 || header[10] != 0 || header[11] != 0 || header[12] > 1)
 				throw Damaged();
-			if (GetStride(width, bitsPerPixel) * height > MaxPixelBytes || GetStride(height, bitsPerPixel) * width > MaxPixelBytes)
-				throw new ImageNotRotatableException("The image is too large.");
 
-			var grid = new PixelGrid(ReadPixels(image, position, width, height, bitsPerPixel, header[12] == 1), 0, (int)GetStride(width, bitsPerPixel), width, height, bitsPerPixel);
+			// Each row is stored with one more byte for its filter
+			var stride = GetStride(width, bitsPerPixel);
+			var turnedStride = GetStride(height, bitsPerPixel);
+			if (!ImageLimits.Fits(stride + 1, height, ImageLimits.MaxPixelBytes) || !ImageLimits.Fits(turnedStride + 1, width, ImageLimits.MaxPixelBytes) ||
+				image.Length + stride * height + stride * RowsWhileReading + turnedStride * RowsWhileWriting > ImageLimits.MaxMemoryBytes)
+			{
+				throw ImageLimits.TooLarge();
+			}
+
+			var pixels = ReadPixels(image, position, width, height, bitsPerPixel, header[12] == 1, cancellationToken);
+			var grid = new PixelGrid(pixels, 0, (int)stride, width, height, bitsPerPixel);
 
 			BinaryPrimitives.WriteInt32BigEndian(header, height);
 			BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), width);
@@ -56,11 +71,12 @@ namespace Files.Platform.Posix.Imaging
 			var pixelsWritten = false;
 			while (type != End)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				(type, body) = ReadChunk(image, ref position);
 				if (type == Data)
 				{
 					if (!pixelsWritten)
-						WritePixels(output, grid, clockwise, bitsPerPixel, isPalette: header[9] == 3);
+						WritePixels(output, grid, clockwise, bitsPerPixel, isPalette: header[9] == 3, cancellationToken);
 					pixelsWritten = true;
 				}
 				else if (type == PhysicalSize && body.Length == 9)
@@ -133,27 +149,32 @@ namespace Files.Platform.Posix.Imaging
 			return (type, body);
 		}
 
-		private static byte[] ReadPixels(byte[] image, int position, int width, int height, int bitsPerPixel, bool interlaced)
+		private static byte[] ReadPixels(byte[] image, int position, int width, int height, int bitsPerPixel, bool interlaced, CancellationToken cancellationToken)
 		{
-			using var compressed = new MemoryStream();
+			var compressed = new DataChunkReader(image, position);
+			long compressedLength = 0;
 			for (uint type = 0; type != End;)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				(type, var body) = ReadChunk(image, ref position);
 				if (type == Data)
-					compressed.Write(image, body.Start, body.Length);
+					compressedLength += body.Length;
 				else if (type == Animation)
 					throw new ImageNotRotatableException("Animated images are not supported.");
 			}
 
 			var stride = (int)GetStride(width, bitsPerPixel);
-			var pixels = new byte[(long)stride * height];
-			compressed.Position = 0;
+			var length = (long)stride * height;
+			if (length > compressedLength * MaxCompressionRatio)
+				throw Damaged();
+
+			var pixels = new byte[length];
 			try
 			{
 				using var data = new ZLibStream(compressed, CompressionMode.Decompress);
 				if (!interlaced)
 				{
-					ReadRows(data, stride, height, bitsPerPixel, (y, row) => row.CopyTo(pixels.AsSpan(y * stride)));
+					ReadRows(data, stride, height, bitsPerPixel, (y, row) => row.CopyTo(pixels.AsSpan(y * stride)), cancellationToken);
 				}
 				else
 				{
@@ -162,7 +183,7 @@ namespace Files.Platform.Posix.Imaging
 						var columns = (width - pass.X + pass.StepX - 1) / pass.StepX;
 						var rows = (height - pass.Y + pass.StepY - 1) / pass.StepY;
 						if (columns > 0 && rows > 0)
-							ReadRows(data, (int)GetStride(columns, bitsPerPixel), rows, bitsPerPixel, (y, row) => Scatter(row, pixels.AsSpan((pass.Y + y * pass.StepY) * stride, stride), columns, pass.X, pass.StepX, bitsPerPixel));
+							ReadRows(data, (int)GetStride(columns, bitsPerPixel), rows, bitsPerPixel, (y, row) => Scatter(row, pixels.AsSpan((pass.Y + y * pass.StepY) * stride, stride), columns, pass.X, pass.StepX, bitsPerPixel), cancellationToken);
 					}
 				}
 
@@ -178,13 +199,14 @@ namespace Files.Platform.Posix.Imaging
 			return pixels;
 		}
 
-		private static void ReadRows(Stream data, int stride, int rows, int bitsPerPixel, RowReader read)
+		private static void ReadRows(Stream data, int stride, int rows, int bitsPerPixel, RowReader read, CancellationToken cancellationToken)
 		{
 			var distance = Math.Max(1, bitsPerPixel / 8);
 			var previous = new byte[stride];
 			var row = new byte[stride];
 			for (var y = 0; y < rows; y++)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				var filter = data.ReadByte();
 				data.ReadExactly(row);
 				Unfilter(filter, row, previous, distance);
@@ -239,7 +261,7 @@ namespace Files.Platform.Posix.Imaging
 			}
 		}
 
-		private static void WritePixels(Stream output, PixelGrid grid, bool clockwise, int bitsPerPixel, bool isPalette)
+		private static void WritePixels(Stream output, PixelGrid grid, bool clockwise, int bitsPerPixel, bool isPalette, CancellationToken cancellationToken)
 		{
 			var stride = (int)GetStride(grid.Height, bitsPerPixel);
 			var distance = Math.Max(1, bitsPerPixel / 8);
@@ -255,6 +277,7 @@ namespace Files.Platform.Posix.Imaging
 			using var data = new ZLibStream(chunks, CompressionLevel.Optimal);
 			for (var y = 0; y < grid.Width; y++)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				grid.ReadTurnedRow(y, clockwise, row);
 				best[0] = 0;
 				row.CopyTo(best, 1);
@@ -355,6 +378,54 @@ namespace Files.Platform.Posix.Imaging
 		{
 			public static implicit operator Range(ChunkBody body)
 				=> body.Start..(body.Start + body.Length);
+		}
+
+		/// <summary>Reads the content of the IDAT chunks from a position on as one stream, without a copy of it. The chunks have to be checked before the first read.</summary>
+		private sealed class DataChunkReader(byte[] image, int position) : Stream
+		{
+			private ChunkBody _rest;
+
+			public override bool CanRead => true;
+
+			public override bool CanSeek => false;
+
+			public override bool CanWrite => false;
+
+			public override long Length => throw new NotSupportedException();
+
+			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+			public override int Read(Span<byte> buffer)
+			{
+				while (_rest.Length == 0)
+				{
+					var length = BinaryPrimitives.ReadInt32BigEndian(image.AsSpan(position));
+					var type = BinaryPrimitives.ReadUInt32BigEndian(image.AsSpan(position + 4));
+					if (type == End)
+						return 0;
+					if (type == Data)
+						_rest = new ChunkBody(position + 8, length);
+					position += length + 12;
+				}
+
+				var count = Math.Min(buffer.Length, _rest.Length);
+				image.AsSpan(_rest.Start, count).CopyTo(buffer);
+				_rest = new ChunkBody(_rest.Start + count, _rest.Length - count);
+				return count;
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+				=> Read(buffer.AsSpan(offset, count));
+
+			public override void Flush()
+			{
+			}
+
+			public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+			public override void SetLength(long value) => throw new NotSupportedException();
 		}
 
 		/// <summary>Writes everything it is given as IDAT chunks.</summary>

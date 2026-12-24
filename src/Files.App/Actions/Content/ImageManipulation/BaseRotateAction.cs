@@ -50,11 +50,17 @@ namespace Files.App.Actions
 		public async Task ExecuteAsync(object? parameter = null)
 		{
 			var failures = new List<string>();
+			using var operation = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.Begin();
 			foreach (var image in context.SelectedItems.ToArray())
 			{
 				try
 				{
-					await _imageRotationService.RotateAsync(image.ItemPath!, IsClockwise);
+					await _imageRotationService.RotateAsync(image.ItemPath!, IsClockwise, operation.Token);
+				}
+				catch (OperationCanceledException)
+				{
+					// The app is closing
+					return;
 				}
 				catch (Exception ex) when (ex is ImageNotRotatableException or IOException or UnauthorizedAccessException)
 				{

@@ -25,6 +25,12 @@ namespace Files.App.Utils.Storage
 
 		private readonly Progress progress = new();
 
+		private static readonly StatusCenterViewModel statusCenter = new();
+
+		[ClassInitialize]
+		public static void SetupClass(TestContext _)
+			=> Ioc.Default.ConfigureServices(new ServiceCollection().AddSingleton(statusCenter).BuildServiceProvider());
+
 		[TestInitialize]
 		public void Setup()
 		{
@@ -173,6 +179,44 @@ namespace Files.App.Utils.Storage
 			public string GetMountPoint(string path) => "/";
 
 			public IReadOnlyList<MountEntry> GetMounts() => [new MountEntry(mountPoint, "ext4")];
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task StoppedCopyOrMoveNamesTheIncompleteFolder(bool move, bool closing)
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var target = Path.Combine(root, "destination", "album");
+			DynamicDialogFactory.IncompleteFolders.Clear();
+			using var stop = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks { DirectoryCreated = _ => stop.Cancel() };
+			var stopped = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var source = new StorableWithPath(folder, FilesystemItemType.Directory);
+
+			if (closing)
+				statusCenter.PendingOperations.StopAll();
+			try
+			{
+				_ = move
+					? await stopped.MoveAsync(source, target, NameCollisionOption.GenerateUniqueName, progress, stop.Token)
+					: await stopped.CopyAsync(source, target, NameCollisionOption.GenerateUniqueName, progress, stop.Token);
+			}
+			finally
+			{
+				statusCenter.PendingOperations.Resume();
+			}
+
+			// While the app closes, it is named together with those of other operations
+			var kept = statusCenter.PendingOperations.TakeIncompleteFolders();
+			CollectionAssert.AreEqual(closing ? [] : new[] { target }, DynamicDialogFactory.IncompleteFolders);
+			CollectionAssert.AreEqual(closing ? new[] { target } : [], kept.ToArray());
+			Assert.IsTrue(Directory.Exists(target));
+			Assert.AreEqual("content", File.ReadAllText(Path.Combine(folder, "photo")));
 		}
 
 		[TestMethod]

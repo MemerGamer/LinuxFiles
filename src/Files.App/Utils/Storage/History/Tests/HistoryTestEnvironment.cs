@@ -63,6 +63,22 @@ namespace Files.App.Utils.Storage
 		}
 	}
 
+	internal static class DynamicDialogFactory
+	{
+		public static List<string> IncompleteFolders { get; } = [];
+
+		public static Task ShowFor_IncompleteFolders(IReadOnlyList<string> folders)
+		{
+			IncompleteFolders.AddRange(folders);
+			return Task.CompletedTask;
+		}
+	}
+
+	public sealed class StatusCenterViewModel
+	{
+		public PendingOperations PendingOperations { get; } = new();
+	}
+
 	internal static class LogPathHelper
 	{
 		public static string RedactPath(string path) => path;
@@ -90,6 +106,9 @@ namespace Files.App.Utils.Storage
 		public const string TrashUnavailableText = "TrashUnavailableText";
 		public const string TrashUnavailableTitle = "TrashUnavailableTitle";
 		public const string AccessDeniedCreateDialogText = "AccessDeniedCreateDialogText";
+		public const string ErrorDialogDriveUnavailable = "ErrorDialogDriveUnavailable";
+		public const string ErrorDialogFileTooLarge = "ErrorDialogFileTooLarge";
+		public const string ErrorDialogNoSpace = "ErrorDialogNoSpace";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
 		public const string ErrorDialogMountInside = "ErrorDialogMountInside";

@@ -177,6 +177,35 @@ namespace Files.Platform.Posix.Native
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		/// <summary>Creates a link with exactly the given target bytes (without the terminating NUL).</summary>
+		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath)
+		{
+			var terminated = new byte[target.Length + 1];
+			target.CopyTo(terminated);
+			fixed (byte* pointer = terminated)
+			{
+				if (symlinkat(pointer, dirfd, name) != 0)
+					throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+			}
+		}
+
+		/// <summary>
+		/// Closes a written file and reports a failure. Network file systems can report only here that data did not arrive
+		/// (server full, quota, connection lost), and disposing the stream would hide it.
+		/// </summary>
+		public static void CloseWritten(FileStream stream, int? injectedError, string displayPath)
+		{
+			var handle = stream.SafeFileHandle;
+			var fd = (int)handle.DangerousGetHandle();
+			handle.SetHandleAsInvalid();
+			var errno = close(fd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+			errno = injectedError ?? errno;
+
+			// The descriptor is gone after EINTR as well
+			if (errno is not (0 or EINTR))
+				throw CreateException(errno, displayPath);
+		}
+
 		public static FileStream OpenFileAt(int dirfd, string name, string displayPath, bool create)
 		{
 			var flags = NonBlockingFlags | ONofollow | (create ? 1 | OCreate | OExclusive : 0); // O_WRONLY | O_CREAT | O_EXCL
@@ -308,6 +337,9 @@ namespace Files.Platform.Posix.Native
 
 		[LibraryImport("libc", EntryPoint = "symlinkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
 		private static partial int symlinkat(string target, int dirfd, string name);
+
+		[LibraryImport("libc", EntryPoint = "symlinkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+		private static partial int symlinkat(byte* target, int dirfd, string name);
 
 		[LibraryImport("libc", EntryPoint = "futimens", SetLastError = true)]
 		private static partial int futimens(int fd, long* times);

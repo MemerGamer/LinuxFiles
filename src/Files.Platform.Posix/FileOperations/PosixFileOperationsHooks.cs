@@ -31,6 +31,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate a copy_file_range failure, or null to invoke libc.</summary>
 		public Func<string, int?>? CopyFileRangeError { get; init; }
 
+		/// <summary>Returns an errno to simulate a failure reported when the finished copy is closed, or null. Receives the source path.</summary>
+		public Func<string, int?>? CloseError { get; init; }
+
 		/// <summary>Returns an errno to simulate fallback source removal or rollback failure, or null to invoke libc.</summary>
 		public Func<string, int?>? RenameUnlinkError { get; init; }
 

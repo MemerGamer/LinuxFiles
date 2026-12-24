@@ -16,6 +16,9 @@ namespace Files.Platform.Posix.FileOperations
 	{
 		private const int CopyBufferSize = 1024 * 1024;
 
+		/// <summary>The unit in which holes of a sparse file are recognised and left out of the copy.</summary>
+		private const int SparseBlockSize = 64 * 1024;
+
 		/// <summary>copy_file_range chunks: large enough to amortise syscalls, small enough to report progress and check cancellation.</summary>
 		private const long KernelCopyChunkSize = 8 * 1024 * 1024;
 
@@ -191,6 +194,8 @@ namespace Files.Platform.Posix.FileOperations
 					result = result.Combine(childOutcome, destination);
 				}
 
+				if (verifySource && (created || staging is not null))
+					_ = PosixNative.TryCopyAccess(handle.Descriptor, destinationHandle.Descriptor);
 				if (created)
 					ApplyDirectoryMetadata(destinationHandle, metadata, destination);
 
@@ -266,9 +271,8 @@ namespace Files.Platform.Posix.FileOperations
 
 		private static Outcome CopyLink(string source, string destination, bool replace, FileOperationContext context, DirectoryHandle? parent, DirectoryHandle destinationParent)
 		{
-			var target = parent is not null
-				? PosixNative.ReadLinkAt(parent.Descriptor, Path.GetFileName(source), source)
-				: new FileInfo(source).LinkTarget ?? throw new FileNotFoundException("The link no longer exists.", source);
+			// Copied byte for byte: a target that is not valid UTF-8 would not survive a string
+			var target = PosixNative.ReadLinkBytesAt(parent?.Descriptor ?? PosixNative.AtFdCwd, parent is null ? source : Path.GetFileName(source), source);
 			var name = replace ? Path.GetFileName(TemporaryPathNextTo(destination)) : Path.GetFileName(destination);
 			PosixNative.SymlinkAt(target, destinationParent.Descriptor, name, destination);
 			if (replace)
@@ -314,12 +318,20 @@ namespace Files.Platform.Posix.FileOperations
 						try
 						{
 							int read;
+							var sparse = IsSparse(sourceStat);
 							while ((read = await input.ReadAsync(buffer.AsMemory(0, CopyBufferSize), context.CancellationToken).ConfigureAwait(false)) > 0)
 							{
-								await output.WriteAsync(buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(false);
+								if (sparse)
+									await WriteSparseAsync(output, buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(false);
+								else
+									await output.WriteAsync(buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(false);
 								copied += read;
 								context.AddBytes(read, source);
 							}
+
+							// A hole at the end was only skipped
+							if (sparse)
+								output.SetLength(copied);
 						}
 						finally
 						{
@@ -338,7 +350,11 @@ namespace Files.Platform.Posix.FileOperations
 						throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The copied file does not have the expected size.", destination);
 					if (verifySource && (!PosixNative.TryStat((int)input.SafeFileHandle.DangerousGetHandle(), out var after) || !PosixNative.SameFileVersion(sourceStat, after) || (long)after.Size != copied))
 						throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The source changed while it was being copied.", source);
+					// A move removes the original, so the group, access list and user attributes (comments, tags) go along
+					if (verifySource)
+						_ = PosixNative.TryCopyAccess((int)input.SafeFileHandle.DangerousGetHandle(), (int)output.SafeFileHandle.DangerousGetHandle());
 					PosixNative.SetMetadata((int)output.SafeFileHandle.DangerousGetHandle(), sourceStat, temporary);
+					PosixNative.CloseWritten(output, context.Hooks?.CloseError?.Invoke(source), destination);
 				}
 
 				context.CancellationToken.ThrowIfCancellationRequested();
@@ -388,6 +404,10 @@ namespace Files.Platform.Posix.FileOperations
 			if (length == 0)
 				return false;
 
+			// copy_file_range may write out holes; the managed loop keeps them
+			if (IsSparse(sourceStat))
+				return false;
+
 			// 2) copy_file_range: per-chunk in-kernel copy, cancellable like the managed loop below.
 			var reported = 0L;
 			var interrupted = 0;
@@ -431,6 +451,27 @@ namespace Files.Platform.Posix.FileOperations
 			output.Position = 0;
 			copied = 0;
 			return false;
+		}
+
+		/// <summary>Whether the file occupies clearly less space than its size (disk images, preallocated downloads).</summary>
+		private static bool IsSparse(PosixStat stat)
+			=> stat.Size >= SparseBlockSize && stat.AllocatedBytes is { } allocated && allocated < stat.Size;
+
+		/// <summary>
+		/// Writes a buffer but skips blocks of zeros, which read back the same. The content decides, not what the file system reports
+		/// as holes, so a wrong report cannot damage the copy.
+		/// </summary>
+		private static async ValueTask WriteSparseAsync(FileStream output, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+		{
+			while (!data.IsEmpty)
+			{
+				var block = data[..Math.Min(SparseBlockSize, data.Length)];
+				if (block.Span.ContainsAnyExcept((byte)0))
+					await output.WriteAsync(block, cancellationToken).ConfigureAwait(false);
+				else
+					output.Seek(block.Length, SeekOrigin.Current);
+				data = data[block.Length..];
+			}
 		}
 
 		private static bool IsKernelCopyUnsupported(int errno)

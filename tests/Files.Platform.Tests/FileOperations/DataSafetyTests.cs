@@ -1,0 +1,158 @@
+// Copyright (c) Files Community
+// Licensed under the MIT License.
+
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.Versioning;
+using System.Threading;
+using System.Threading.Tasks;
+using Files.Platform.Abstractions.FileOperations;
+using Files.Platform.Posix.FileOperations;
+using Files.Platform.Posix.Native;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Files.Platform.Tests.FileOperations
+{
+	/// <summary>
+	/// Cases in which a copy or move could lose or damage the user's files.
+	/// </summary>
+	[TestClass]
+	[SupportedOSPlatform("linux")]
+	public sealed class DataSafetyTests : FileOperationsTestBase
+	{
+		private static readonly PosixFileOperationsService CrossDevice = new((_, _) => false);
+
+		private static (int ExitCode, string Output) Run(string file, params string[] arguments)
+		{
+			var info = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+			foreach (var argument in arguments)
+				info.ArgumentList.Add(argument);
+			using var process = Process.Start(info)!;
+			var output = process.StandardOutput.ReadToEnd();
+			process.WaitForExit();
+			return (process.ExitCode, output.Trim());
+		}
+
+		[TestMethod]
+		public async Task Move_CrossDevice_LinkWithTargetThatIsNotUtf8_IsNotDamaged()
+		{
+			var link = Path.Combine(Src, "link");
+			Assert.AreEqual(0, Run("sh", "-c", "ln -s \"$(printf 'caf\\351.txt')\" \"$1\"", "sh", link).ExitCode);
+
+			var result = (await CrossDevice.MoveAsync([link], Dst))[0];
+
+			// Either the link arrives unchanged or it stays where it was; a changed target would point to nothing
+			var remaining = result.Succeeded ? Path.Combine(Dst, "link") : link;
+			Assert.AreEqual("636166e92e747874", Run("sh", "-c", "readlink -n \"$1\" | od -An -tx1 | tr -d ' \\n'", "sh", remaining).Output);
+			Assert.IsFalse(!result.Succeeded && FileSystemEntry.GetKind(Path.Combine(Dst, "link")) != EntryKind.None);
+		}
+
+		[TestMethod]
+		public async Task Copy_FolderThatCannotBeReadToTheEnd_IsReportedAsFailed()
+		{
+			// A folder whose listing starts to fail while it is open, as on a network share that goes away: the kernel refuses to list
+			// map_files of a process that may not be inspected any more.
+			if (RunningAsRoot())
+				Assert.Inconclusive("root may inspect every process");
+
+			var program = Path.Combine(Src, "sleep");
+			File.Copy(File.ResolveLinkTarget("/bin/sleep", true)?.FullName ?? "/bin/sleep", program);
+			File.SetUnixFileMode(program, UnixFileMode.UserExecute);
+			var info = new ProcessStartInfo("/bin/sh") { RedirectStandardInput = true };
+			info.ArgumentList.Add("-c");
+			info.ArgumentList.Add("read line; exec \"$0\" 60");
+			info.ArgumentList.Add(program);
+			using var process = Process.Start(info)!;
+			try
+			{
+				using var directory = DirectoryHandle.OpenPath($"/proc/{process.Id}");
+				using var listing = DirectoryHandle.OpenChild(directory.Descriptor, "map_files", "map_files");
+				Assert.IsNotEmpty(listing.ListNames());
+
+				process.StandardInput.WriteLine();
+				for (var i = 0; i < 200 && File.ReadAllText($"/proc/{process.Id}/comm").Trim() != "sleep"; i++)
+					await Task.Delay(10);
+
+				Assert.Throws<Exception>(() => listing.ListNames());
+			}
+			finally
+			{
+				process.Kill();
+			}
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task CopyAndMove_SparseFile_StaysSparse(bool move)
+		{
+			const long size = 64L * 1024 * 1024;
+			var source = Path.Combine(Src, "disk.img");
+			using (var stream = new FileStream(source, FileMode.CreateNew))
+			{
+				stream.Write("start"u8);
+				stream.Position = size / 2;
+				stream.Write("middle"u8);
+				stream.SetLength(size);
+			}
+
+			static long Allocated(string path) => long.Parse(Run("stat", "-c", "%b", path).Output) * 512;
+			var expected = Run("sha256sum", source).Output.Split(' ')[0];
+			var before = Allocated(source);
+			if (before > size / 4)
+				Assert.Inconclusive("The temporary folder does not support sparse files.");
+
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks { CloneError = _ => 95 });
+			var result = (move ? await service.MoveAsync([source], Dst) : await service.CopyAsync([source], Dst))[0];
+
+			Assert.IsTrue(result.Succeeded, result.ErrorMessage);
+			var copy = Path.Combine(Dst, "disk.img");
+			Assert.AreEqual(size, new FileInfo(copy).Length);
+			Assert.AreEqual(expected, Run("sha256sum", copy).Output.Split(' ')[0]);
+			Assert.IsLessThan(size / 4, Allocated(copy));
+		}
+
+		[TestMethod]
+		public async Task Move_CrossDevice_KeepsAttributesOfFilesAndFolders()
+		{
+			var folder = Path.Combine(Src, "folder");
+			var file = Write(Path.Combine(folder, "file.txt"));
+			if (!SetAttribute(folder, "folder comment") || !SetAttribute(file, "file comment"))
+				Assert.Inconclusive("The temporary folder does not support extended attributes.");
+			File.SetUnixFileMode(file, UnixFileMode.UserRead);
+
+			var result = (await CrossDevice.MoveAsync([folder], Dst))[0];
+
+			Assert.IsTrue(result.Succeeded, result.ErrorMessage);
+			Assert.AreEqual("folder comment", GetAttribute(Path.Combine(Dst, "folder")));
+			Assert.AreEqual("file comment", GetAttribute(Path.Combine(Dst, "folder", "file.txt")));
+			Assert.AreEqual(UnixFileMode.UserRead, File.GetUnixFileMode(Path.Combine(Dst, "folder", "file.txt")));
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task CopyAndMove_ErrorReportedWhenTheCopyIsClosed_KeepsSourceAndOldDestination(bool move)
+		{
+			var source = Write(Path.Combine(Src, "a.txt"), "new");
+			var destination = Write(Path.Combine(Dst, "a.txt"), "old");
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks { CloseError = _ => 122 });
+
+			var options = Resolving(ConflictAction.Overwrite);
+			var result = (move ? await service.MoveAsync([source], Dst, options) : await service.CopyAsync([source], Dst, options))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.NoSpace, result.ErrorKind);
+			Assert.AreEqual("new", File.ReadAllText(source));
+			Assert.AreEqual("old", File.ReadAllText(destination));
+			Assert.HasCount(1, Directory.GetFileSystemEntries(Dst));
+		}
+
+		private static bool SetAttribute(string path, string value)
+			=> Files.Platform.Linux.Native.XattrNative.Set(path, "user.xdg.comment", System.Text.Encoding.UTF8.GetBytes(value), out _);
+
+		private static string? GetAttribute(string path)
+			=> Files.Platform.Linux.Native.XattrNative.Get(path, "user.xdg.comment", out _) is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : null;
+	}
+}

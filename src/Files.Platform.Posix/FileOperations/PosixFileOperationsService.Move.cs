@@ -88,6 +88,7 @@ namespace Files.Platform.Posix.FileOperations
 						}, stat).ConfigureAwait(false);
 				if (sourceKind == EntryKind.Symlink && copy.Status == FileOperationStatus.Succeeded)
 				{
+					SyncPublished(destinationParent, destination, context);
 					context.Hooks?.BeforeDeleteEntry?.Invoke(source);
 					context.CancellationToken.ThrowIfCancellationRequested();
 					DeleteMoveSource(sourceParent, name, stat, source, (int)moveSourceHandle!.DangerousGetHandle(), context);
@@ -121,6 +122,8 @@ namespace Files.Platform.Posix.FileOperations
 				context.Hooks?.DirectoryCreated?.Invoke(destination);
 			}
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
+			if (created)
+				SyncPublished(destinationParent, destination, context);
 
 			var result = Outcome.Success(destination);
 			foreach (var name in sourceDirectory.ListNames())

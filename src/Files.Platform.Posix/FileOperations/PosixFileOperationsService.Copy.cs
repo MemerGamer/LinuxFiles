@@ -358,7 +358,8 @@ namespace Files.Platform.Posix.FileOperations
 					// Like cp or gio, a plain copy leaves content to kernel writeback: a per-file fsync costs a full
 					// journal commit per copied file and dominated small-file copies. The rename below still publishes
 					// atomically, so no partial destination is ever visible. A cross-device move (afterPublish deletes
-					// the source) still syncs first, so a crash right after the move cannot lose the only copy.
+					// the source) syncs the content here and the new name below, so that neither a crash nor an
+					// unplugged drive right after the move can lose the only copy.
 					if (afterPublish is not null)
 						output.Flush(true);
 					if (output.Length != copied)
@@ -376,7 +377,11 @@ namespace Files.Platform.Posix.FileOperations
 				context.CancellationToken.ThrowIfCancellationRequested();
 				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
 				completed = true;
-				afterPublish?.Invoke(input, sourceStat);
+				if (afterPublish is not null)
+				{
+					SyncPublished(destinationParent, destination, context);
+					afterPublish(input, sourceStat);
+				}
 				return Outcome.Success(destination);
 			}
 			finally
@@ -492,6 +497,10 @@ namespace Files.Platform.Posix.FileOperations
 
 		private static bool IsKernelCopyUnsupported(int errno)
 			=> errno is Eperm or Ebadf or Eacces or Exdev or Einval or Enotty or Enosys or Eopnotsupp;
+
+		/// <summary>Must succeed before the original of a moved item is deleted.</summary>
+		private static void SyncPublished(DirectoryHandle parent, string destination, FileOperationContext context)
+			=> PosixNative.SyncEntryAt(parent.Descriptor, Path.GetFileName(destination), destination, context.Hooks?.SyncError?.Invoke(destination));
 
 		private static void TryUnlinkTemporary(DirectoryHandle parent, string name, string displayPath)
 		{

@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Files.App.ViewModels.Previews;
+using Files.Platform.Posix.Volumes;
 using Files.Shared.Helpers;
 
 namespace Files.App.Helpers
@@ -17,23 +18,26 @@ namespace Files.App.Helpers
 		{
 			layout = FolderLayoutModes.DetailsView;
 
-			if (path is null)
+			// This runs on the UI thread before the folder opens. Without a quick answer the layout is chosen after the listing.
+			if (path is null ||
+				!DriveAccess.TryRun(path, TimeSpan.FromMilliseconds(300), () => PredictLayout(path), out var predicted) ||
+				predicted is not { } mode)
 				return false;
 
+			layout = mode;
+			return true;
+		}
+
+		private static FolderLayoutModes? PredictLayout(string path)
+		{
 			try
 			{
-				var root = SystemIO.Path.GetPathRoot(path);
-				if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\", StringComparison.Ordinal) ||
-					new SystemIO.DriveInfo(root).DriveType is SystemIO.DriveType.Network or SystemIO.DriveType.NoRootDirectory)
-					return false;
-
 				var viewStateSection = WindowsIniService.GetData(SystemIO.Path.Combine(path, "desktop.ini"))
 					.FirstOrDefault(x => x.SectionName == "ViewState");
 				if (viewStateSection is not null)
 				{
 					var viewMode = viewStateSection.Parameters.FirstOrDefault(x => x.Key == "Mode").Value;
-					layout = viewMode is "Pictures" or "Videos" ? FolderLayoutModes.GridView : FolderLayoutModes.DetailsView;
-					return true;
+					return viewMode is "Pictures" or "Videos" ? FolderLayoutModes.GridView : FolderLayoutModes.DetailsView;
 				}
 
 				int total = 0, media = 0;
@@ -46,14 +50,13 @@ namespace Files.App.Helpers
 				}
 
 				if (total is 0)
-					return false;
+					return null;
 
-				layout = 100f * media / total > 60f ? FolderLayoutModes.GridView : FolderLayoutModes.DetailsView;
-				return true;
+				return 100f * media / total > 60f ? FolderLayoutModes.GridView : FolderLayoutModes.DetailsView;
 			}
 			catch (Exception ex) when (ex is SystemIO.IOException or UnauthorizedAccessException or ArgumentException)
 			{
-				return false;
+				return null;
 			}
 		}
 

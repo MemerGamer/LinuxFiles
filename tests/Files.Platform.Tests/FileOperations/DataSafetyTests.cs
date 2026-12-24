@@ -24,7 +24,7 @@ namespace Files.Platform.Tests.FileOperations
 	{
 		private static readonly PosixFileOperationsService CrossDevice = new((_, _) => false);
 
-		private static (int ExitCode, string Output) Run(string file, params string[] arguments)
+		internal static (int ExitCode, string Output) Run(string file, params string[] arguments)
 		{
 			var info = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
 			foreach (var argument in arguments)
@@ -172,6 +172,81 @@ namespace Files.Platform.Tests.FileOperations
 			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { TemporaryFileCreated = _ => throw new ArgumentOutOfRangeException("value") });
 
 			Assert.AreEqual(FileOperationErrorKind.FileTooLarge, (await service.CopyAsync([source], Dst))[0].ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
+		[DataRow("file")]
+		[DataRow("link")]
+		[DataRow("folder")]
+		public async Task Move_CrossDevice_DriveThatCannotStoreTheItem_KeepsTheSource(string kind)
+		{
+			// The drive was unplugged, turned read-only or lost its server after the copy got its name
+			var source = Path.Combine(Src, "item");
+			if (kind == "link")
+				File.CreateSymbolicLink(source, "target");
+			else
+				Write(kind == "folder" ? Path.Combine(source, "a.txt") : source, "content");
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
+			{
+				SyncError = path => kind == "folder" && Path.GetFileName(path) == "item" ? null : 5,
+			});
+
+			var result = (await service.MoveAsync([source], Dst))[0];
+
+			Assert.IsFalse(result.Succeeded);
+			if (kind == "link")
+				Assert.AreEqual("target", new FileInfo(source).LinkTarget);
+			else
+				Assert.AreEqual("content", File.ReadAllText(kind == "folder" ? Path.Combine(source, "a.txt") : source));
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task ServerThatCutsOffTheFileWithoutAnError_FailsAndKeepsTheFiles(bool move, bool replace)
+		{
+			// An FTP server that is full, through GVfs: writing, syncing and closing succeed, and only the size tells
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			if (replace)
+				Write(Path.Combine(Dst, "a.txt"), "old");
+			void CutOff() => File.WriteAllText(Directory.GetFiles(Dst, "*.part").Single(), "con");
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
+			{
+				CloseError = _ =>
+				{
+					if (replace)
+						CutOff();
+					return null;
+				},
+				// It can also become known only now
+				RenameError = (name, _, _) =>
+				{
+					if (!replace && name.EndsWith(".part", StringComparison.Ordinal))
+						CutOff();
+					return null;
+				},
+			});
+			var options = new FileOperationOptions { ConflictResolver = _ => ValueTask.FromResult(new ConflictResolution(ConflictAction.Overwrite, true)) };
+
+			var result = (move ? await service.MoveAsync([source], Dst, options) : await service.CopyAsync([source], Dst, options))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.VerificationFailed, result.ErrorKind);
+			Assert.AreEqual("content", File.ReadAllText(source));
+			CollectionAssert.AreEqual(replace ? new[] { "old" } : [], Directory.GetFileSystemEntries(Dst).Select(File.ReadAllText).ToArray());
+		}
+
+		[TestMethod]
+		public async Task Copy_NameTheDriveRefuses_IsReportedAsInvalidName()
+		{
+			var source = Write(Path.Combine(Src, "a:b.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { RenameError = (_, _, _) => 22, LinkError = (_, _) => 22 });
+
+			var result = (await service.CopyAsync([source], Dst))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.InvalidName, result.ErrorKind);
 			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
 		}
 

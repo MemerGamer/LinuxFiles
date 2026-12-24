@@ -304,7 +304,7 @@ namespace Files.App.Utils.Storage
 					return inTrash;
 				}
 
-				var leaving = entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList();
+				var leaving = await Task.Run(() => entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList());
 				if (leaving.Count > 0)
 				{
 					var trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);
@@ -460,8 +460,8 @@ namespace Files.App.Utils.Storage
 
 			var distinct = source.Where(s => !string.IsNullOrWhiteSpace(s.Path)).DistinctBy(s => s.Path).ToList();
 			var paths = distinct.Select(s => s.Path).ToList();
-			permanently |= DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash);
-			var trashedPaths = permanently ? paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal) : [];
+			permanently |= await Task.Run(() => DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash));
+			var trashedPaths = permanently ? await Task.Run(() => paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal)) : [];
 			paths.RemoveAll(trashedPaths.Contains);
 
 			var succeeded = new List<(IStorageItemWithPath Src, string? ResultPath)>();
@@ -505,6 +505,9 @@ namespace Files.App.Utils.Storage
 			if (trashedPaths.Count > 0)
 			{
 				var trashItems = (await _trash.ListAsync()).Where(i => trashedPaths.Contains(i.TrashedPath)).ToList();
+				// The list leaves out drives that do not answer, and items without information of their own
+				if (trashItems.Count < trashedPaths.Count)
+					failed = true;
 				foreach (var result in await RunCancellableAsync(() => _trash.DeletePermanentlyAsync(trashItems, cancellationToken)))
 				{
 					var src = distinct.FirstOrDefault(s => s.Path == result.Source || s.Path == result.Item?.TrashedPath);

@@ -445,6 +445,60 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task DriveThatDoesNotAnswer_DoesNotBlockTheTrashOfOtherDrives()
+		{
+			var atHome = Single(await _service.TrashAsync([WriteFile(_home, "home.txt")])).Item!;
+			Single(await _service.TrashAsync([WriteFile(_usb, "usb.txt")]));
+			var folder = Directory.CreateDirectory(Path.Combine(_home, "docs")).FullName;
+			using var answer = new ManualResetEventSlim();
+			var patience = TimeSpan.FromSeconds(20);
+			_inspector.AfterInspect = path =>
+			{
+				if (path.StartsWith(_usb, StringComparison.Ordinal))
+					answer.Wait();
+			};
+
+			try
+			{
+				Assert.IsFalse(await Task.Run(() => _service.IsUnderTrash(folder)).WaitAsync(patience));
+				Assert.IsTrue(await Task.Run(() => _service.IsUnderTrash(atHome.TrashedPath)).WaitAsync(patience));
+				Assert.IsTrue(await _service.HasItemsAsync().WaitAsync(patience));
+				Assert.AreEqual(atHome.TrashedPath, Assert.ContainsSingle(await _service.ListAsync().WaitAsync(patience)).TrashedPath);
+
+				// The trash of that drive was not emptied, and the user has to know
+				var failure = Assert.ContainsSingle(await _service.EmptyAsync().WaitAsync(patience));
+				Assert.AreEqual(_usb, failure.Source);
+				Assert.IsFalse(File.Exists(atHome.TrashedPath));
+			}
+			finally
+			{
+				answer.Set();
+			}
+		}
+
+		[TestMethod]
+		public async Task DriveThatAnswersLate_ItemInItsTrashIsRecognised()
+		{
+			var item = Single(await _service.TrashAsync([WriteFile(_usb, "usb.txt")])).Item!;
+			using var answer = new ManualResetEventSlim();
+			_inspector.AfterInspect = path =>
+			{
+				if (path.StartsWith(_usb, StringComparison.Ordinal))
+					answer.Wait();
+			};
+
+			// A second is the limit where nothing depends on the answer
+			var trashing = _service.TrashAsync([item.TrashedPath]);
+			var deleting = _service.DeletePermanentlyAsync([item with { TrashedPath = item.TrashedPath + "-other" }]);
+			await Task.Delay(1500);
+			answer.Set();
+
+			Assert.IsFalse(Single(await trashing).Succeeded);
+			Assert.IsTrue(Single(await deleting).Succeeded);
+			Assert.AreEqual(item.TrashedPath, Assert.ContainsSingle(await _service.ListAsync()).TrashedPath);
+		}
+
+		[TestMethod]
 		public async Task IsSupported_AndIsUnderTrash()
 		{
 			var file = WriteFile(_home, "a.txt");

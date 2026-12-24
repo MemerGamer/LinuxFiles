@@ -7,6 +7,7 @@
 using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
+using Files.Platform.Posix.Volumes;
 using Files.Platform.Linux.Native;
 using System;
 using System.Collections.Generic;
@@ -37,6 +38,14 @@ namespace Files.Platform.Linux.Trash
 			"proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securityfs", "debugfs", "tracefs", "configfs",
 			"pstore", "bpf", "autofs", "mqueue", "hugetlbfs", "fusectl", "binfmt_misc", "efivarfs", "selinuxfs", "nsfs",
 		};
+
+		/// <summary>How long a drive may take to tell something about its trash; without an answer it is left out.</summary>
+		private static readonly TimeSpan DriveAnswerLimit = TimeSpan.FromSeconds(1);
+
+		/// <summary>The same when the trash is emptied: a drive that has to start up first should not be missed.</summary>
+		private static readonly TimeSpan EmptyAnswerLimit = TimeSpan.FromSeconds(10);
+
+		private static readonly TimeSpan LinkAnswerLimit = TimeSpan.FromMilliseconds(300);
 
 		private readonly LinuxTrashOptions _options;
 		private readonly TrashWatcher _watcher;
@@ -72,7 +81,7 @@ namespace Files.Platform.Linux.Trash
 			try
 			{
 				var full = Path.GetFullPath(path).TrimEnd('/');
-				if (full.Length == 0 || !EntryExists(full) || IsUnderTrash(full))
+				if (full.Length == 0 || !EntryExists(full) || IsUnderTrash(full, waits: true))
 					return false;
 
 				var realPath = Path.Combine(RealPath(Path.GetDirectoryName(full)!), Path.GetFileName(full));
@@ -85,23 +94,46 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		/// <inheritdoc/>
-		public bool IsUnderTrash(string? path)
+		public bool IsUnderTrash(string? path) => IsUnderTrash(path, waits: false);
+
+		/// <param name="waits">
+		/// For an operation on the item itself, away from the UI thread: it has to wait for the drive anyway, and a guess could put an
+		/// item of the trash into the trash again.
+		/// </param>
+		private bool IsUnderTrash(string? path, bool waits)
 		{
 			if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path))
 				return false;
 
 			try
 			{
+				// Asked on the UI thread for every folder that comes into view: no drive but the one of the path may be touched
 				var full = Path.GetFullPath(path);
-				var real = RealPath(full);
-				var roots = GetLocations().Select(l => l.Root).ToList();
+				if (IsInTrashLocation(full, waits))
+					return true;
 
-				return roots.Any(r => MountInfoMountResolver.IsUnder(full, r) || MountInfoMountResolver.IsUnder(real, r));
+				// One question for all items of a folder: on a drive that hangs, each would hold up the window and keep a thread
+				string real;
+				if (waits)
+					real = RealPath(full);
+				else if (!DriveAccess.TryRunFor("links in " + Path.GetDirectoryName(full), LinkAnswerLimit, () => RealPath(full), out real!))
+					return false;
+
+				return real != full && IsInTrashLocation(real, waits);
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 			{
 				return false;
 			}
+		}
+
+		private bool IsInTrashLocation(string path, bool waits)
+		{
+			if (MountInfoMountResolver.IsUnder(path, HomeRoot))
+				return Directory.Exists(HomeRoot) && IsTrusted(new TrashLocation(HomeRoot, null));
+
+			return path.Contains("/.Trash", StringComparison.Ordinal) &&
+				GetLocations(path, waits ? null : DriveAnswerLimit).Any(location => MountInfoMountResolver.IsUnder(path, location.Root));
 		}
 
 		/// <inheritdoc/>
@@ -180,7 +212,7 @@ namespace Files.Platform.Linux.Trash
 						return TrashOperationResult.Failure(item.TrashedPath, "The destination must be an absolute path.");
 
 					var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
-					if (!IsValidEntryName(Path.GetFileName(full)) || IsUnderTrash(Path.GetDirectoryName(full)))
+					if (!IsValidEntryName(Path.GetFileName(full)) || IsUnderTrash(Path.GetDirectoryName(full), waits: true))
 						return TrashOperationResult.Failure(item.TrashedPath, "The destination is not valid.");
 
 					return await RestoreOneAsync(item, conflictBehavior, cancellationToken, full).ConfigureAwait(false);
@@ -218,7 +250,10 @@ namespace Files.Platform.Linux.Trash
 			return Task.Run<IReadOnlyList<TrashOperationResult>>(() =>
 			{
 				var failures = new List<TrashOperationResult>();
-				foreach (var location in GetLocations())
+				var unanswered = new List<string>();
+				var locations = GetLocations(null, EmptyAnswerLimit, unanswered);
+				failures.AddRange(unanswered.Select(drive => TrashOperationResult.Failure(drive, "The drive does not answer.")));
+				foreach (var location in locations)
 				{
 					cancellationToken.ThrowIfCancellationRequested();
 
@@ -285,7 +320,7 @@ namespace Files.Platform.Linux.Trash
 		{
 			return Task.Run(() =>
 			{
-				foreach (var location in GetLocations())
+				foreach (var location in GetLocations(null, DriveAnswerLimit))
 				{
 					cancellationToken.ThrowIfCancellationRequested();
 
@@ -326,7 +361,7 @@ namespace Files.Platform.Linux.Trash
 			if (!EntryExists(full))
 				return TrashOperationResult.Failure(path, "The item does not exist.");
 
-			if (IsUnderTrash(full))
+			if (IsUnderTrash(full, waits: true))
 				return TrashOperationResult.Failure(path, "The item is already in the trash.");
 
 			var realPath = Path.Combine(RealPath(Path.GetDirectoryName(full)!), Path.GetFileName(full));
@@ -492,7 +527,7 @@ namespace Files.Platform.Linux.Trash
 		{
 			var result = new List<TrashItem>();
 
-			foreach (var location in GetLocations())
+			foreach (var location in GetLocations(null, DriveAnswerLimit))
 			{
 				try
 				{
@@ -660,6 +695,7 @@ namespace Files.Platform.Linux.Trash
 					await CopyOverFileAsync(operations, item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
 				else
 					await operations.CopyRestoreEntryAsync(item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
+				PosixNative.SyncFileSystem(parent.Descriptor, destination, _options.FileOperationsHooks?.SyncError?.Invoke(destination));
 				copiedSource = sourceStat;
 			}
 
@@ -766,7 +802,7 @@ namespace Files.Platform.Linux.Trash
 			if (!IsValidEntryName(name))
 				return false;
 
-			var match = GetLocations().FirstOrDefault(l => l.Root == root);
+			var match = GetLocations(trashedPath, null).FirstOrDefault(l => l.Root == root);
 			if (match is null)
 				return false;
 
@@ -833,13 +869,16 @@ namespace Files.Platform.Linux.Trash
 		private IEnumerable<string> GetWatchedDirectories()
 		{
 			EnsureLayout(new TrashLocation(HomeRoot, null));
-			return GetLocations().Select(l => l.FilesDirectory).Where(Directory.Exists).ToList();
+			return GetLocations(null, DriveAnswerLimit).Select(l => l.FilesDirectory).Where(Directory.Exists).ToList();
 		}
 
 		/// <summary>
-		/// Gets the existing trash folders: the home trash plus any valid per-mount trash of this user.
+		/// Gets the existing trash folders: the home trash plus any valid per-mount trash of this user, without drives that do not
+		/// answer. With <paramref name="path"/>, only drives that can contain it are asked.
 		/// </summary>
-		private List<TrashLocation> GetLocations()
+		/// <param name="limit">How long each drive may take, or null to wait for as long as it does.</param>
+		/// <param name="unanswered">Receives the mount points of the drives that were left out.</param>
+		private List<TrashLocation> GetLocations(string? path, TimeSpan? limit, List<string>? unanswered = null)
 		{
 			var locations = new List<TrashLocation>();
 
@@ -860,26 +899,39 @@ namespace Files.Platform.Linux.Trash
 			var seen = new HashSet<string>(StringComparer.Ordinal) { homeMount };
 			foreach (var mount in _options.MountResolver.GetMounts())
 			{
-				if (PseudoFileSystems.Contains(mount.FileSystemType) || !seen.Add(mount.MountPoint))
+				if (PseudoFileSystems.Contains(mount.FileSystemType) || !seen.Add(mount.MountPoint) ||
+					(path is not null && !MountInfoMountResolver.IsUnder(path, mount.MountPoint)))
 					continue;
 
 				try
 				{
-					var shared = GetSharedTrashRoot(mount.MountPoint);
-					var sharedLocation = shared is null ? null : new TrashLocation(shared, mount.MountPoint);
-					if (sharedLocation is not null && Directory.Exists(shared) && IsTrusted(sharedLocation))
-						locations.Add(sharedLocation);
-
-					var perUser = GetPerUserTrashRoot(mount.MountPoint);
-					var perUserLocation = new TrashLocation(perUser, mount.MountPoint);
-					if (Directory.Exists(perUser) && IsTrusted(perUserLocation))
-						locations.Add(perUserLocation);
+					if (limit is null)
+						locations.AddRange(GetLocationsOnDrive(mount.MountPoint));
+					else if (DriveAccess.TryRunFor(mount.MountPoint, limit.Value, () => GetLocationsOnDrive(mount.MountPoint), out var found))
+						locations.AddRange(found);
+					else
+						unanswered?.Add(mount.MountPoint);
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
 				}
 			}
 
+			return locations;
+		}
+
+		private List<TrashLocation> GetLocationsOnDrive(string mountPoint)
+		{
+			var locations = new List<TrashLocation>();
+			var shared = GetSharedTrashRoot(mountPoint);
+			var sharedLocation = shared is null ? null : new TrashLocation(shared, mountPoint);
+			if (sharedLocation is not null && Directory.Exists(shared) && IsTrusted(sharedLocation))
+				locations.Add(sharedLocation);
+
+			var perUser = GetPerUserTrashRoot(mountPoint);
+			var perUserLocation = new TrashLocation(perUser, mountPoint);
+			if (Directory.Exists(perUser) && IsTrusted(perUserLocation))
+				locations.Add(perUserLocation);
 			return locations;
 		}
 

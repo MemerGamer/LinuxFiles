@@ -41,6 +41,35 @@ namespace Files.Platform.Tests.Storables
 		}
 
 		[TestMethod]
+		public async Task TryGet_DriveThatDoesNotAnswer_DoesNotBlockTheCaller()
+		{
+			using var answer = new ManualResetEventSlim();
+			using var cancellation = new CancellationTokenSource();
+			var resolver = new StorableResolver([new BlockingRoute(answer)]);
+
+			var started = Environment.TickCount64;
+			var pending = resolver.TryGetAsync("/share/folder", cancellation.Token);
+			Assert.IsLessThan(3000, Environment.TickCount64 - started);
+			Assert.IsFalse(pending.IsCompleted);
+
+			// Nor does it keep someone waiting who has given up
+			cancellation.Cancel();
+			await Assert.ThrowsAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(3)));
+			answer.Set();
+		}
+
+		private sealed class BlockingRoute(ManualResetEventSlim answer) : IStorableRoute
+		{
+			public int Order => 0;
+
+			public Task<StorableResult> TryGetAsync(string path, CancellationToken cancellationToken = default)
+			{
+				answer.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
+				return Task.FromResult(StorableResult.NotFound);
+			}
+		}
+
+		[TestMethod]
 		public async Task TryGet_NotMineFallsThroughToNextRoute()
 		{
 			// An archive route that sees a real directory named backup.zip declines it

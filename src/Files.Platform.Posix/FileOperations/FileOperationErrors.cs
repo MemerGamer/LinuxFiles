@@ -66,6 +66,7 @@ namespace Files.Platform.Posix.FileOperations
 		private const int EACCES = 13;
 		private const int EBUSY = 16;
 		private const int EEXIST = 17;
+		private const int EINVAL = 22;
 		private const int ETXTBSY = 26;
 		private const int ENOSPC = 28;
 		private const int EROFS = 30;
@@ -93,6 +94,8 @@ namespace Files.Platform.Posix.FileOperations
 					{
 						ENOSPC or EDQUOT => FileOperationErrorKind.NoSpace,
 						ENAMETOOLONG => FileOperationErrorKind.NameTooLong,
+						// Windows drives and network shares refuse names like "a:b" with this
+						EINVAL => FileOperationErrorKind.InvalidName,
 						EACCES or EPERM or EROFS => FileOperationErrorKind.AccessDenied,
 						EBUSY or ETXTBSY => FileOperationErrorKind.InUse,
 						ENOENT => FileOperationErrorKind.NotFound,

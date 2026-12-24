@@ -336,6 +336,8 @@ namespace Files.Platform.Posix.FileOperations
 				await using (output.ConfigureAwait(false))
 				{
 					context.Hooks?.TemporaryFileCreated?.Invoke(temporary);
+					if (afterPublish is not null && replace && parent!.EntryExists(Path.GetFileName(temporary)))
+						return AlreadyInPlace(source, destination);
 					if (!TryKernelCopy(input, output, sourceStat, source, context, out copied))
 					{
 						var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
@@ -367,7 +369,8 @@ namespace Files.Platform.Posix.FileOperations
 					// Like cp or gio, a plain copy leaves content to kernel writeback: a per-file fsync costs a full
 					// journal commit per copied file and dominated small-file copies. The rename below still publishes
 					// atomically, so no partial destination is ever visible. A cross-device move (afterPublish deletes
-					// the source) still syncs first, so a crash right after the move cannot lose the only copy.
+					// the source) syncs the content here and the new name below, so that neither a crash nor an
+					// unplugged drive right after the move can lose the only copy.
 					if (afterPublish is not null)
 						output.Flush(true);
 					if (output.Length != copied)
@@ -383,9 +386,18 @@ namespace Files.Platform.Posix.FileOperations
 				}
 
 				context.CancellationToken.ThrowIfCancellationRequested();
+				// Before the file it replaces is gone
+				if (replace)
+					VerifyStoredSize(destinationParent, Path.GetFileName(temporary), destination, copied);
 				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
 				completed = true;
-				afterPublish?.Invoke(input, sourceStat);
+				// Again, and for certain now: GVfs may close the file only when it is renamed
+				VerifyStoredSize(destinationParent, Path.GetFileName(destination), destination, copied);
+				if (afterPublish is not null)
+				{
+					SyncPublished(destinationParent, destination, context);
+					afterPublish(input, sourceStat);
+				}
 				return Outcome.Success(destination);
 			}
 			finally
@@ -471,9 +483,13 @@ namespace Files.Platform.Posix.FileOperations
 			// kernel-copied bytes back out of the progress, so re-copying from zero cannot double-count them.
 			if (reported > 0)
 				context.AddBytes(-reported, source);
-			output.SetLength(0);
-			input.Position = 0;
-			output.Position = 0;
+			// Mostly nothing was written yet, and files on FTP servers (through GVfs) can neither be resized nor rewound.
+			if (output.Length != 0)
+			{
+				output.SetLength(0);
+				input.Position = 0;
+				output.Position = 0;
+			}
 			copied = 0;
 			return false;
 		}
@@ -501,6 +517,63 @@ namespace Files.Platform.Posix.FileOperations
 
 		private static bool IsKernelCopyUnsupported(int errno)
 			=> errno is Eperm or Ebadf or Eacces or Exdev or Einval or Enotty or Enosys or Eopnotsupp;
+
+		/// <summary>
+		/// Checks that the drive really has the whole file. An FTP server that is full says so only after the last byte, and GVfs keeps
+		/// that to itself: every call succeeds, but the file is cut off. It must neither pass as a copy nor cost the original.
+		/// </summary>
+		private static void VerifyStoredSize(DirectoryHandle parent, string name, string destination, long expected)
+		{
+			const int forceSync = 0x2000; // AT_STATX_FORCE_SYNC: ask the server, not the cache
+			if (!PosixNative.TryStat(parent.Descriptor, name, PosixNative.AtSymlinkNofollow | forceSync, out var stat, out var errno))
+				throw PosixNative.CreateException(errno, destination);
+			if ((long)stat.Size >= expected)
+				return;
+
+			TryUnlinkTemporary(parent, name, destination);
+			throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The drive did not store the whole file.", destination);
+		}
+
+		/// <summary>Must succeed before the original of a moved item is deleted.</summary>
+		private static void SyncPublished(DirectoryHandle parent, string destination, FileOperationContext context)
+			=> PosixNative.SyncEntryAt(parent.Descriptor, Path.GetFileName(destination), destination, context.Hooks?.SyncError?.Invoke(destination));
+
+		/// <summary>
+		/// The outcome for a move whose source and destination folder are one, although they belong to different drives as far as the
+		/// system knows: a share and the shared folder itself, or two mounts of one share. Replacing the item with itself and then
+		/// deleting the original would delete the only copy.
+		/// </summary>
+		private static Outcome AlreadyInPlace(string source, string destination)
+			=> Path.GetFileName(source) == Path.GetFileName(destination)
+				? Outcome.Success(destination)
+				: Outcome.Fail(FileOperationErrorKind.InvalidDestination, "The source and the destination are in the same folder.", source);
+
+		/// <summary>Whether both are one folder: a new entry in the second shows up in the first. False when the second cannot be written to.</summary>
+		private static bool IsSameFolder(DirectoryHandle first, DirectoryHandle second, string secondPath)
+		{
+			if (PosixNative.TryStat(first.Descriptor, out var firstStat) && PosixNative.TryStat(second.Descriptor, out var secondStat)
+				&& firstStat.DevMajor == secondStat.DevMajor && firstStat.DevMinor == secondStat.DevMinor)
+				return firstStat.Inode == secondStat.Inode;
+
+			var probe = Path.GetFileName(TemporaryPathNextTo(Path.Combine(secondPath, "x")));
+			try
+			{
+				PosixNative.OpenFileAt(second.Descriptor, probe, secondPath, true).Dispose();
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				return false;
+			}
+
+			try
+			{
+				return first.EntryExists(probe);
+			}
+			finally
+			{
+				TryUnlinkTemporary(second, probe, secondPath);
+			}
+		}
 
 		private static void TryUnlinkTemporary(DirectoryHandle parent, string name, string displayPath)
 		{

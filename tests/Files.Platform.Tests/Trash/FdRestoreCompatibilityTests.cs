@@ -132,6 +132,25 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task Restore_CrossDevice_DriveThatCannotStoreTheItem_KeepsTrashAndInfo()
+		{
+			var original = WriteFile(_home, "entry", "data");
+			var item = Single(await _service.TrashAsync([original])).Item!;
+			_service.Watcher.Dispose();
+			_service = CreateService(Uid, fileOperationsHooks: new PosixFileOperationsHooks
+			{
+				RenameError = (source, _, _) => source == Path.GetFileName(item.TrashedPath) ? 18 : null,
+				SyncError = _ => 5,
+			});
+
+			var result = Single(await _service.RestoreAsync([item]));
+
+			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual("data", File.ReadAllText(item.TrashedPath));
+			Assert.IsTrue(File.Exists(item.TrashId));
+		}
+
+		[TestMethod]
 		public async Task Restore_CrossDevice_CancellationKeepsTrashAndInfo()
 		{
 			var original = WriteFile(_home, "entry", "data");

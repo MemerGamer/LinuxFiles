@@ -67,7 +67,10 @@ namespace Files.App.ViewModels
 			if (FileExtensionHelpers.IsZipPath(path, isArchiveFileName: Ioc.Default.GetRequiredService<IArchiveService>().IsArchiveFileName))
 				return await EnumerateDesktopArchiveAsync(path, cancellationToken, library);
 
-			if (!Directory.Exists(path))
+			// A share whose server is gone can block for minutes; leaving the folder must not have to wait for it
+			var (state, name, modified, created) = await Task.Run(() => InspectFolder(path), CancellationToken.None).WaitAsync(cancellationToken);
+			cancellationToken.ThrowIfCancellationRequested();
+			if (state is FolderState.Missing)
 			{
 				ShowLocationInaccessibleOrMissing(path);
 				return -1;
@@ -76,14 +79,13 @@ namespace Files.App.ViewModels
 			currentStorageFolder = null;
 			HasNoWatcher = false;
 
-			var info = new DirectoryInfo(path);
 			var currentFolder = library ?? new ListedItem(null)
 			{
 				PrimaryItemAttribute = StorageItemTypes.Folder,
 				ItemPropertiesInitialized = true,
-				ItemNameRaw = string.IsNullOrEmpty(info.Name) ? path : info.Name,
-				ItemDateModifiedReal = info.LastWriteTime,
-				ItemDateCreatedReal = info.CreationTime,
+				ItemNameRaw = string.IsNullOrEmpty(name) ? path : name,
+				ItemDateModifiedReal = modified,
+				ItemDateCreatedReal = created,
 				ItemType = folderTypeTextLocalized,
 				FileImage = null,
 				LoadFileIcon = false,
@@ -94,18 +96,13 @@ namespace Files.App.ViewModels
 
 			CurrentFolder = currentFolder;
 
-			// Probe access up front so an unreadable folder shows the standard message
-			try
-			{
-				using var probe = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
-				probe.MoveNext();
-			}
-			catch (UnauthorizedAccessException)
+			// An unreadable folder shows the standard message
+			if (state is FolderState.AccessDenied)
 			{
 				ShowLocationInaccessibleOrMissing(path);
 				return -1;
 			}
-			catch (IOException)
+			if (state is FolderState.Unavailable)
 			{
 				ShowLocationUnavailable(LocationUnavailableKind.DriveUnplugged);
 				return -1;
@@ -339,6 +336,38 @@ namespace Files.App.ViewModels
 
 			IsLocationUnavailable = false;
 			return 3;
+		}
+
+		private enum FolderState
+		{
+			Readable,
+			Missing,
+			AccessDenied,
+			Unavailable,
+		}
+
+		private static (FolderState State, string Name, DateTime Modified, DateTime Created) InspectFolder(string path)
+		{
+			if (!Directory.Exists(path))
+				return (FolderState.Missing, string.Empty, default, default);
+
+			var info = new DirectoryInfo(path);
+			var state = FolderState.Readable;
+			try
+			{
+				using var probe = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+				probe.MoveNext();
+			}
+			catch (UnauthorizedAccessException)
+			{
+				state = FolderState.AccessDenied;
+			}
+			catch (IOException)
+			{
+				state = FolderState.Unavailable;
+			}
+
+			return (state, info.Name, info.LastWriteTime, info.CreationTime);
 		}
 
 		// Sorts only the new batch and merges it into the already-sorted listing, so a flush does not re-sort every

@@ -9,6 +9,7 @@ namespace Files.App.Services.Git;
 
 internal sealed partial class LibGit2Service // : IVersionControl
 {
+	// Finds saved credentials again: do not rename it with the app.
 	private const string GIT_RESOURCE_NAME = "Files:https://github.com";
 	private const string GIT_RESOURCE_USERNAME = "Personal Access Token";
 	private const string CLIENT_ID_SECRET = Constants.AutomatedWorkflowInjectionKeys.GitHubClientId;

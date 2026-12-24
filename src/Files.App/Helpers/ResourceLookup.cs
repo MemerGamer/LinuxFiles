@@ -15,7 +15,7 @@ namespace Files.App.Helpers
 		public static string? TryGet(string key)
 		{
 			var value = _loader.GetString(key);
-			return string.IsNullOrEmpty(value) ? null : value;
+			return string.IsNullOrEmpty(value) ? null : AppBranding.Apply(key, value);
 		}
 
 		public static void Reset() { }

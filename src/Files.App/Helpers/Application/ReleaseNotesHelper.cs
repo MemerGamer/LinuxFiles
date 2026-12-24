@@ -8,7 +8,7 @@ using System.Reflection;
 namespace Files.App.Helpers
 {
 	/// <summary>
-	/// Fetches the LinuxFiles GitHub release notes (Markdown) for the running version.
+	/// Fetches the Creel GitHub release notes (Markdown) for the running version.
 	/// </summary>
 	public static class ReleaseNotesHelper
 	{
@@ -54,8 +54,8 @@ namespace Files.App.Helpers
 
 				using var client = new HttpClient() { Timeout = RequestTimeout, MaxResponseContentBufferSize = MaxResponseBytes };
 				using var request = new HttpRequestMessage(HttpMethod.Get, Constants.ExternalUrl.LinuxReleaseApiUrl);
-				if (!request.Headers.UserAgent.TryParseAdd($"LinuxFiles/{AppVersionName}"))
-					request.Headers.UserAgent.ParseAdd("LinuxFiles");
+				if (!request.Headers.UserAgent.TryParseAdd($"Creel/{AppVersionName}"))
+					request.Headers.UserAgent.ParseAdd("Creel");
 				request.Headers.Accept.ParseAdd("application/vnd.github+json");
 				request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 

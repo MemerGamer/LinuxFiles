@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Render a checksum-pinned binary or source PKGBUILD + .SRCINFO for a release.
 # Usage: scripts/linux/gen-aur.sh <version> <dir-with-release-tarballs> [out-dir] [binary|source]
-#   <dir> holds files-linux-x64.tar.gz and files-packaging.tar.gz (artifacts/ after publish.sh --tarball
+#   <dir> holds creel-linux-x64.tar.gz and creel-packaging.tar.gz (artifacts/ after publish.sh --tarball
 #   plus the packaging bundle). Output: <out-dir>/PKGBUILD and .SRCINFO (default artifacts/aur).
-# Source mode requires linuxfiles-<version>.tar.gz; Uno packages restore from nuget.org during build().
+# Source mode requires creel-<version>.tar.gz; Uno packages restore from nuget.org during build().
 # AUR_BASE_URL overrides the download base (e.g. file:///path) to test the build with makepkg offline.
 set -euo pipefail
 
@@ -17,18 +17,18 @@ dir="${2:?directory with release tarballs required}"
 out="${3:-$root/artifacts/aur}"
 kind="${4:-binary}"
 case "$kind" in
-  binary) tpl="$root/packaging/linux/aur/linuxfiles-bin/PKGBUILD" ;;
-  source) tpl="$root/packaging/linux/aur/linuxfiles/PKGBUILD" ;;
+  binary) tpl="$root/packaging/linux/aur/creel-bin/PKGBUILD" ;;
+  source) tpl="$root/packaging/linux/aur/creel/PKGBUILD" ;;
   *) echo "Recipe kind must be binary or source" >&2; exit 2 ;;
 esac
 
 sum() { sha256sum < "$dir/$1" | cut -d' ' -f1; }
 if [[ "$kind" == source ]]; then
-  bin_sum="$(sum "linuxfiles-$tag.tar.gz")"
+  bin_sum="$(sum "creel-$tag.tar.gz")"
   pkg_sum="$bin_sum"
 else
-  bin_sum="$(sum files-linux-x64.tar.gz)"
-  pkg_sum="$(sum files-packaging.tar.gz)"
+  bin_sum="$(sum creel-linux-x64.tar.gz)"
+  pkg_sum="$(sum creel-packaging.tar.gz)"
 fi
 
 mkdir -p "$out"
@@ -43,9 +43,9 @@ t = Path(tpl).read_text()
 t = re.sub(r"^_tag=.*$", lambda m: "_tag=" + ver, t, flags=re.M)
 t = re.sub(r"^pkgver=.*$", lambda m: "pkgver=" + ver.replace("-", ""), t, flags=re.M)
 if kind == 'source':
-    archive = ('$url/archive/refs/tags/linux-v' + ver + '.tar.gz') if not base else (base + '/linuxfiles-' + ver + '.tar.gz')
+    archive = ('$url/archive/refs/tags/linux-v' + ver + '.tar.gz') if not base else (base + '/creel-' + ver + '.tar.gz')
     t = re.sub(r'^source=\([^)]*\)', lambda m: 'source=("$pkgname-$pkgver.tar.gz::' + archive + '")', t, flags=re.M)
-    t = t.replace('LinuxFiles-linux-v$pkgver', 'LinuxFiles-linux-v' + ver)
+    t = t.replace('Creel-linux-v$pkgver', 'Creel-linux-v' + ver)
     checksums = [a]
 else:
     checksums = [a, b]
@@ -78,6 +78,7 @@ srcinfo() {
 		list optdepends "${optdepends[@]}"
 		list provides "${provides[@]-}"
 		list conflicts "${conflicts[@]-}"
+		list replaces "${replaces[@]-}"
 		list noextract "${noextract[@]-}"
 		list options "${options[@]}"
 		list source "${source[@]}"

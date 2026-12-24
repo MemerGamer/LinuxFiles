@@ -72,7 +72,7 @@ namespace Files.Platform.Posix.Launching
 			// Only this fixed script is parsed by the shell; program and arguments remain positional parameters.
 			startInfo.ArgumentList.Add("-c");
 			startInfo.ArgumentList.Add("exec \"$@\" </dev/null >/dev/null 2>&1");
-			startInfo.ArgumentList.Add("linuxfiles-launch");
+			startInfo.ArgumentList.Add("creel-launch");
 
 			if (setsid is not null)
 			{

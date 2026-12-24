@@ -71,6 +71,7 @@ namespace Files.App.Utils.Git
 		#region Legacy implementation
 
 		// Constant already moved into abstraction
+		// Finds saved credentials again: do not rename it with the app.
 		private const string GIT_RESOURCE_NAME = "Files:https://github.com";
 
 		// Constant already moved into abstraction
@@ -402,7 +403,7 @@ namespace Files.App.Utils.Git
 			var pending = true;
 			var client = new HttpClient();
 			client.DefaultRequestHeaders.Add("Accept", "application/json");
-			client.DefaultRequestHeaders.Add("User-Agent", "Files App");
+			client.DefaultRequestHeaders.Add("User-Agent", "Creel");
 
 			JsonDocument? codeJsonContent;
 			try

@@ -34,7 +34,7 @@ namespace Files.Platform.Tests.FileOperations
 						Assert.IsFalse(recursive);
 						Assert.IsTrue(stale);
 						Assert.IsFalse(File.Exists(source));
-						Assert.IsEmpty(Directory.GetFileSystemEntries(Path.GetDirectoryName(source)!, ".linuxfiles-move-*"));
+						Assert.IsEmpty(Directory.GetFileSystemEntries(Path.GetDirectoryName(source)!, ".creel-move-*"));
 					},
 				});
 			Assert.IsTrue(result[0].Succeeded, result[0].ErrorMessage);
@@ -76,7 +76,7 @@ namespace Files.Platform.Tests.FileOperations
 			{
 				RenameError = (from, to, _) =>
 				{
-					if (from == "a" && to.StartsWith(".linuxfiles-move-") && !swapped)
+					if (from == "a" && to.StartsWith(".creel-move-") && !swapped)
 					{
 						swapped = true;
 						File.Move(source, source + ".saved");
@@ -91,7 +91,7 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual(precious, new FileInfo(source).LinkTarget);
 			Assert.AreEqual("KEEP", File.ReadAllText(precious));
 			Assert.AreEqual("OLD", File.ReadAllText(source + ".saved"));
-			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".linuxfiles-move-*"));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".creel-move-*"));
 		}
 
 		[TestMethod]
@@ -124,7 +124,7 @@ namespace Files.Platform.Tests.FileOperations
 			if (occupied)
 				Assert.AreEqual("KEEP", File.ReadAllText(source));
 			else
-				Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".linuxfiles-move-*"));
+				Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".creel-move-*"));
 		}
 
 		[TestMethod]
@@ -136,7 +136,7 @@ namespace Files.Platform.Tests.FileOperations
 			{
 				RenameError = (from, to, _) =>
 				{
-					if (from == "a" && to.StartsWith(".linuxfiles-move-"))
+					if (from == "a" && to.StartsWith(".creel-move-"))
 					{
 						edited = true;
 						Write(source, "CHANGED AFTER STAT");
@@ -149,7 +149,7 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual(FileOperationErrorKind.VerificationFailed, result[0].ErrorKind);
 			Assert.AreEqual("CHANGED AFTER STAT", File.ReadAllText(source));
 			Assert.AreEqual("OLD", File.ReadAllText(Path.Combine(Dst, "a")));
-			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".linuxfiles-move-*"));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".creel-move-*"));
 		}
 
 		[TestMethod]
@@ -162,7 +162,7 @@ namespace Files.Platform.Tests.FileOperations
 			{
 				RenameError = (from, to, _) =>
 				{
-					if (from == "a" && to.StartsWith(".linuxfiles-move-"))
+					if (from == "a" && to.StartsWith(".creel-move-"))
 					{
 						edited = true;
 						Write(source, "NEW");
@@ -176,7 +176,7 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual(FileOperationErrorKind.VerificationFailed, result[0].ErrorKind);
 			Assert.AreEqual("NEW", File.ReadAllText(source));
 			Assert.AreEqual("OLD", File.ReadAllText(Path.Combine(Dst, "a")));
-			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".linuxfiles-move-*"));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".creel-move-*"));
 		}
 
 		[TestMethod]
@@ -192,7 +192,7 @@ namespace Files.Platform.Tests.FileOperations
 			var invoked = false;
 			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
 			{
-				RenameError = (_, to, _) => errno != 0 && to.StartsWith(".linuxfiles-move-") ? errno : null,
+				RenameError = (_, to, _) => errno != 0 && to.StartsWith(".creel-move-") ? errno : null,
 				BeforeMoveSourceUnlink = (_, entry) =>
 				{
 					invoked = true;
@@ -210,7 +210,7 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual("OLD", File.ReadAllText(Path.Combine(Dst, "a")));
 			if (replacement)
 				Assert.AreEqual("OLD", File.ReadAllText(source + ".saved"));
-			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".linuxfiles-move-*"));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Src, ".creel-move-*"));
 		}
 
 		[TestMethod]
@@ -222,7 +222,7 @@ namespace Files.Platform.Tests.FileOperations
 			var source = Write(Path.Combine(Src, "a"), "OLD");
 			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
 			{
-				RenameError = (_, to, _) => to.StartsWith(".linuxfiles-move-") ? errno : null,
+				RenameError = (_, to, _) => to.StartsWith(".creel-move-") ? errno : null,
 			});
 			var result = await service.MoveAsync([source], Dst);
 			Assert.IsTrue(result[0].Succeeded, result[0].ErrorMessage);

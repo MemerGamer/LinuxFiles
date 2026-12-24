@@ -235,10 +235,10 @@ namespace Files.Platform.Tests.SystemIntegration
 				{
 					var reader = context.Request.GetBodyReader();
 					var properties = reader.ReadDictionaryOfStringToVariantValue();
-					// The label is "Files: {resource} ({account})"; the fake keys items by it instead of decoding the attribute variant
+					// The label is "Creel: {resource} ({account})"; the fake keys items by it instead of decoding the attribute variant
 					var label = properties["org.freedesktop.Secret.Item.Label"].GetString();
 					var open = label.LastIndexOf(" (", StringComparison.Ordinal);
-					var resource = label["Files: ".Length..open];
+					var resource = label["Creel: ".Length..open];
 					var account = label[(open + 2)..^1];
 					reader.AlignStruct();
 					reader.ReadObjectPath();

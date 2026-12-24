@@ -8,7 +8,7 @@
 # Env: FILES_SANDBOX_DRIVES (fixture of synthetic drives, see scripts/linux/showcase-drives.txt),
 #      FILES_SANDBOX_SEED (optional script run as "script <sandbox-home>" after the default sample content is created),
 #      FILES_HEADLESS_WM (optional window manager command to run on the private display, e.g. "kwin_x11"; default none),
-#      FILES_EXEC (path to a packaged launcher, e.g. Files-x86_64.AppImage or packaging/linux/files; run instead of "dotnet Files.dll"),
+#      FILES_EXEC (path to a packaged launcher, e.g. Creel-x86_64.AppImage or packaging/linux/creel; run instead of "dotnet Files.dll"),
 #      FILES_HEADLESS_XFT_DPI (optional Xft.dpi for the private display, e.g. 144 = 1.5x), UNO_DISPLAY_SCALE_OVERRIDE (passed through),
 #      FILES_BIN (default src/Files.App/bin/Debug/net10.0-desktop), XVFB_SIZE (default 1600x1000).
 set -euo pipefail
@@ -132,7 +132,7 @@ sleep "$seconds"
 # (XSetInputFocus works without a WM). Re-run with the "focus" action after opening new windows.
 focus_files() {
 	local win
-	win="$(DISPLAY=":$display" xdotool search --class Files 2>/dev/null | tail -1 || true)"
+	win="$(DISPLAY=":$display" xdotool search --class Creel 2>/dev/null | tail -1 || true)"
 	[[ -n "$win" ]] && DISPLAY=":$display" xdotool windowfocus --sync "$win" 2>/dev/null || true
 }
 focus_files

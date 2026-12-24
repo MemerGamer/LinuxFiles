@@ -19,7 +19,7 @@ namespace Files.App.ViewModels
 		}
 
 		/// <summary>
-		/// Fetches and parses the LinuxFiles release notes for the running version; null means the fallback should be shown.
+		/// Fetches and parses the Creel release notes for the running version; null means the fallback should be shown.
 		/// </summary>
 		public async Task<PreviewTextRenderer.Model?> LoadLinuxReleaseNotesAsync(CancellationToken cancellationToken)
 		{

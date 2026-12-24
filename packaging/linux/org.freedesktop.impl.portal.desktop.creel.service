@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.creel
+Exec=/usr/bin/creel --file-chooser-service

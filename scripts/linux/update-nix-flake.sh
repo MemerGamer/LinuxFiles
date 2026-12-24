@@ -3,7 +3,7 @@
 # Usage: scripts/linux/update-nix-flake.sh <version> <SHA256SUMS>
 #   <version>   release tag without the linux-v prefix, e.g. 0.1.0 or 0.1.0-alpha1
 #   <SHA256SUMS> the release's checksum file (download it with
-#               `gh release download linux-v<version> -R MemerGamer/LinuxFiles -p SHA256SUMS`)
+#               `gh release download linux-v<version> -R MemerGamer/Creel -p SHA256SUMS`)
 # Rewrites `version` and the two SRI hashes in flake.nix; commit the result in a PR.
 set -euo pipefail
 

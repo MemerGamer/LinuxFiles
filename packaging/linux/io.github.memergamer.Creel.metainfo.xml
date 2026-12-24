@@ -1,22 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.memergamer.LinuxFiles</id>
+  <id>io.github.memergamer.Creel</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>LinuxFiles</name>
-  <summary>Files for Linux, a modern file manager</summary>
+  <name>Creel</name>
+  <summary>Modern file manager based on Files</summary>
   <description>
-    <p>LinuxFiles, Files for Linux, is based on Files by the Files Community. It is a modern file manager with tabs, a dual-pane view, column and grid layouts, tags, previews and archive support. LinuxFiles is an unofficial, community-maintained Linux port of Files by the Files Community, built on the Uno Platform and not affiliated with or endorsed by the Files Community.</p>
+    <p>Creel is a modern file manager with tabs, a dual-pane view, column and grid layouts, tags, previews and archive support. Creel, called LinuxFiles before, is an unofficial, community-maintained Linux port of Files by the Files Community, built on the Uno Platform and not affiliated with or endorsed by the Files Community.</p>
     <p>This port is under active development and is not yet feature complete.</p>
   </description>
-  <launchable type="desktop-id">io.github.memergamer.LinuxFiles.desktop</launchable>
+  <launchable type="desktop-id">io.github.memergamer.Creel.desktop</launchable>
   <provides>
+    <binary>creel</binary>
     <binary>files</binary>
+    <id>io.github.memergamer.LinuxFiles</id>
   </provides>
-  <url type="homepage">https://github.com/MemerGamer/LinuxFiles</url>
-  <url type="bugtracker">https://github.com/MemerGamer/LinuxFiles/issues</url>
+  <replaces>
+    <id>io.github.memergamer.LinuxFiles</id>
+  </replaces>
+  <url type="homepage">https://github.com/MemerGamer/Creel</url>
+  <url type="bugtracker">https://github.com/MemerGamer/Creel/issues</url>
   <developer id="io.github.memergamer">
-    <name>LinuxFiles contributors (fork of Files by Files Community)</name>
+    <name>Creel contributors (fork of Files by Files Community)</name>
   </developer>
   <categories>
     <category>System</category>

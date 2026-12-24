@@ -24,6 +24,24 @@ namespace Files.App
 				|| Files.Platform.Linux.FileChooser.FileChooserServiceHost.TryRunHelper(args, out exitCode);
 
 		/// <summary>
+		/// Takes over the data and the file associations of LinuxFiles, the earlier name of the app, and points Uno's <c>ApplicationData</c> to
+		/// the folders of the app. Has to run before anything reads settings and, in root mode, after the environment of root is applied.
+		/// </summary>
+		private static void PrepareAppData()
+		{
+			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.legacy-data"))
+			{
+				var migrated = Files.Platform.Linux.LinuxAppDataPaths.MigrateLegacyFolders();
+				if (!Environment.IsPrivilegedProcess)
+					Files.Platform.Linux.Mime.LegacyDesktopEntryMigration.Run(migrated);
+			}
+
+			var paths = new Files.Platform.Linux.LinuxAppDataPaths();
+			Uno.WinRTFeatureConfiguration.ApplicationData.ApplicationDataPathOverride = paths.PackageDataDirectory;
+			Uno.WinRTFeatureConfiguration.ApplicationData.LocalCacheFolderPathOverride = paths.CacheDirectory;
+		}
+
+		/// <summary>
 		/// Turns this process into a file chooser window when started as <c>--file-chooser-picker</c>. The request arrives as JSON on standard
 		/// input and the one answer goes to the original standard output, so everything else printed in this process is redirected to standard
 		/// error. Returns false (with an exit code) when the request cannot be read.

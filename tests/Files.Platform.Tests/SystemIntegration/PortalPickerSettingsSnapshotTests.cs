@@ -57,7 +57,7 @@ namespace Files.Platform.Tests.SystemIntegration
 			var parent = NewDirectory();
 			try
 			{
-				using var snapshot = PortalPickerSettingsSnapshot.Create("/nonexistent/linuxfiles-config", parent);
+				using var snapshot = PortalPickerSettingsSnapshot.Create("/nonexistent/creel-config", parent);
 				Assert.IsTrue(Directory.Exists(snapshot.Path));
 				Assert.AreEqual(0, Directory.GetFileSystemEntries(snapshot.Path).Length);
 			}
@@ -125,17 +125,17 @@ namespace Files.Platform.Tests.SystemIntegration
 		{
 			var paths = new LinuxAppDataPaths(name => name switch
 			{
-				LinuxAppDataPaths.ConfigDirectoryVariable => "/run/user/1/linuxfiles-picker-x",
+				LinuxAppDataPaths.ConfigDirectoryVariable => "/run/user/1/creel-picker-x",
 				"XDG_CONFIG_HOME" => "/home/u/.config",
 				_ => null,
 			}, "/home/u");
 
-			Assert.AreEqual("/run/user/1/linuxfiles-picker-x", paths.ConfigDirectory);
-			Assert.AreEqual("/run/user/1/linuxfiles-picker-x/settings/user_settings.json", paths.UserSettingsFilePath);
-			Assert.AreEqual("/home/u/.local/share/files", paths.DataDirectory);
+			Assert.AreEqual("/run/user/1/creel-picker-x", paths.ConfigDirectory);
+			Assert.AreEqual("/run/user/1/creel-picker-x/settings/user_settings.json", paths.UserSettingsFilePath);
+			Assert.AreEqual("/home/u/.local/share/creel", paths.DataDirectory);
 
 			var relative = new LinuxAppDataPaths(name => name == LinuxAppDataPaths.ConfigDirectoryVariable ? "relative/dir" : null, "/home/u");
-			Assert.AreEqual("/home/u/.config/files", relative.ConfigDirectory, "a relative override is ignored");
+			Assert.AreEqual("/home/u/.config/creel", relative.ConfigDirectory, "a relative override is ignored");
 		}
 
 		[TestMethod]

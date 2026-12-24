@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Install the app for the current user; --install-root-helper opts into a separate system install.
 # Usage: scripts/linux/install-local.sh [--from artifacts/linux-x64] [--prefix ~/.local] [--install-root-helper]
-# Layout: <prefix>/share/linuxfiles, <prefix>/bin/files, desktop entry, icons, metainfo.
+# Layout: <prefix>/lib/creel, <prefix>/bin/creel (with a files link), desktop entry, icons, metainfo.
+# An install of LinuxFiles, the earlier name, in the same prefix is replaced.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 from="$root/artifacts/linux-x64"
 prefix="${HOME}/.local"
-app_id="io.github.memergamer.LinuxFiles"
+app_id="io.github.memergamer.Creel"
 install_helper=false
 
 while [[ $# -gt 0 ]]; do
@@ -15,7 +16,7 @@ while [[ $# -gt 0 ]]; do
     --from) from="$2"; shift 2 ;;
     --prefix) prefix="$2"; shift 2 ;;
     --install-root-helper) install_helper=true; shift ;;
-    -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -30,18 +31,27 @@ if any(c in prefix for c in '\r\n'):
 print(prefix)
 PYTHON
 )"
-libdir="$prefix/share/linuxfiles"
+# Not <prefix>/share/creel: in ~/.local that is the data folder of the user.
+libdir="$prefix/lib/creel"
 share="$prefix/share"
 
 rm -rf "$libdir"
 mkdir -p "$libdir"
 cp -a "$from/." "$libdir/"
 
-install -Dm755 "$root/packaging/linux/files" "$prefix/bin/files"
+install -Dm755 "$root/packaging/linux/creel" "$prefix/bin/creel"
+ln -sfn creel "$prefix/bin/files"
+
+# Remove the files of an install under the earlier name; settings and data are elsewhere and stay.
+old_id="io.github.memergamer.LinuxFiles"
+if [[ -f "$share/linuxfiles/Files.dll" ]]; then rm -rf "$share/linuxfiles"; fi
+rm -f "$share/metainfo/$old_id.metainfo.xml" "$share"/icons/hicolor/*/apps/"$old_id.png"
+rm -f "$share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service"
 
 # The desktop entry gets an absolute Exec so it works even when ~/.local/bin is not on PATH.
 install -d "$share/applications"
-python3 - "$root/packaging/linux/$app_id.desktop" "$share/applications/$app_id.desktop" "$prefix/bin/files" <<'PYTHON'
+install_entry() { # source destination
+python3 - "$1" "$2" "$prefix/bin/creel" <<'PYTHON'
 import sys
 source, destination, executable = sys.argv[1:]
 # Exec quoting is followed by desktop-entry string escaping.
@@ -49,19 +59,24 @@ quoted = '"' + ''.join('\\' + c if c in '\\"`$' else '%%' if c == '%' else c for
 quoted = quoted.replace('\\', '\\\\').replace('\t', '\\t')
 with open(source) as entry, open(destination, 'w') as output:
     for line in entry:
-        if line.startswith('Exec=files'):
-            line = 'Exec=' + quoted + line[len('Exec=files'):]
+        if line.startswith('Exec=creel'):
+            line = 'Exec=' + quoted + line[len('Exec=creel'):]
         output.write(line)
 PYTHON
+}
+install_entry "$root/packaging/linux/$app_id.desktop" "$share/applications/$app_id.desktop"
+# Keeps file associations and pinned launchers of the earlier name working.
+install_entry "$root/packaging/linux/compat/$old_id.desktop" "$share/applications/$old_id.desktop"
 
 install -Dm644 "$root/packaging/linux/$app_id.metainfo.xml" "$share/metainfo/$app_id.metainfo.xml"
 
 # File chooser portal backend (off by default: portals.conf has to select it, see docs/linux-port/file-chooser-portal.md)
-portal_service=org.freedesktop.impl.portal.desktop.linuxfiles
-install -Dm644 "$root/packaging/linux/linuxfiles.portal" "$share/xdg-desktop-portal/portals/linuxfiles.portal"
+portal_service=org.freedesktop.impl.portal.desktop.creel
+install -Dm644 "$root/packaging/linux/creel.portal" "$share/xdg-desktop-portal/portals/creel.portal"
+install -Dm644 "$root/packaging/linux/compat/linuxfiles.portal" "$share/xdg-desktop-portal/portals/linuxfiles.portal"
 install -d "$share/dbus-1/services"
 while IFS= read -r line; do
-  [[ "$line" == Exec=/usr/bin/files* ]] && line="Exec=$prefix/bin/files${line#Exec=/usr/bin/files}"
+  [[ "$line" == Exec=/usr/bin/creel* ]] && line="Exec=$prefix/bin/creel${line#Exec=/usr/bin/creel}"
   printf '%s\n' "$line"
 done <"$root/packaging/linux/$portal_service.service" >"$share/dbus-1/services/$portal_service.service"
 
@@ -80,4 +95,4 @@ if [[ "$install_helper" == true ]]; then
   /usr/bin/sudo /usr/bin/python3 "$root/scripts/linux/install-root-helper.py" --from "$from/elevation-helper" --sha256 "$helper_hash"
 fi
 
-echo "Installed to $libdir; launcher at $prefix/bin/files"
+echo "Installed to $libdir; launcher at $prefix/bin/creel"

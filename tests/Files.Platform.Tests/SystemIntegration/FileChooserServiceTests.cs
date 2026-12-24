@@ -311,14 +311,14 @@ namespace Files.Platform.Tests.SystemIntegration
 		[DataRow("cat >/dev/null; exit 0", DisplayName = "no output")]
 		[DataRow("cat >/dev/null; kill -9 $$", DisplayName = "crash")]
 		[DataRow("cat >/dev/null; exit 3", DisplayName = "failure exit")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT {broken'", DisplayName = "malformed json")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT null'", DisplayName = "json null")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT {broken'", DisplayName = "malformed json")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT null'", DisplayName = "json null")]
 		[DataRow("cat >/dev/null; echo 'not an answer'", DisplayName = "plain garbage")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT {\"response\":0,\"uris\":[\"https://evil.example/x\"]}'", DisplayName = "non-file uri")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT {\"response\":0,\"uris\":[]}'", DisplayName = "chosen nothing")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT {\"response\":9}'", DisplayName = "unknown response")]
-		[DataRow("cat >/dev/null; echo 'LINUXFILES-PICKER-RESULT {\"response\":1}'; echo 'LINUXFILES-PICKER-RESULT {\"response\":1}'", DisplayName = "two answers")]
-		[DataRow("cat >/dev/null; yes 'LINUXFILES-PICKER-RESULT x' | head -c 9000000", DisplayName = "huge output")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT {\"response\":0,\"uris\":[\"https://evil.example/x\"]}'", DisplayName = "non-file uri")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT {\"response\":0,\"uris\":[]}'", DisplayName = "chosen nothing")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT {\"response\":9}'", DisplayName = "unknown response")]
+		[DataRow("cat >/dev/null; echo 'CREEL-PICKER-RESULT {\"response\":1}'; echo 'CREEL-PICKER-RESULT {\"response\":1}'", DisplayName = "two answers")]
+		[DataRow("cat >/dev/null; yes 'CREEL-PICKER-RESULT x' | head -c 9000000", DisplayName = "huge output")]
 		public async Task BrokenPickersAreResponseTwo(string script)
 		{
 			await using var harness = await Harness.StartAsync(Shell(script));
@@ -331,7 +331,7 @@ namespace Files.Platform.Tests.SystemIntegration
 		[TestMethod]
 		public async Task PickerThatCannotStartIsResponseTwo()
 		{
-			await using var harness = await Harness.StartAsync(new ProcessPortalPickerRunner("/nonexistent/linuxfiles-picker", []));
+			await using var harness = await Harness.StartAsync(new ProcessPortalPickerRunner("/nonexistent/creel-picker", []));
 			var reply = await harness.CallAsync("OpenFile", "/org/freedesktop/portal/desktop/request/t/x");
 			Assert.AreEqual(2u, reply.Response);
 		}

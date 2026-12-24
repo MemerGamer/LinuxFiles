@@ -41,6 +41,7 @@
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
         <CompilerVisibleProperty Include="FilesUnoDependencyProperty" />
         <CompilerVisibleProperty Include="FilesPregeneratedICommandManager" />
+        <EmbeddedResource Include="Platforms\Desktop\Package.appxmanifest" LogicalName="Package.appxmanifest" />
     </ItemGroup>
 
     <PropertyGroup>

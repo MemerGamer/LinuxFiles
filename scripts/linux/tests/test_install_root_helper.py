@@ -57,26 +57,26 @@ class InstallerTests(unittest.TestCase):
 
         with mock.patch.object(installer.subprocess, "run", side_effect=install):
             installer.main(self.arguments())
-        output = self.stage / "usr/lib/linuxfiles/files-elevation-helper"
+        output = self.stage / "usr/lib/creel/files-elevation-helper"
         self.assertEqual(self.contents, output.read_bytes())
         self.assertEqual(0o755, stat.S_IMODE(output.stat().st_mode))
-        policy = self.stage / "usr/share/polkit-1/actions/io.github.memergamer.LinuxFiles.root-actions.policy"
+        policy = self.stage / "usr/share/polkit-1/actions/io.github.memergamer.Creel.root-actions.policy"
         self.assertEqual(installer.POLICY, policy.read_text())
         self.assertEqual(0o644, stat.S_IMODE(policy.stat().st_mode))
         self.assertTrue(all(not path.exists() for path in snapshots))
 
     def test_embedded_policy_matches_package_and_has_bound_auth_admin_prompt(self):
-        package = INSTALLER.parents[2] / "packaging/linux/io.github.memergamer.LinuxFiles.root-actions.policy"
+        package = INSTALLER.parents[2] / "packaging/linux/io.github.memergamer.Creel.root-actions.policy"
         self.assertEqual(package.read_text(), installer.POLICY)
         action = ET.fromstring(installer.POLICY).find("action")
         self.assertIn("$(command_line)", action.findtext("message"))
         self.assertIn("$(program)", action.findtext("message"))
         self.assertIn("root file access", action.findtext("message"))
         self.assertEqual("auth_admin", action.findtext("defaults/allow_active"))
-        self.assertEqual("/usr/lib/linuxfiles/files-elevation-helper", action.find("annotate").text)
+        self.assertEqual("/usr/lib/creel/files-elevation-helper", action.find("annotate").text)
 
     def test_live_install_refuses_each_package_manager_before_snapshot_or_install(self):
-        paths = ("/usr/lib/linuxfiles", installer.HELPER_PATH, installer.POLICY_PATH)
+        paths = ("/usr/lib/creel", installer.HELPER_PATH, installer.POLICY_PATH)
         for tool in ("/usr/bin/pacman", "/usr/bin/dpkg-query", "/usr/bin/rpm"):
             for owned_path in paths:
                 with self.subTest(tool=tool, path=owned_path):
@@ -102,7 +102,7 @@ class InstallerTests(unittest.TestCase):
     def test_local_install_delegates_to_package_ownership_guard(self):
         local = INSTALLER.with_name("install-local.sh").read_text()
         self.assertIn('/usr/bin/sudo /usr/bin/python3 "$root/scripts/linux/install-root-helper.py"', local)
-        self.assertNotIn("/usr/lib/linuxfiles", local)
+        self.assertNotIn("/usr/lib/creel", local)
         self.assertNotIn("/usr/share/polkit-1/actions", local)
 
     def test_unowned_paths_allow_tarball_helper_installation(self):

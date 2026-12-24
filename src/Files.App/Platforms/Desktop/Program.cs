@@ -40,6 +40,8 @@ namespace Files.App
 			if (!TryApplyStartupEnvironment(args))
 				return 1;
 
+			PrepareAppData();
+
 			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 			InitializePlatform();

@@ -31,7 +31,7 @@ namespace Files.Platform.Linux.Instance
 		public string? BusAddress { get; init; }
 
 		/// <summary>Gets the well-known name claimed on the bus.</summary>
-		public string BusName { get; init; } = "io.github.memergamer.LinuxFiles";
+		public string BusName { get; init; } = "io.github.memergamer.Creel";
 
 		/// <summary>Gets a value indicating whether to skip D-Bus and use only the socket (forced fallback).</summary>
 		public bool DisableDBus { get; init; }
@@ -135,7 +135,7 @@ namespace Files.Platform.Linux.Instance
 	public sealed class LinuxSingleInstanceService : ISingleInstanceService
 	{
 		private const string ApplicationInterface = "org.freedesktop.Application";
-		private const string InstanceInterface = "io.github.memergamer.LinuxFiles.Instance";
+		private const string InstanceInterface = "io.github.memergamer.Creel.Instance";
 		private static readonly TimeSpan BusTimeout = TimeSpan.FromSeconds(3);
 		private static readonly TimeSpan DefaultForwardTimeout = TimeSpan.FromSeconds(5);
 
@@ -397,7 +397,7 @@ namespace Files.Platform.Linux.Instance
 				  <method name="Open"><arg type="as" name="uris" direction="in"/><arg type="a{sv}" name="platform_data" direction="in"/></method>
 				  <method name="ActivateAction"><arg type="s" name="action_name" direction="in"/><arg type="av" name="parameter" direction="in"/><arg type="a{sv}" name="platform_data" direction="in"/></method>
 				</interface>
-				<interface name="io.github.memergamer.LinuxFiles.Instance">
+				<interface name="io.github.memergamer.Creel.Instance">
 				  <method name="Launch"><arg type="s" name="cwd" direction="in"/><arg type="i" name="kind" direction="in"/><arg type="as" name="arguments" direction="in"/></method>
 				</interface>
 				""");
@@ -553,7 +553,7 @@ namespace Files.Platform.Linux.Instance
 
 			isFallback = true;
 			var parent = NormalizeRootedDirectory(Path.GetTempPath());
-			return parent is null ? null : Path.Combine(MapVarRunAlias(parent, Inspector, readLink), "files-" + UserId.ToString(CultureInfo.InvariantCulture));
+			return parent is null ? null : Path.Combine(MapVarRunAlias(parent, Inspector, readLink), "creel-" + UserId.ToString(CultureInfo.InvariantCulture));
 		}
 
 		/// <summary>

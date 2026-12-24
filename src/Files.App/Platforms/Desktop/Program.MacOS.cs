@@ -32,6 +32,18 @@ namespace Files.App
 		private static bool TryApplyStartupEnvironment(string[] args)
 			=> true;
 
+		/// <summary>
+		/// Takes over the data of the app's earlier name and points Uno's <c>ApplicationData</c> to the folders of the app.
+		/// </summary>
+		private static void PrepareAppData()
+		{
+			Files.Platform.MacOS.MacOSAppDataPaths.MigrateLegacyFolders();
+
+			var paths = new Files.Platform.MacOS.MacOSAppDataPaths();
+			Uno.WinRTFeatureConfiguration.ApplicationData.ApplicationDataPathOverride = paths.DataDirectory;
+			Uno.WinRTFeatureConfiguration.ApplicationData.LocalCacheFolderPathOverride = paths.CacheDirectory;
+		}
+
 		private static void InitializePlatform()
 		{
 			// Uno resolves ms-appx:/// resources (fonts, assets) against the process working directory. A

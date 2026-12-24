@@ -38,12 +38,12 @@ namespace Files.Platform.Tests.AppData
 		{
 			var p = new LinuxAppDataPaths(Env([]), "/home/u");
 
-			Assert.AreEqual("/home/u/.config/files", p.ConfigDirectory);
-			Assert.AreEqual("/home/u/.local/share/files", p.DataDirectory);
-			Assert.AreEqual("/home/u/.cache/files", p.CacheDirectory);
-			Assert.AreEqual("/home/u/.local/state/files", p.StateDirectory);
-			Assert.AreEqual("/home/u/.local/state/files/logs", p.LogDirectory);
-			Assert.AreEqual("/home/u/.config/files/settings/user_settings.json", p.UserSettingsFilePath);
+			Assert.AreEqual("/home/u/.config/creel", p.ConfigDirectory);
+			Assert.AreEqual("/home/u/.local/share/creel", p.DataDirectory);
+			Assert.AreEqual("/home/u/.cache/creel", p.CacheDirectory);
+			Assert.AreEqual("/home/u/.local/state/creel", p.StateDirectory);
+			Assert.AreEqual("/home/u/.local/state/creel/logs", p.LogDirectory);
+			Assert.AreEqual("/home/u/.config/creel/settings/user_settings.json", p.UserSettingsFilePath);
 			Assert.AreEqual("/tmp", p.TempDirectory);
 		}
 
@@ -59,12 +59,12 @@ namespace Files.Platform.Tests.AppData
 				["TMPDIR"] = "/x/tmp",
 			}), "/home/u");
 
-			Assert.AreEqual("/x/config/files", p.ConfigDirectory);
-			Assert.AreEqual("/home/u/.local/share/files", p.DataDirectory);
-			Assert.AreEqual("/x/cache/files", p.CacheDirectory);
-			Assert.AreEqual("/x/state/files", p.StateDirectory);
+			Assert.AreEqual("/x/config/creel", p.ConfigDirectory);
+			Assert.AreEqual("/home/u/.local/share/creel", p.DataDirectory);
+			Assert.AreEqual("/x/cache/creel", p.CacheDirectory);
+			Assert.AreEqual("/x/state/creel", p.StateDirectory);
 			Assert.AreEqual("/x/tmp", p.TempDirectory);
-			Assert.AreEqual("/x/config/files/local_settings.json", p.LocalSettingsFilePath);
+			Assert.AreEqual("/x/config/creel/local_settings.json", p.LocalSettingsFilePath);
 		}
 
 		[TestMethod]

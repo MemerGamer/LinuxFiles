@@ -136,7 +136,7 @@ def wait_for_window(limit=45):
 	cannot land on a still-loading shell."""
 	end = time.monotonic() + limit
 	while time.monotonic() < end:
-		result = subprocess.run(["xdotool", "search", "--class", "Files"], stdin=subprocess.DEVNULL,
+		result = subprocess.run(["xdotool", "search", "--class", "Creel"], stdin=subprocess.DEVNULL,
 								stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 		if result.returncode == 0 and result.stdout.strip():
 			time.sleep(3)
@@ -441,7 +441,7 @@ def seed(home, count, folder, fresh=False):
 		{"FilePath": str(target), "Preferences": {"LayoutMode": 0, "IsAdaptiveLayoutOverridden": True}},
 		{"FilePath": str(empty), "Preferences": {"LayoutMode": 0, "IsAdaptiveLayoutOverridden": True}},
 	]
-	data = home / ".local/share/files"
+	data = home / ".local/share/creel"
 	data.mkdir(parents=True, exist_ok=True)
 	(data / "layoutpreferences.json").write_text(json.dumps(entries))
 

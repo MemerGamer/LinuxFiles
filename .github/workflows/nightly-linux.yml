@@ -65,13 +65,13 @@ jobs:
     - name: Stage assets with stable names
       run: |
         mkdir -p dist
-        cp artifacts/files-linux-x64.tar.gz dist/LinuxFiles-nightly-linux-x64.tar.gz
-        cp artifacts/Files-x86_64.AppImage dist/LinuxFiles-nightly-x86_64.AppImage
+        cp artifacts/creel-linux-x64.tar.gz dist/Creel-nightly-linux-x64.tar.gz
+        cp artifacts/Creel-x86_64.AppImage dist/Creel-nightly-x86_64.AppImage
 
     - name: Upload packages
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: linuxfiles-nightly-linux-x64
+        name: creel-nightly-linux-x64
         path: dist/*
         if-no-files-found: error
 
@@ -105,12 +105,12 @@ jobs:
     - name: Stage assets with stable names
       run: |
         mkdir -p dist
-        cp artifacts/files-osx-arm64.zip dist/LinuxFiles-nightly-macos-arm64.zip
+        cp artifacts/creel-osx-arm64.zip dist/Creel-nightly-macos-arm64.zip
 
     - name: Upload packages
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: linuxfiles-nightly-macos-arm64
+        name: creel-nightly-macos-arm64
         path: dist/*
         if-no-files-found: error
 
@@ -135,20 +135,20 @@ jobs:
     - name: Download packages
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
-        name: linuxfiles-nightly-linux-x64
+        name: creel-nightly-linux-x64
         path: dist
 
     - name: Download packages (macOS)
       if: needs.build-macos.result == 'success'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
-        name: linuxfiles-nightly-macos-arm64
+        name: creel-nightly-macos-arm64
         path: dist
 
     - name: Checksums
       run: |
         cd dist
-        sha256sum LinuxFiles-nightly-* > SHA256SUMS
+        sha256sum Creel-nightly-* > SHA256SUMS
 
     - name: Replace the nightly release
       env:
@@ -178,11 +178,11 @@ jobs:
           echo "Rolling build of \`main\` at $SHA. Replaced on every push; not for production use."
           [ -n "$banner" ] && echo && echo "$banner"
           echo
-          echo "Run the Linux AppImage: \`chmod +x LinuxFiles-nightly-x86_64.AppImage && ./LinuxFiles-nightly-x86_64.AppImage\`"
+          echo "Run the Linux AppImage: \`chmod +x Creel-nightly-x86_64.AppImage && ./Creel-nightly-x86_64.AppImage\`"
           echo
-          [ -f dist/LinuxFiles-nightly-macos-arm64.zip ] || echo "**The macOS build failed for this commit, so there is no macOS zip in this nightly.**"
+          [ -f dist/Creel-nightly-macos-arm64.zip ] || echo "**The macOS build failed for this commit, so there is no macOS zip in this nightly.**"
           echo
-          echo "macOS (arm64, experimental, **unsigned / not notarized**): unzip, then right-click \`LinuxFiles.app\` → Open. Gatekeeper warns because the bundle has no Developer ID signature. \`SHA256SUMS\` lists checksums for all assets."
+          echo "macOS (arm64, experimental, **unsigned / not notarized**): unzip, then right-click \`Creel.app\` → Open. Gatekeeper warns because the bundle has no Developer ID signature. \`SHA256SUMS\` lists checksums for all assets."
           echo
           echo "### Changes since the previous nightly"
           # shellcheck disable=SC2086
@@ -192,4 +192,4 @@ jobs:
         gh release delete "$release" -R "$REPO" --cleanup-tag --yes 2>/dev/null || true
         gh release create "$release" -R "$REPO" --target "$SHA" --prerelease \
           --title "Nightly (main @ $short)" --notes-file notes.md \
-          dist/LinuxFiles-nightly-* dist/SHA256SUMS
+          dist/Creel-nightly-* dist/SHA256SUMS

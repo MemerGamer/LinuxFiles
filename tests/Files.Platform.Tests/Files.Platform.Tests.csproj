@@ -50,6 +50,7 @@
         <Compile Include="../../src/Files.App.Storage/Storables/Routes/*.cs" LinkBase="Storables/Routes" />
         <Compile Include="../../src/Files.App.Storage/Ftp/FtpUrl.cs;../../src/Files.App.Storage/Ftp/FtpManager.cs;../../src/Files.App.Storage/Ftp/FtpPersistedPathScrubber.cs;../../src/Files.App.Storage/Ftp/FtpStorableRoute.cs;../../src/Files.App.Storage/Ftp/FtpClientFactory.cs" LinkBase="Storables/Ftp" />
         <Compile Include="../../src/Files.App/Data/Enums/FilesystemItemType.cs" Link="Storables/FilesystemItemType.cs" />
+        <Compile Include="../../src/Files.App/Helpers/AppBranding.cs" Link="AppData/AppBranding.cs" />
         <Compile Include="../../src/Files.App/Utils/CommandLine/PropertiesRequest.cs" Link="Navigation/PropertiesRequest.cs" />
         <Compile Include="../../src/Files.App/Utils/CommandLine/DesktopCommandLine.cs;../../src/Files.App/Utils/CommandLine/ParsedCommand.cs;../../src/Files.App/Utils/CommandLine/ParsedCommands.cs;../../src/Files.App/Data/Enums/ParsedCommandType.cs" LinkBase="Navigation/CommandLine" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/FileTypesHelper.cs" Link="Mime/FileTypesHelper.cs" />

@@ -40,7 +40,7 @@ namespace Files.Platform.Tests.SystemIntegration
 
 				var xml = File.ReadAllText(Path.Combine(dir, "recently-used.xbel"));
 				StringAssert.Contains(xml, "file:///tmp/a%20b%23c.txt");
-				StringAssert.Contains(xml, "<bookmark:application name=\"Files\"");
+				StringAssert.Contains(xml, "<bookmark:application name=\"Creel\"");
 
 				Assert.IsTrue(store.Remove("/tmp/second.png"));
 				Assert.AreEqual(1, store.Read().Count);

@@ -23,7 +23,7 @@ namespace Files.Platform.Linux.Elevation
 			var action = actions[0];
 			var annotations = action.Elements("annotate").ToArray();
 			var defaults = action.Elements("defaults").ToArray();
-			return (string?)action.Attribute("id") == "io.github.memergamer.LinuxFiles.root-actions"
+			return (string?)action.Attribute("id") == "io.github.memergamer.Creel.root-actions"
 				&& annotations is { Length: 1 } && (string?)annotations[0].Attribute("key") == "org.freedesktop.policykit.exec.path"
 				&& annotations[0].Value == helper && defaults is { Length: 1 }
 				&& defaults[0].Elements().Count() == 3

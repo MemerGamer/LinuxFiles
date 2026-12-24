@@ -17,7 +17,7 @@ namespace Files.Platform.Tests.SystemIntegration
 	{
 		private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
-		// Leaves room for the longest socket file name used by the tests ("io.github.memergamer.LinuxFiles.sock") below the kernel limit.
+		// Leaves room for the longest socket file name used by the tests ("io.github.memergamer.Creel.sock") below the kernel limit.
 		private const int MaxBaseBytes = 40;
 
 		public string Path { get; }

@@ -22,7 +22,7 @@ namespace Files.Platform.Linux.Recent
 	{
 		private static readonly XNamespace Bookmark = "http://www.freedesktop.org/standards/desktop-bookmarks";
 		private static readonly XNamespace MimeNs = "http://www.freedesktop.org/standards/shared-mime-info";
-		private const string AppName = "Files";
+		private const string AppName = "Creel";
 
 		private readonly object gate = new();
 		private readonly string filePath;
@@ -108,7 +108,7 @@ namespace Files.Platform.Linux.Recent
 				app?.Remove();
 				apps.Add(new XElement(Bookmark + "application",
 					new XAttribute("name", AppName),
-					new XAttribute("exec", "'files %u'"),
+					new XAttribute("exec", "'creel %u'"),
 					new XAttribute("modified", now),
 					new XAttribute("count", (count + 1).ToString(CultureInfo.InvariantCulture))));
 

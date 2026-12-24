@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Regenerate packaging/linux/icons/hicolor from the Files logo tile (no SVG source of the base icon exists in the repo),
-# with a small penguin badge in the bottom-right corner so LinuxFiles is distinct from the official Files icon.
+# with a small penguin badge in the bottom-right corner so Creel is distinct from the official Files icon.
 # Requires ImageMagick (`convert` or `magick`) and rsvg-convert.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 src="$root/src/Files.App/Assets/AppTiles/Release"
 dst="$root/packaging/linux/icons/hicolor"
-name="io.github.memergamer.LinuxFiles.png"
+name="io.github.memergamer.Creel.png"
 im="magick"
 command -v magick >/dev/null || im="convert"
 

@@ -231,6 +231,7 @@ namespace Files.App.Storage
 			}
 		}
 
+		// Finds saved credentials again: do not rename it with the app.
 		private static string GetResource(string key) => "Files FTP " + key;
 
 		public bool ContainsKey(string host) => TryGetValue(host, out _);

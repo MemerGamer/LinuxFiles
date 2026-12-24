@@ -180,12 +180,12 @@ namespace Files.Platform.Posix.FileOperations
 			// Writes change ctime even when mtime is restored. Only a verified pre-rename version may
 			// accept rename's ctime update. Hostile same-user quarantine-name races are out of scope:
 			// POSIX has no unlink-by-inode, so final stat/rename and stat/unlink windows remain.
-			var quarantine = ".linuxfiles-move-" + Guid.NewGuid().ToString("N");
+			var quarantine = ".creel-move-" + Guid.NewGuid().ToString("N");
 			while (!PosixNative.TryQuarantineRename(parent.Descriptor, name, quarantine, out var errno, context.Hooks, VerifyBeforeRename))
 			{
 				if (errno == 17)
 				{
-					quarantine = ".linuxfiles-move-" + Guid.NewGuid().ToString("N");
+					quarantine = ".creel-move-" + Guid.NewGuid().ToString("N");
 					continue;
 				}
 				if (errno is 22 or 38 or 95) // RENAME_NOREPLACE unsupported; recheck the held version and name.

@@ -33,11 +33,11 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		// The home trash is the only one, so that no other trash of this computer is emptied
-		private sealed class OnlyHome : IMountResolver
+		private sealed class OnlyHome(params string[] mounts) : IMountResolver
 		{
 			public string GetMountPoint(string realPath) => "/";
 
-			public IReadOnlyList<MountEntry> GetMounts() => [];
+			public IReadOnlyList<MountEntry> GetMounts() => [.. mounts.Select(mount => new MountEntry(mount, "ext4"))];
 		}
 
 		[TestMethod]
@@ -141,6 +141,26 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual("the only copy", File.ReadAllText(precious));
 			Assert.AreEqual(FileOperationErrorKind.MountInside, result.ErrorKind, result.ErrorMessage);
 			Assert.IsFalse(Directory.Exists(Path.Combine(target, "sub", "drive")));
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task DeletingATrashedFolderWithAMountedDrive_DeletesNothingInIt(bool empty)
+		{
+			var data = Path.Combine(Root, "data");
+			var trashedPath = Path.Combine(data, "Trash", "files", "folder");
+			var trash = new LinuxTrashService(new LinuxTrashOptions { DataHome = data, MountResolver = new OnlyHome(Path.Combine(FileSystemEntry.Canonicalize(trashedPath), "drive")) });
+			var file = Write(Path.Combine(Src, "folder", "a.txt"), "content");
+			Assert.IsTrue((await trash.TrashAsync([Path.GetDirectoryName(file)!]))[0].Succeeded);
+			var item = (await trash.ListAsync()).Single();
+
+			var failure = (empty ? await trash.EmptyAsync() : await trash.DeletePermanentlyAsync([item])).Single();
+
+			Assert.AreEqual(FileOperationErrorKind.MountInside, failure.ErrorKind, failure.ErrorMessage);
+			Assert.IsTrue(File.Exists(Path.Combine(trashedPath, "a.txt")));
+			Assert.HasCount(1, await trash.ListAsync(), "It can still be restored");
+			trash.Watcher.Dispose();
 		}
 
 		[TestMethod]

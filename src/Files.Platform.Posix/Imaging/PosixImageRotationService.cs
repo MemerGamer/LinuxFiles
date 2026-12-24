@@ -14,8 +14,6 @@ namespace Files.Platform.Posix.Imaging
 	/// <inheritdoc/>
 	public sealed class PosixImageRotationService(PosixFileOperationsHooks? hooks = null) : IImageRotationService
 	{
-		private const long MaxFileBytes = 512L * 1024 * 1024;
-
 		// One at a time: a second turn of the same image has to start from the result of the first
 		private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -56,8 +54,8 @@ namespace Files.Platform.Posix.Imaging
 			var source = (int)input.SafeFileHandle.DangerousGetHandle();
 			if (!PosixNative.TryStat(source, out var original))
 				throw new IOException($"'{path}' cannot be inspected.");
-			if (original.Size > MaxFileBytes)
-				throw new ImageNotRotatableException("The image is too large.");
+			if (original.Size > ImageLimits.MaxFileBytes)
+				throw ImageLimits.TooLarge();
 
 			var image = new byte[original.Size];
 			input.ReadExactly(image);
@@ -80,7 +78,7 @@ namespace Files.Platform.Posix.Imaging
 					var buffered = new BufferedStream(output, 256 * 1024);
 					try
 					{
-						WriteRotated(image, clockwise, buffered);
+						WriteRotated(image, clockwise, buffered, cancellationToken);
 					}
 					catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException)
 					{
@@ -111,18 +109,18 @@ namespace Files.Platform.Posix.Imaging
 			}
 		}
 
-		/// <summary>The content decides, as the extension may be wrong.</summary>
-		private static void WriteRotated(byte[] image, bool clockwise, Stream output)
+		/// <summary>The content decides, as the extension may be wrong. The array is changed on the way.</summary>
+		internal static void WriteRotated(byte[] image, bool clockwise, Stream output, CancellationToken cancellationToken)
 		{
 			ReadOnlySpan<byte> start = image;
 			if (start.StartsWith(PngRotation.Signature))
-				PngRotation.Rotate(image, clockwise, output);
+				PngRotation.Rotate(image, clockwise, output, cancellationToken);
 			else if (image is [0xFF, 0xD8, 0xFF, ..])
-				output.Write(ImageOrientation.RotateJpeg(image, clockwise));
+				ImageOrientation.RotateJpeg(image, clockwise, output, cancellationToken);
 			else if (start.StartsWith("II*\0"u8) || start.StartsWith("MM\0*"u8))
-				output.Write(ImageOrientation.RotateTiff(image, clockwise));
+				ImageOrientation.RotateTiff(image, clockwise, output, cancellationToken);
 			else if (start.StartsWith("BM"u8))
-				BmpRotation.Rotate(image, clockwise, output);
+				BmpRotation.Rotate(image, clockwise, output, cancellationToken);
 			else
 				throw new ImageNotRotatableException("The kind of image is not supported.");
 		}

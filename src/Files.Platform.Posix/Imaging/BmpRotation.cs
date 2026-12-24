@@ -5,6 +5,7 @@ using Files.Platform.Abstractions.Imaging;
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Threading;
 
 namespace Files.Platform.Posix.Imaging
 {
@@ -15,7 +16,7 @@ namespace Files.Platform.Posix.Imaging
 		private const int InfoHeaderSize = 40;
 		private const int V5HeaderSize = 124;
 
-		public static void Rotate(byte[] image, bool clockwise, Stream output)
+		public static void Rotate(byte[] image, bool clockwise, Stream output, CancellationToken cancellationToken = default)
 		{
 			if (image.Length < FileHeaderSize + InfoHeaderSize)
 				throw Damaged();
@@ -37,11 +38,14 @@ namespace Files.Platform.Posix.Imaging
 			var height = Math.Abs(storedHeight);
 			var stride = GetStride(width, bitsPerPixel);
 			var turnedStride = GetStride(height, bitsPerPixel);
+			if (!ImageLimits.Fits(stride, height, image.Length - pixels))
+				throw Damaged();
+			if (!ImageLimits.Fits(turnedStride, width, ImageLimits.MaxPixelBytes))
+				throw ImageLimits.TooLarge();
+
 			var size = stride * height;
 			var end = pixels + size;
 			var turnedSize = turnedStride * width;
-			if (end > image.Length || pixels + turnedSize > int.MaxValue)
-				throw Damaged();
 
 			// Stored from the bottom up unless the height is negative
 			var bottomUp = storedHeight > 0;
@@ -64,6 +68,7 @@ namespace Files.Platform.Posix.Imaging
 			var row = new byte[turnedStride];
 			for (var y = 0; y < width; y++)
 			{
+				cancellationToken.ThrowIfCancellationRequested();
 				grid.ReadTurnedRow(bottomUp ? width - 1 - y : y, clockwise, row);
 				output.Write(row);
 			}

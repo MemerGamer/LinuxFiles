@@ -59,7 +59,13 @@ namespace Files.App.Actions
 				catch (Exception ex) when (ex is ImageNotRotatableException or IOException or UnauthorizedAccessException)
 				{
 					App.Logger.LogWarning(ex, "Failed to rotate an image.");
-					failures.Add($"{image.Name}: {(ex is ImageNotRotatableException ? Strings.RotateImageUnsupported.GetLocalizedResource() : ex.Message)}");
+					var reason = ex switch
+					{
+						ImageNotRotatableException => Strings.RotateImageUnsupported.GetLocalizedResource(),
+						UnauthorizedAccessException => Strings.AccessDenied.GetLocalizedResource(),
+						_ => ex.Message,
+					};
+					failures.Add($"{image.Name}: {reason}");
 				}
 			}
 

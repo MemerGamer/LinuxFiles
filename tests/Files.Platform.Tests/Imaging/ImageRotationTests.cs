@@ -4,6 +4,7 @@
 using Files.Platform.Abstractions.Imaging;
 using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.Imaging;
+using Files.Platform.Posix.Native;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
 using System;
@@ -362,6 +363,29 @@ namespace Files.Platform.Tests.Imaging
 			await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.RotateAsync(path, true));
 
 			CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+		}
+
+		[TestMethod]
+		public async Task ImageOfSomeoneElse_KeepsItsOwnerOrStays()
+		{
+			const uint owner = 12345;
+			var path = Path.Combine(_dir, "photo.png");
+			var original = CreatePng(20, 10, 2, 8, false);
+			File.WriteAllBytes(path, original);
+			var service = new PosixImageRotationService(new PosixFileOperationsHooks { SourceOwner = () => owner });
+
+			if (Environment.IsPrivilegedProcess)
+			{
+				await service.RotateAsync(path, true);
+				Assert.IsTrue(PosixNative.TryStat(PosixNative.AtFdCwd, path, PosixNative.AtSymlinkNofollow, out var turned, out _));
+				Assert.AreEqual(owner, turned.OwnerUserId);
+				return;
+			}
+
+			await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.RotateAsync(path, true));
+
+			CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+			Assert.HasCount(1, Directory.GetFileSystemEntries(_dir));
 		}
 
 		[TestMethod]

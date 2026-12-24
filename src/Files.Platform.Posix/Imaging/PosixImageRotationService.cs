@@ -72,6 +72,11 @@ namespace Files.Platform.Posix.Imaging
 				using (output)
 				{
 					hooks?.TemporaryFileCreated?.Invoke(temporary);
+
+					// The new file would belong to this user, and the owner of a private image could not open it any more
+					if (!PosixNative.TryKeepOwner((int)output.SafeFileHandle.DangerousGetHandle(), hooks?.SourceOwner?.Invoke() ?? original.OwnerUserId))
+						throw new UnauthorizedAccessException($"'{path}' belongs to another user.");
+
 					var buffered = new BufferedStream(output, 256 * 1024);
 					try
 					{

@@ -48,7 +48,13 @@ namespace Files.App.Utils.Storage
 		public static bool DeletePermanently { get; set; }
 		public static List<string> LossQuestions { get; } = [];
 
-		public static Task ShowDialogAsync(string title, string message) => Task.CompletedTask;
+		public static List<string> Messages { get; } = [];
+
+		public static Task ShowDialogAsync(string title, string message)
+		{
+			Messages.Add(message);
+			return Task.CompletedTask;
+		}
 
 		public static Task<bool> ConfirmLossAsync(string title, string message, string keepText, string loseText)
 		{
@@ -105,6 +111,7 @@ namespace Files.App.Utils.Storage
 		public const string ErrorDialogNoSpace = "ErrorDialogNoSpace";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
+		public const string ErrorDialogMountInside = "ErrorDialogMountInside";
 		public const string FileNotFoundDialogText = "FileNotFoundDialogText";
 		public const string FileNotFoundDialogTitle = "FileNotFoundDialogTitle";
 		public const string ItemAlreadyExistsDialogContent = "ItemAlreadyExistsDialogContent";

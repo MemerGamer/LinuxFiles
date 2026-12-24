@@ -4,6 +4,7 @@
 // The Linux platform tests only run on Linux.
 #pragma warning disable CA1416
 
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
 using Files.Platform.Linux.Native;
@@ -742,6 +743,22 @@ namespace Files.Platform.Tests.Trash
 				AfterInspect?.Invoke(path);
 				return true;
 			}
+		}
+
+		[TestMethod]
+		public async Task TrashAsync_FolderWithAMountedDrive_IsRefused()
+		{
+			// _usb is a mount in "mnt"
+			var folder = Path.GetDirectoryName(_usb)!;
+			var neighbour = folder + "-other";
+			Directory.CreateDirectory(neighbour);
+
+			var results = await _service.TrashAsync([folder, _usb, neighbour]);
+
+			Assert.IsTrue(results.Take(2).All(result => !result.Succeeded && !result.TrashUnavailable && result.ErrorKind == FileOperationErrorKind.MountInside));
+			Assert.IsTrue(Directory.Exists(_usb));
+			Assert.IsTrue(results[2].Succeeded, results[2].ErrorMessage);
+			Assert.HasCount(1, await _service.ListAsync());
 		}
 
 		private sealed class FakeMountResolver : IMountResolver

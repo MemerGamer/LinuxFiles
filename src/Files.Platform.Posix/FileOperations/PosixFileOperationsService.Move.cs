@@ -31,10 +31,10 @@ namespace Files.Platform.Posix.FileOperations
 				return Outcome.Success(source);
 			}
 
-			return await MoveEntryAsync(source, Path.Combine(destinationDirectory, targetName), sourceParent, destinationParent, context, isSameDevice).ConfigureAwait(false);
+			return await MoveEntryAsync(source, Path.Combine(destinationDirectory, targetName), sourceParent, destinationParent, context, isSameDevice, topLevel: true).ConfigureAwait(false);
 		}
 
-		private async Task<Outcome> MoveEntryAsync(string source, string destination, DirectoryHandle sourceParent, DirectoryHandle destinationParent, FileOperationContext context, Func<string, string, bool> isSameDevice)
+		private async Task<Outcome> MoveEntryAsync(string source, string destination, DirectoryHandle sourceParent, DirectoryHandle destinationParent, FileOperationContext context, Func<string, string, bool> isSameDevice, bool topLevel = false)
 		{
 			context.CancellationToken.ThrowIfCancellationRequested();
 			try
@@ -67,6 +67,10 @@ namespace Files.Platform.Posix.FileOperations
 					if (!PosixNative.IsCrossDevice(errno))
 						throw PosixNative.CreateException(errno, destination);
 				}
+
+				// From here on a folder is moved item by item, which would take the files on a mounted drive off that drive
+				if (topLevel && stat.IsDirectory && FindMountInside(source, context) is { } mount)
+					return Outcome.FromException(new MountInsideException(mount), mount);
 
 				if (!sameDevice && !context.DestinationFolderSynced)
 				{
@@ -124,6 +128,7 @@ namespace Files.Platform.Posix.FileOperations
 			using var sourceDirectory = OpenSourceDirectory(source, sourceParent, context);
 			if (!sourceDirectory.IsSameEntry(stat))
 				throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The source folder changed while it was being moved.", source);
+			sourceParent.ThrowIfOtherMount(sourceDirectory);
 			var destinationName = Path.GetFileName(destination);
 			var created = !destinationParent.EntryExists(destinationName);
 			if (!created && !merge)
@@ -149,6 +154,8 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
 					result = result.Combine(childOutcome, destination);
+					if (result.ErrorKind is FileOperationErrorKind.MountInside)
+						break;
 				}
 			}
 			catch (OperationCanceledException)
@@ -263,8 +270,23 @@ namespace Files.Platform.Posix.FileOperations
 				throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The source changed while it was being moved.", source);
 		}
 
+		/// <summary>Looks for a drive mounted in a folder before anything is done, so that the folder is not left half moved or deleted.</summary>
+		private static string? FindMountInside(string folder, FileOperationContext context)
+		{
+			var canonical = FileSystemEntry.CanonicalizeEntry(folder);
+			return context.Hooks?.MountInside is { } find ? find(canonical) : context.Mounts.FindInside(canonical);
+		}
+
 		private static Task<Outcome> DeleteEntryAsync(string path, FileOperationContext context, DirectoryHandle parent)
-			=> Task.FromResult(DeleteChild(parent, Path.GetFileName(path), path, context));
+		{
+			var mount = FileSystemEntry.GetKindAt(parent.Descriptor, Path.GetFileName(path)) == EntryKind.Directory
+				? FindMountInside(path, context)
+				: null;
+
+			return Task.FromResult(mount is null
+				? DeleteChild(parent, Path.GetFileName(path), path, context)
+				: Outcome.FromException(new MountInsideException(mount), mount));
+		}
 
 		/// <summary>
 		/// Deletes <paramref name="name"/> inside <paramref name="parent"/> using descriptor-relative calls with O_NOFOLLOW, so a folder replaced
@@ -285,9 +307,14 @@ namespace Files.Platform.Posix.FileOperations
 					using var directory = DirectoryHandle.TryOpen(parent.Descriptor, name, fullPath, true, out var openErrno);
 					if (directory is not null)
 					{
+						parent.ThrowIfOtherMount(directory);
 						var result = Outcome.Success(null);
 						foreach (var childName in directory.ListNames())
+						{
 							result = result.Combine(DeleteChild(directory, childName, Path.Combine(fullPath, childName), context), null);
+							if (result.ErrorKind is FileOperationErrorKind.MountInside)
+								break;
+						}
 
 						if (result.Status == FileOperationStatus.Succeeded)
 						{

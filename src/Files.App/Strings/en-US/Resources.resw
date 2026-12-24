@@ -2390,6 +2390,9 @@
   <data name="CannotCreateShortcutDialogMessage" xml:space="preserve">
     <value>Would you like to create the shortcut on the desktop instead?</value>
   </data>
+  <data name="ErrorDialogMountInside" xml:space="preserve">
+    <value>There is another drive or network location inside this folder, so the folder cannot be moved or deleted. Disconnect it first, then try again.</value>
+  </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>
   </data>

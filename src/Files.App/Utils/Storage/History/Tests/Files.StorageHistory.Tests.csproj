@@ -22,7 +22,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Compile Include="../IStorageHistory*.cs;../StorageHistory.cs;../StorageHistoryOperations.cs;../StorageHistoryWrapper.cs" LinkBase="History" />
-		<Compile Include="../../Operations/IFilesystem*.cs;../../Operations/DesktopFilesystemOperations.cs;../../Operations/DeleteConfirmation.cs;../../Operations/FilesystemOperationsFactory.cs" LinkBase="Operations" />
+		<Compile Include="../../Operations/IFilesystem*.cs;../../Operations/DesktopFilesystemOperations.cs;../../Operations/DeleteConfirmation.cs;../../Operations/OperationStatus.cs;../../Operations/FilesystemOperationsFactory.cs" LinkBase="Operations" />
 		<Compile Include="../../Helpers/IStorageItemWithPath.cs;../../Helpers/StorableWithPath.cs;../../Helpers/ErrorCodeConverter.cs" LinkBase="Helpers" />
 		<Compile Include="../../../../Helpers/IntervalSampler.cs;../../../../Helpers/EnumConversionHelpers.cs;../../../../Helpers/ItemNameList.cs" LinkBase="Helpers" />
 		<Compile Include="../../../StatusCenter/StatusCenterItemProgressModel.cs" Link="StatusCenterItemProgressModel.cs" />

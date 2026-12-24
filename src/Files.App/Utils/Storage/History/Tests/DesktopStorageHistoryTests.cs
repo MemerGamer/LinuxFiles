@@ -120,6 +120,83 @@ namespace Files.App.Utils.Storage
 			return history;
 		}
 
+		private sealed class Capture(Action<StatusCenterItemProgressModel> report) : IProgress<StatusCenterItemProgressModel>
+		{
+			public void Report(StatusCenterItemProgressModel value) => report(value);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task PartlyFailedCopyOrMoveIsNotReportedAsDone(bool move)
+		{
+			// The drives differ, so the folder goes item by item, and the pipe cannot follow
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo.jpg"), "pixels");
+			Process.Start("mkfifo", Path.Combine(folder, "pipe")).WaitForExit();
+			var target = Path.Combine(root, "destination", "album");
+			var transfer = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false), trash);
+			var status = ReturnResult.InProgress;
+			var card = new Capture(report => status = OperationStatus.Next(status, report.Status!.Value));
+			IList<IStorageItemWithPath> source = [new StorableWithPath(folder, FilesystemItemType.Directory)];
+			IList<FileNameConflictResolveOptionType> collisions = [FileNameConflictResolveOptionType.GenerateNewName];
+
+			_ = move
+				? await transfer.MoveItemsAsync(source, [target], collisions, card, CancellationToken.None)
+				: await transfer.CopyItemsAsync(source, [target], collisions, card, CancellationToken.None);
+			// FilesystemHelpers reports this while the failure is still on its way through the message loop
+			new StatusCenterItemProgressModel(card, status: FileSystemStatusCode.InProgress).ReportStatus(FileSystemStatusCode.Success);
+
+			Assert.IsTrue(File.Exists(Path.Combine(target, "photo.jpg")));
+			Assert.IsTrue(Path.Exists(Path.Combine(folder, "pipe")));
+			Assert.AreEqual(ReturnResult.Failed, status);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task DeletingAFolderWithAMountedDriveSaysWhyNot(bool permanently)
+		{
+			var folder = Path.Combine(root, "source", "work");
+			Directory.CreateDirectory(Path.Combine(folder, "drive"));
+			var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), MountResolver = new MountIn(Path.Combine(folder, "drive")) });
+			var hooks = new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") };
+			DialogDisplayHelper.Messages.Clear();
+
+			var history = await new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), ownTrash)
+				.DeleteAsync(new StorableWithPath(folder, FilesystemItemType.Directory), progress, permanently, CancellationToken.None);
+
+			ownTrash.Watcher.Dispose();
+			Assert.IsNull(history);
+			Assert.IsTrue(Directory.Exists(Path.Combine(folder, "drive")));
+			Assert.IsEmpty(DialogDisplayHelper.LossQuestions);
+			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
+		}
+
+		[TestMethod]
+		public async Task MovingAFolderWithAMountedDriveSaysWhyNot()
+		{
+			var folder = Path.Combine(root, "source", "work");
+			Directory.CreateDirectory(Path.Combine(folder, "drive"));
+			var hooks = new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") };
+			DialogDisplayHelper.Messages.Clear();
+
+			var history = await new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash)
+				.MoveAsync(new StorableWithPath(folder, FilesystemItemType.Directory), Path.Combine(root, "destination", "work"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			Assert.IsNull(history);
+			Assert.IsTrue(Directory.Exists(Path.Combine(folder, "drive")));
+			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
+		}
+
+		private sealed class MountIn(string mountPoint) : Files.Platform.Linux.Trash.IMountResolver
+		{
+			public string GetMountPoint(string path) => "/";
+
+			public IReadOnlyList<MountEntry> GetMounts() => [new MountEntry(mountPoint, "ext4")];
+		}
+
 		[TestMethod]
 		[DataRow(false, false)]
 		[DataRow(false, true)]

@@ -61,7 +61,7 @@ namespace Files.App.Utils.Storage
 		{
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			if (!IsValidForFilename(source.Name))
 			{
@@ -146,7 +146,7 @@ namespace Files.App.Utils.Storage
 				: StatusCenterHelper.AddCard_Recycle(returnStatus, source);
 
 			banner.ProgressEventSource.ProgressChanged += (s, e)
-				=> returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -200,7 +200,7 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var sw = new Stopwatch();
 			sw.Start();
@@ -337,7 +337,7 @@ namespace Files.App.Utils.Storage
 				destination);
 
 			banner.ProgressEventSource.ProgressChanged += (s, e)
-				=> returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -458,11 +458,8 @@ namespace Files.App.Utils.Storage
 				source,
 				destination);
 
-			banner.ProgressEventSource.ProgressChanged += (s, e) =>
-			{
-				var newStatus = e.Status!.Value.ToStatus();
-				returnStatus = newStatus == ReturnResult.Success || returnStatus < ReturnResult.Failed ? newStatus : returnStatus;
-			};
+			banner.ProgressEventSource.ProgressChanged += (s, e)
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -574,7 +571,7 @@ namespace Files.App.Utils.Storage
 		{
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			if (!IsValidForFilename(newName))
 			{
@@ -642,7 +639,7 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			source = source.Where(x => !string.IsNullOrEmpty(x.Path));
 

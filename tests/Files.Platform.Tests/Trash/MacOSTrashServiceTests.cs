@@ -104,6 +104,31 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task EmptyAsyncDeletesOnlyItemsOfTheTrash()
+		{
+			string Create(params string[] parts)
+			{
+				var path = Path.Combine([root, .. parts]);
+				Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+				File.WriteAllText(path, "content");
+				return path;
+			}
+
+			static string Encode(string value) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value));
+			string[] trashed = [Create("home", ".Trash", "a.txt"), Create("usb", ".Trashes", "501", "b.txt")];
+			var document = Create("home", "Documents", "c.txt");
+			var detour = Path.Combine(trash, "..", "Documents", "c.txt");
+			Directory.CreateDirectory(Path.Combine(root, "data"));
+			File.WriteAllLines(Path.Combine(root, "data", "trash-index.tsv"),
+				trashed.Append(document).Append(detour).Append(Path.Combine(root, "home")).Select(path => $"{Encode(path)}\t{Encode("/x")}\t{DateTimeOffset.UtcNow.UtcTicks}\t0\t0"));
+
+			await service.EmptyAsync();
+
+			Assert.IsTrue(File.Exists(document));
+			Assert.IsFalse(trashed.Any(File.Exists));
+		}
+
+		[TestMethod]
 		public void IsListingRestrictedIsFalseForAReadableTrash()
 		{
 			Assert.IsFalse(service.IsListingRestricted());

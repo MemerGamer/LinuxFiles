@@ -67,6 +67,11 @@ namespace Files.Platform.MacOS
 			=> !string.IsNullOrEmpty(path) &&
 			   (path == _trashDir || path.StartsWith(_trashDir + Path.DirectorySeparatorChar, StringComparison.Ordinal));
 
+		/// <summary>Whether the path is an item of a trash folder: that of the home folder or iCloud Drive, or that of the user on another drive.</summary>
+		private static bool IsItemOfTrash(string path)
+			=> Path.IsPathRooted(path) && path == Path.GetFullPath(path) && Path.GetDirectoryName(path) is { } folder &&
+			   (Path.GetFileName(folder) == ".Trash" || Path.GetFileName(Path.GetDirectoryName(folder)) == ".Trashes");
+
 		/// <inheritdoc/>
 		public bool IsListingRestricted()
 		{
@@ -249,6 +254,8 @@ namespace Files.Platform.MacOS
 			var paths = LoadIndex().Select(e => e.TrashedPath)
 				.Concat(EnumerateTrash())
 				.Where(p => Path.GetFileName(p) is not (".DS_Store" or ".localized"))
+				// The index is a file that can be damaged, and only what is in the trash may be deleted
+				.Where(IsItemOfTrash)
 				.Distinct(StringComparer.Ordinal)
 				.ToList();
 

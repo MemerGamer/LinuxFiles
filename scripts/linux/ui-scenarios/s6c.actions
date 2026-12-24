@@ -1,5 +1,5 @@
 mousemove 110 222 click 1
-sleep 4
+sleep 10
 shot 01-start
 run scripts/linux/ui-scenarios/resize-cycle.sh
 sleep 2

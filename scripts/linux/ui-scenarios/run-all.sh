@@ -106,8 +106,9 @@ done
 about+=(
 	[s10a]="delete a file while a share on another drive hangs: it goes to the trash at once"
 	[s10b]="open a share that hangs, then another folder: that folder can be used"
+	[s10c]="refresh a share that hangs, then open another folder: that folder can be used"
 )
-for name in s10a s10b; do
+for name in s10a s10b s10c; do
 	seed[$name]="$dir/seed-frozen.sh"; drives[$name]=""
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done

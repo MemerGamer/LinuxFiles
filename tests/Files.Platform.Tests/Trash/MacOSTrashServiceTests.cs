@@ -6,12 +6,15 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Files.Platform.Abstractions;
+using Files.Platform.Abstractions.FileOperations;
+using Files.Platform.Abstractions.Trash;
 using Files.Platform.MacOS;
+using Files.Platform.Posix.FileOperations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Files.Platform.Tests.Trash
 {
-	// Only the read paths are exercised: TrashAsync goes through NSFileManager, which uses the real user trash.
+	// TrashAsync is only exercised where it refuses: it goes through NSFileManager, which uses the real user trash.
 	[TestClass]
 	public sealed class MacOSTrashServiceTests
 	{
@@ -126,6 +129,100 @@ namespace Files.Platform.Tests.Trash
 
 			Assert.IsTrue(File.Exists(document));
 			Assert.IsFalse(trashed.Any(File.Exists));
+		}
+
+		[TestMethod]
+		[DataRow("trash")]
+		[DataRow("delete")]
+		[DataRow("empty")]
+		public async Task AFolderWithAMountedDriveIsLeftWhole(string operation)
+		{
+			var folder = Path.Combine(operation == "trash" ? root : trash, "Project");
+			var file = Path.Combine(folder, "a.txt");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(file, "content");
+			File.WriteAllText(Path.Combine(trash, "other.txt"), "content");
+			var mounted = new MacOSTrashService(Path.Combine(root, "home"), new TestAppDataPaths(Path.Combine(root, "data")),
+				path => path == folder ? Path.Combine(path, "drive") : null);
+
+			var result = operation switch
+			{
+				"trash" => await mounted.TrashAsync([folder]),
+				"delete" => await mounted.DeletePermanentlyAsync([new TrashItem(folder, folder, DateTimeOffset.UtcNow, 0, true, folder)]),
+				_ => await mounted.EmptyAsync(),
+			};
+
+			Assert.AreEqual(FileOperationErrorKind.MountInside, result.Single().ErrorKind);
+			Assert.AreEqual(folder, result.Single().Source);
+			Assert.IsTrue(File.Exists(file));
+			Assert.AreEqual(operation != "empty", File.Exists(Path.Combine(trash, "other.txt")));
+		}
+
+		// CI mounts a drive in a trashed folder (see ci-linux.yml and ci-macos.yml)
+		[TestMethod]
+		[DataRow(true, "sub")]
+		[DataRow(false, "sub")]
+		[DataRow(true, "sub/drive")]
+		public async Task EmptyAsyncKeepsWhatIsOnARealMountedDrive(bool known, string item)
+		{
+			var mounted = Environment.GetEnvironmentVariable("FILES_TEST_MOUNTED_DIR");
+			if (string.IsNullOrEmpty(mounted))
+				Assert.Inconclusive("FILES_TEST_MOUNTED_DIR is not set");
+			var home = Path.Combine(mounted, "mac");
+			var folder = Path.Combine(home, ".Trash", "sub");
+			var precious = Path.Combine(folder, "drive", "mac", "precious.txt");
+			var neighbour = Path.Combine(folder, "a.txt");
+			Directory.CreateDirectory(Path.GetDirectoryName(precious)!);
+			File.WriteAllText(precious, "the only copy");
+			File.WriteAllText(neighbour, "content");
+			var paths = new TestAppDataPaths(Path.Combine(root, "data"));
+			// When the mount is not known in advance, as with one that was just added, it is noticed on the way
+			var service = known ? new MacOSTrashService(home, paths) : new MacOSTrashService(home, paths, _ => null);
+			var path = Path.Combine(home, ".Trash", item);
+
+			var results = item == "sub"
+				? await service.EmptyAsync()
+				: await service.DeletePermanentlyAsync([new TrashItem(path, path, DateTimeOffset.UtcNow, 0, true, path)]);
+
+			Assert.AreEqual("the only copy", File.ReadAllText(precious));
+			Assert.AreEqual(FileOperationErrorKind.MountInside, results.Single().ErrorKind, results.Single().ErrorMessage);
+			if (known)
+				Assert.IsTrue(File.Exists(neighbour));
+		}
+
+		// Outside the trash the shared file operations delete, and they look for the drive first on macOS as well
+		[TestMethod]
+		public async Task DeletingAFolderWithARealMountedDriveLeavesItWhole()
+		{
+			var mounted = Environment.GetEnvironmentVariable("FILES_TEST_MOUNTED_DIR");
+			if (string.IsNullOrEmpty(mounted))
+				Assert.Inconclusive("FILES_TEST_MOUNTED_DIR is not set");
+			var folder = Path.Combine(mounted, "mac", ".Trash", "sub");
+			var neighbour = Path.Combine(folder, "a.txt");
+			File.WriteAllText(neighbour, "content");
+
+			var result = (await new PosixFileOperationsService().DeleteAsync([folder]))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.MountInside, result.ErrorKind, result.ErrorMessage);
+			Assert.IsTrue(File.Exists(neighbour));
+		}
+
+		[TestMethod]
+		public async Task DeletingRemovesTheWholeFolderAndOnlyTheLinksInIt()
+		{
+			var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+			File.WriteAllText(Path.Combine(outside, "kept.txt"), "content");
+			var folder = Path.Combine(trash, "Project");
+			Directory.CreateDirectory(Path.Combine(folder, "sub", "deeper"));
+			File.WriteAllText(Path.Combine(folder, "sub", "deeper", "a.txt"), "content");
+			Directory.CreateSymbolicLink(Path.Combine(folder, "sub", "link"), outside);
+			Directory.CreateSymbolicLink(Path.Combine(trash, "link"), outside);
+			File.CreateSymbolicLink(Path.Combine(trash, "dangling"), Path.Combine(root, "missing"));
+
+			Assert.IsEmpty(await service.EmptyAsync());
+
+			Assert.IsEmpty(Directory.GetFileSystemEntries(trash));
+			Assert.IsTrue(File.Exists(Path.Combine(outside, "kept.txt")));
 		}
 
 		[TestMethod]

@@ -4,9 +4,11 @@ top="$(python3 -I "$dir/same-picture.py" "$out/01-start.png" "$out/02-resized.pn
 echo "--- at the top: $top"
 [[ "$top" == same ]] || echo "FAIL: the grid looks different after the resize (01-start.png, 02-resized.png)"
 [[ "$(python3 -I "$dir/same-picture.py" "$out/02-resized.png" "$out/03-scrolled.png")" == same ]] && echo "FAIL: Page Down did not scroll the grid"
-scrolled="$(python3 -I "$dir/same-picture.py" "$out/04-scrolled-resized.png" "$out/05-resized-again.png")"
-echo "--- scrolled: $scrolled"
-[[ "$scrolled" == same ]] || echo "FAIL: the scrolled grid moves with every resize (04-scrolled-resized.png, 05-resized-again.png)"
+for shot in 04-scrolled-resized 05-resized-again; do
+	scrolled="$(python3 -I "$dir/same-picture.py" "$out/03-scrolled.png" "$out/$shot.png")"
+	echo "--- scrolled, $shot: $scrolled"
+	[[ "$scrolled" == same ]] || echo "FAIL: the scrolled grid did not keep its place ($shot.png)"
+done
 # Page Down stopped at g052; Right after the resize goes to g053
 [[ -e "$home/Downloads/g053.txt" ]] && echo "FAIL: g053.txt is still there: the keyboard focus did not stay on the file after the resize"
 left="$(find "$home/Downloads" -name 'g*.txt' | wc -l)"

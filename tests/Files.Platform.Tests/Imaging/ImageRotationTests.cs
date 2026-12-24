@@ -16,6 +16,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Files.Platform.Tests.Imaging
@@ -144,6 +145,158 @@ namespace Files.Platform.Tests.Imaging
 			await AssertRefusedAsync("loop.tif", tiff);
 			BinaryPrimitives.WriteUInt32LittleEndian(tiff.AsSpan(4), 0xFFFFFFF0);
 			await AssertRefusedAsync("outside.tif", tiff);
+		}
+
+		[TestMethod]
+		[DataRow(int.MaxValue, int.MaxValue, 32)]
+		[DataRow(int.MaxValue, -int.MaxValue, 32)]
+		[DataRow(int.MaxValue, int.MaxValue, 1)]
+		[DataRow(1 << 30, 1 << 30, 32)]
+		[DataRow(int.MaxValue, 1, 32)]
+		[DataRow(1, int.MaxValue, 32)]
+		[DataRow(100_000, 100_000, 24)]
+		public async Task Bmp_ImpossibleSize_IsRefusedEarly(int width, int height, int bitsPerPixel)
+		{
+			var bitmap = CreateBmp(6, 4, bitsPerPixel, topDown: false);
+			BinaryPrimitives.WriteInt32LittleEndian(bitmap.AsSpan(18), width);
+			BinaryPrimitives.WriteInt32LittleEndian(bitmap.AsSpan(22), height);
+			await AssertRefusedEarlyAsync("size.bmp", bitmap);
+		}
+
+		[TestMethod]
+		public async Task Bmp_ResultFarLargerThanTheFile_IsRefusedEarly()
+		{
+			// One row of single bits: each of them becomes a row of four bytes
+			const int width = 150_000_000;
+			var bitmap = new byte[62 + (width + 31) / 32 * 4];
+			CreateBmp(6, 1, 1, topDown: false).AsSpan(0, 62).CopyTo(bitmap);
+			BinaryPrimitives.WriteInt32LittleEndian(bitmap.AsSpan(18), width);
+			await AssertRefusedEarlyAsync("wide.bmp", bitmap);
+		}
+
+		[TestMethod]
+		[DataRow(int.MaxValue, int.MaxValue, 6, 16)]
+		[DataRow(int.MaxValue, int.MaxValue, 6, 8)]
+		[DataRow(1 << 30, 1 << 30, 6, 16)]
+		[DataRow(int.MaxValue, 1, 0, 1)]
+		[DataRow(1, int.MaxValue, 0, 1)]
+		[DataRow(20_000, 20_000, 6, 8)]
+		// Within the limit for the pixels, but not with the rows that are needed at the same time
+		[DataRow(1, 100_000_000, 6, 8)]
+		// Within every limit, but far more than so few bytes can hold
+		[DataRow(10_000, 12_000, 6, 8)]
+		public async Task Png_ImpossibleSize_IsRefusedEarly(int width, int height, int colorType, int depth)
+		{
+			foreach (var interlaced in new[] { false, true })
+			{
+				var png = CreatePng(6, 4, colorType, depth, interlaced);
+				BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), width);
+				BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), height);
+				BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), Crc(png[12..29]));
+				await AssertRefusedEarlyAsync("size.png", png);
+			}
+		}
+
+		[TestMethod]
+		public async Task Png_OfOneColor_IsNotTakenForImpossible()
+		{
+			// Nothing compresses better, so this comes closest to the limit
+			var path = Path.Combine(_dir, "black.png");
+			using var black = new SKBitmap(new SKImageInfo(1200, 900, SKColorType.Rgba8888, SKAlphaType.Opaque));
+			black.Erase(SKColors.Black);
+			File.WriteAllBytes(path, Encode(black, SKEncodedImageFormat.Png));
+
+			await _service.RotateAsync(path, true);
+			await _service.RotateAsync(path, true);
+
+			using var after = SKBitmap.Decode(path);
+			Assert.AreEqual((1200, 900), (after.Width, after.Height));
+			Assert.AreEqual(SKColors.Black, after.GetPixel(1199, 899));
+		}
+
+		[TestMethod]
+		public async Task Tiff_OverlappingDirectories_AreRefusedEarly()
+		{
+			const int directories = 1000, entries = 5000, distance = 8;
+			var tiff = new byte[8 + directories * distance + 2 + entries * 12 + 4];
+			"II*\0"u8.CopyTo(tiff);
+			BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(4), 8);
+			for (var i = 0; i < directories; i++)
+			{
+				var start = 8 + i * distance;
+				BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(start), entries);
+				BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(start + 2 + entries * 12), i == directories - 1 ? 0 : start + distance);
+			}
+
+			await AssertRefusedEarlyAsync("overlapping.tif", tiff);
+		}
+
+		[TestMethod]
+		public async Task Tiff_OverlappingXmpPackets_AreRefusedEarly()
+		{
+			var tiff = CreateTiffWithXmp(pages: 100, packet: new byte[50_000], shared: false);
+			await AssertRefusedEarlyAsync("packets.tif", tiff);
+		}
+
+		[TestMethod]
+		public async Task Tiff_PagesWithOneXmpPacket_AreTurned()
+		{
+			var path = Path.Combine(_dir, "shared.tif");
+			File.WriteAllBytes(path, CreateTiffWithXmp(pages: 100, packet: "<x tiff:Orientation=\"1\"/>"u8.ToArray(), shared: true));
+
+			await _service.RotateAsync(path, true);
+
+			var result = File.ReadAllBytes(path);
+			CollectionAssert.AreEqual(Enumerable.Repeat(6, 100).ToArray(), ReadTiffOrientations(result, true));
+			StringAssert.Contains(Encoding.Latin1.GetString(result), "tiff:Orientation=\"6\"");
+		}
+
+		[TestMethod]
+		public async Task Jpeg_WithMillionsOfSegments_IsRefusedEarly()
+		{
+			var jpeg = new byte[2 + 4 * 2_000_000];
+			jpeg[0] = 0xFF;
+			jpeg[1] = 0xD8;
+			for (var i = 2; i < jpeg.Length; i += 4)
+				new byte[] { 0xFF, 0xE5, 0, 2 }.CopyTo(jpeg, i);
+			await AssertRefusedEarlyAsync("segments.jpg", jpeg);
+		}
+
+		[TestMethod]
+		public void Cancel_StopsEveryKindOfImage()
+		{
+			foreach (var image in new[] { CreatePng(5, 5, 2, 8, false), CreatePng(5, 5, 2, 8, true), CreateBmp(6, 4, 24, false), CreateTiff(true, [1, 0]), CreateJpeg(8, 6, exifOrientation: 3) })
+				Assert.ThrowsExactly<OperationCanceledException>(() => PosixImageRotationService.WriteRotated(image, true, Stream.Null, new CancellationToken(true)));
+		}
+
+		[TestMethod]
+		public void Cancel_StopsBetweenTheRows()
+		{
+			var png = CreateNoise(1000, 700);
+			foreach (var (image, enough) in new[] { (png, 100_000), (CreateBmp(1000, 700, 24, false), 5000) })
+			{
+				using var source = new CancellationTokenSource();
+				using var output = new CancelingStream(source, enough);
+
+				Assert.ThrowsExactly<OperationCanceledException>(() => PosixImageRotationService.WriteRotated(image, true, output, source.Token));
+
+				Assert.IsLessThan(image.Length / 2, output.Length, "The rest is not written any more");
+			}
+		}
+
+		[TestMethod]
+		public async Task Cancel_LeavesTheOriginalAndNothingElse()
+		{
+			var path = Path.Combine(_dir, "photo.png");
+			var original = CreatePng(20, 10, 2, 8, false);
+			File.WriteAllBytes(path, original);
+			using var source = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks { TemporaryFileCreated = _ => source.Cancel() };
+
+			await Assert.ThrowsAsync<OperationCanceledException>(() => new PosixImageRotationService(hooks).RotateAsync(path, true, source.Token));
+
+			CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+			Assert.HasCount(1, Directory.GetFileSystemEntries(_dir));
 		}
 
 		[TestMethod]
@@ -432,6 +585,19 @@ namespace Files.Platform.Tests.Imaging
 			File.Delete(path);
 		}
 
+		/// <summary>Refused before anything of the claimed size is allocated or written.</summary>
+		private async Task AssertRefusedEarlyAsync(string name, byte[] content)
+		{
+			var copy = (byte[])content.Clone();
+			using var output = new CancelingStream(new CancellationTokenSource(), long.MaxValue);
+			var before = GC.GetAllocatedBytesForCurrentThread();
+			Assert.ThrowsExactly<ImageNotRotatableException>(() => PosixImageRotationService.WriteRotated(copy, true, output, CancellationToken.None), name);
+			Assert.IsLessThan(4L * 1024 * 1024, GC.GetAllocatedBytesForCurrentThread() - before, name);
+			Assert.AreEqual(0, output.Length, name);
+
+			await AssertRefusedAsync(name, content);
+		}
+
 		private static void AssertTurned(SKBitmap before, SKBitmap after, bool clockwise)
 		{
 			Assert.AreEqual((before.Height, before.Width), (after.Width, after.Height));
@@ -537,6 +703,43 @@ namespace Files.Platform.Tests.Imaging
 
 			void AddSegment(byte[] body)
 				=> segments.AddRange([0xFF, 0xE1, (byte)((body.Length + 2) >> 8), (byte)(body.Length + 2), .. body]);
+		}
+
+		/// <summary>Pages without an orientation. They have one packet together, or each its own that begins a byte after the one before.</summary>
+		private static byte[] CreateTiffWithXmp(int pages, byte[] packet, bool shared)
+		{
+			const int size = 2 + 2 * 12 + 4;
+			var tiff = new byte[8 + pages * size + packet.Length + pages];
+			"II*\0"u8.CopyTo(tiff);
+			BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(4), 8);
+			packet.CopyTo(tiff, 8 + pages * size);
+			for (var i = 0; i < pages; i++)
+			{
+				var start = 8 + i * size;
+				tiff[start] = 2;
+				WriteEntry(start + 2, 0x0100, 3, 1, 77);
+				WriteEntry(start + 14, 700, 1, packet.Length, 8 + pages * size + (shared ? 0 : i));
+				BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(start + 26), i == pages - 1 ? 0 : start + size);
+			}
+
+			return tiff;
+
+			void WriteEntry(int position, ushort tag, ushort type, int count, int value)
+			{
+				BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(position), tag);
+				BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(position + 2), type);
+				BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(position + 4), count);
+				BinaryPrimitives.WriteInt32LittleEndian(tiff.AsSpan(position + 8), value);
+			}
+		}
+
+		private static byte[] CreateNoise(int width, int height)
+		{
+			var pixels = new byte[width * height * 4];
+			new Random(3).NextBytes(pixels);
+			using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+			Marshal.Copy(pixels, 0, bitmap.GetPixels(), pixels.Length);
+			return Encode(bitmap, SKEncodedImageFormat.Png);
 		}
 
 		/// <summary>One directory for each orientation, with a width before the place of the tag; 0 leaves the tag out.</summary>
@@ -727,6 +930,42 @@ namespace Files.Platform.Tests.Imaging
 			}
 
 			return ~crc;
+		}
+
+		/// <summary>Only counts what is written, and cancels once it is enough.</summary>
+		private sealed class CancelingStream(CancellationTokenSource source, long enough) : Stream
+		{
+			private long _written;
+
+			public override bool CanRead => false;
+
+			public override bool CanSeek => false;
+
+			public override bool CanWrite => true;
+
+			public override long Length => _written;
+
+			public override long Position { get => _written; set => throw new NotSupportedException(); }
+
+			public override void Write(ReadOnlySpan<byte> buffer)
+			{
+				_written += buffer.Length;
+				if (_written >= enough)
+					source.Cancel();
+			}
+
+			public override void Write(byte[] buffer, int offset, int count)
+				=> Write(buffer.AsSpan(offset, count));
+
+			public override void Flush()
+			{
+			}
+
+			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+			public override void SetLength(long value) => throw new NotSupportedException();
 		}
 	}
 }

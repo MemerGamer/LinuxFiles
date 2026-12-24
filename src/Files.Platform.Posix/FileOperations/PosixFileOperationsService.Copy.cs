@@ -469,7 +469,9 @@ namespace Files.Platform.Posix.FileOperations
 			// kernel-copied bytes back out of the progress, so re-copying from zero cannot double-count them.
 			if (reported > 0)
 				context.AddBytes(-reported, source);
-			output.SetLength(0);
+			// FTP folders opened through GVfs cannot change the size of a file, and mostly nothing was written yet
+			if (output.Length != 0)
+				output.SetLength(0);
 			input.Position = 0;
 			output.Position = 0;
 			copied = 0;

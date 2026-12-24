@@ -22,7 +22,7 @@ namespace Files.App.UnoVirtualization
 
 		public VirtualizingWrapGrid()
 		{
-			_layout = new WrapGridLayout { CacheLength = 4d };
+			_layout = new WrapGridLayout { CacheLength = 2d };
 			_layout.Initialize(this);
 			UpdateLayoutOrientation();
 		}
@@ -172,8 +172,9 @@ namespace Files.App.UnoVirtualization
 
 			/// <summary>
 			/// Adopts the real cell size once a container has loaded (the item template sizes itself through bindings that only resolve after load)
-			/// and re-derives the number of items per row. When either changed, the realized lines are rebuilt around the item that was
-			/// at the top of the viewport, so a resize deep in a large folder does not realize items from the start.
+			/// and re-derives the number of items per row. When either changed deep in a folder, the lines are rebuilt around the item that
+			/// was at the top of the viewport, so a resize does not realize items from the start. At the top of a folder the measure pass
+			/// that follows is enough. The containers are kept in both cases: only their cells change, not their items.
 			/// </summary>
 			public void Update(double availableBreadth)
 			{
@@ -217,8 +218,6 @@ namespace Files.App.UnoVirtualization
 
 				if (anchorItem > 0 && ScrollViewer is not null)
 					Reanchor(anchorItem);
-				else
-					Refresh();
 			}
 
 			private int GetAnchorItem()
@@ -243,8 +242,18 @@ namespace Files.App.UnoVirtualization
 
 				var count = ItemsControl?.NumberOfItems ?? 0;
 				var currentRow = Math.Min((int)(ScrollOffset / _cellExtent), Math.Max(0, (count - 1) / _itemsPerRow));
-				ClearLines(clearContainer: true);
-				Generator.ClearIdCache();
+				if (_pendingCollectionChanges.Count > 0)
+				{
+					// The containers' indexes are out of date, so they can't be matched to their items
+					ClearLines(clearContainer: true);
+					Generator.ClearIdCache();
+					_pendingCollectionChanges.Clear();
+				}
+				else
+				{
+					ScrapLayout();
+				}
+
 				SetDynamicSeed(Uno.UI.IndexPath.FromRowSection(currentRow * _itemsPerRow - 1, 0), currentRow * _cellExtent);
 				UpdateLayout(null, isScroll: true);
 				UpdateCompleted();

@@ -241,9 +241,14 @@ namespace Files.Platform.Posix.Native
 		public static void SetMetadata(int fd, PosixStat stat, string displayPath)
 		{
 			ChangeModeOfDescriptor(fd, false, stat.Mode & (stat.IsDirectory ? 0x3FFu : 0x1FFu), displayPath);
-			long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds }; // UTIME_OMIT for atime
-			if (futimens(fd, times) != 0)
+			if (!SetModifiedTime(fd, stat))
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+		}
+
+		private static bool SetModifiedTime(int fd, PosixStat stat)
+		{
+			long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds }; // UTIME_OMIT for atime
+			return futimens(fd, times) == 0;
 		}
 
 		/// <summary>
@@ -258,8 +263,7 @@ namespace Files.Platform.Posix.Native
 			}
 			catch (UnauthorizedAccessException) when (TryStat(fd, out var created) && created.OwnerUserId != EffectiveUserId())
 			{
-				long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds };
-				_ = futimens(fd, times);
+				_ = SetModifiedTime(fd, stat);
 			}
 		}
 

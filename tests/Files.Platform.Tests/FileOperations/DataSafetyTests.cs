@@ -176,6 +176,43 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task ServerThatCutsOffTheFileWithoutAnError_FailsAndKeepsTheFiles(bool move, bool replace)
+		{
+			// An FTP server that is full, through GVfs: writing, syncing and closing succeed, and only the size tells
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			if (replace)
+				Write(Path.Combine(Dst, "a.txt"), "old");
+			void CutOff() => File.WriteAllText(Directory.GetFiles(Dst, "*.part").Single(), "con");
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
+			{
+				CloseError = _ =>
+				{
+					if (replace)
+						CutOff();
+					return null;
+				},
+				// It can also become known only now
+				RenameError = (name, _, _) =>
+				{
+					if (!replace && name.EndsWith(".part", StringComparison.Ordinal))
+						CutOff();
+					return null;
+				},
+			});
+			var options = new FileOperationOptions { ConflictResolver = _ => ValueTask.FromResult(new ConflictResolution(ConflictAction.Overwrite, true)) };
+
+			var result = (move ? await service.MoveAsync([source], Dst, options) : await service.CopyAsync([source], Dst, options))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.VerificationFailed, result.ErrorKind);
+			Assert.AreEqual("content", File.ReadAllText(source));
+			CollectionAssert.AreEqual(replace ? new[] { "old" } : [], Directory.GetFileSystemEntries(Dst).Select(File.ReadAllText).ToArray());
+		}
+
+		[TestMethod]
 		public async Task Copy_NameTheDriveRefuses_IsReportedAsInvalidName()
 		{
 			var source = Write(Path.Combine(Src, "a:b.txt"), "content");

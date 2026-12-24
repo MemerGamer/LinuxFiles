@@ -377,8 +377,13 @@ namespace Files.Platform.Posix.FileOperations
 				}
 
 				context.CancellationToken.ThrowIfCancellationRequested();
+				// Before the file it replaces is gone
+				if (replace)
+					VerifyStoredSize(destinationParent, Path.GetFileName(temporary), destination, copied);
 				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
 				completed = true;
+				// Again, and for certain now: GVfs may close the file only when it is renamed
+				VerifyStoredSize(destinationParent, Path.GetFileName(destination), destination, copied);
 				if (afterPublish is not null)
 				{
 					SyncPublished(destinationParent, destination, context);
@@ -503,6 +508,22 @@ namespace Files.Platform.Posix.FileOperations
 
 		private static bool IsKernelCopyUnsupported(int errno)
 			=> errno is Eperm or Ebadf or Eacces or Exdev or Einval or Enotty or Enosys or Eopnotsupp;
+
+		/// <summary>
+		/// Checks that the drive really has the whole file. An FTP server that is full says so only after the last byte, and GVfs keeps
+		/// that to itself: every call succeeds, but the file is cut off. It must neither pass as a copy nor cost the original.
+		/// </summary>
+		private static void VerifyStoredSize(DirectoryHandle parent, string name, string destination, long expected)
+		{
+			const int forceSync = 0x2000; // AT_STATX_FORCE_SYNC: ask the server, not the cache
+			if (!PosixNative.TryStat(parent.Descriptor, name, PosixNative.AtSymlinkNofollow | forceSync, out var stat, out var errno))
+				throw PosixNative.CreateException(errno, destination);
+			if ((long)stat.Size >= expected)
+				return;
+
+			TryUnlinkTemporary(parent, name, destination);
+			throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The drive did not store the whole file.", destination);
+		}
 
 		/// <summary>Must succeed before the original of a moved item is deleted.</summary>
 		private static void SyncPublished(DirectoryHandle parent, string destination, FileOperationContext context)

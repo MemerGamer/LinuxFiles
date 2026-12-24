@@ -91,9 +91,7 @@ namespace Files.App.Utils.Storage
 			var deleteFromRecycleBin = source.Select(item => item.Path).Any(StorageTrashBinService.IsUnderTrashBin);
 			var canBeSentToBin = !deleteFromRecycleBin && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
 
-			if (showDialog is DeleteConfirmationPolicies.Always ||
-				showDialog is DeleteConfirmationPolicies.PermanentOnly &&
-				(permanently || !canBeSentToBin))
+			if (DeleteConfirmation.IsRequired(showDialog, permanently, deleteFromRecycleBin, canBeSentToBin))
 			{
 				var incomingItems = new List<BaseFileSystemDialogItemViewModel>();
 				List<ShellFileItem>? binItems = null;

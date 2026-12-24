@@ -56,6 +56,7 @@
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/LocalDateTimeConverter.cs" Link="Listing/LocalDateTimeConverter.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/IStorageItemWithPath.cs" Link="Storables/IStorageItemWithPath.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/StorableWithPath.cs" Link="Storables/StorableWithPath.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Operations/DeleteConfirmation.cs;../../src/Files.App/Data/Enums/DeleteConfirmationPolicy.cs" LinkBase="Trash" />
     </ItemGroup>
 
     <ItemGroup>

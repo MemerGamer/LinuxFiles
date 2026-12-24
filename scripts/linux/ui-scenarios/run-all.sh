@@ -62,5 +62,14 @@ scenario() { # name
 for c in a b c d e f g h i j k l m; do
 	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
 done
+# Listings and the address bar
+about+=(
+	[s5a]="300 files created one after the other in the open folder: all must be listed"
+	[s5b]="the name of a subfolder typed in the address bar opens it"
+)
+for name in s5a s5b; do
+	seed[$name]="$dir/seed-listing.sh"; drives[$name]=""
+	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
+done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
 exit "$failed"

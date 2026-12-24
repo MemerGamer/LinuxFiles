@@ -1,0 +1,7 @@
+# 300 files are created in the open folder one after the other; then everything the window lists is selected and deleted. A file that is
+# still on disk was missing from the list. $1 is the sandbox home.
+home="$1"
+left="$(find "$home/Downloads" -mindepth 1 -printf '%f\n' | sort)"
+echo "--- left in Downloads: $(grep -c . <<<"$left")"; echo "$left" | head -20
+[[ -z "$left" ]] || echo "FAIL: the window did not list every item (or nothing was deleted, see the screenshots)"
+exit 0

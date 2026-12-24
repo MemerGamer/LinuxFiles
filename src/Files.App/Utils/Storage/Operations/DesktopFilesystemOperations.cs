@@ -425,8 +425,9 @@ namespace Files.App.Utils.Storage
 
 			var distinct = source.Where(s => !string.IsNullOrWhiteSpace(s.Path)).DistinctBy(s => s.Path).ToList();
 			var paths = distinct.Select(s => s.Path).ToList();
-			var inTrash = paths.Count > 0 && _trash.IsUnderTrash(paths[0]);
-			permanently |= inTrash;
+			permanently |= DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash);
+			var trashedPaths = permanently ? paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal) : [];
+			paths.RemoveAll(trashedPaths.Contains);
 
 			var succeeded = new List<(IStorageItemWithPath Src, string? ResultPath)>();
 			FileOperationErrorKind? failureKind = null;
@@ -434,8 +435,7 @@ namespace Files.App.Utils.Storage
 
 			if (!permanently)
 			{
-				var results = await _trash.TrashAsync(paths, cancellationToken);
-				foreach (var result in results)
+				foreach (var result in await RunCancellableAsync(() => _trash.TrashAsync(paths, cancellationToken)))
 				{
 					if (result.Succeeded)
 					{
@@ -451,11 +451,11 @@ namespace Files.App.Utils.Storage
 					}
 				}
 			}
-			else if (inTrash)
+
+			if (trashedPaths.Count > 0)
 			{
-				var trashItems = (await _trash.ListAsync(cancellationToken)).Where(i => paths.Contains(i.TrashedPath)).ToList();
-				var results = await _trash.DeletePermanentlyAsync(trashItems, cancellationToken);
-				foreach (var result in results)
+				var trashItems = (await _trash.ListAsync()).Where(i => trashedPaths.Contains(i.TrashedPath)).ToList();
+				foreach (var result in await RunCancellableAsync(() => _trash.DeletePermanentlyAsync(trashItems, cancellationToken)))
 				{
 					var src = distinct.FirstOrDefault(s => s.Path == result.Source || s.Path == result.Item?.TrashedPath);
 					if (result.Succeeded && src is not null)
@@ -467,7 +467,8 @@ namespace Files.App.Utils.Storage
 						failed = true;
 				}
 			}
-			else
+
+			if (permanently && paths.Count > 0)
 			{
 				var adapter = new ProgressAdapter(fsProgress, 0, 0);
 				var results = await _fileOperations.DeleteAsync(paths, new FileOperationOptions { Progress = adapter, PathChanged = FileTagsHelper.UpdatePath }, cancellationToken);
@@ -555,7 +556,7 @@ namespace Files.App.Utils.Storage
 			fsProgress.Report();
 
 			var paths = source.Select(s => s.Path).ToHashSet();
-			var items = (await _trash.ListAsync(cancellationToken)).Where(i => paths.Contains(i.TrashedPath)).ToList();
+			var items = (await _trash.ListAsync()).Where(i => paths.Contains(i.TrashedPath)).ToList();
 
 			// Where each item should go, when that is not where it came from
 			var elsewhere = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -604,6 +605,19 @@ namespace Files.App.Utils.Storage
 			fsProgress.ReportStatus(!cancelled && movedSources.Count == results.Count && movedSources.Count > 0 ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
 
 			return movedSources.Count == 0 ? null : new StorageHistory(FileOperationType.Restore, movedSources, movedDestinations);
+		}
+
+		// The trash throws when it is cancelled before the first item is done. An exception that leaves an operation ends the app.
+		private static async Task<IReadOnlyList<TrashOperationResult>> RunCancellableAsync(Func<Task<IReadOnlyList<TrashOperationResult>>> operation)
+		{
+			try
+			{
+				return await operation();
+			}
+			catch (OperationCanceledException)
+			{
+				return [];
+			}
 		}
 
 		// A successful restore can still report that something was left behind in the trash

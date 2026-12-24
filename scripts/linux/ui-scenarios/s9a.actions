@@ -1,6 +1,6 @@
 mousemove 110 222 click 1
 sleep 3
-mousemove 700 244 click 1
+mousemove 375 315 click 1
 sleep 1
 shot 01-selected
 key ctrl+shift+p

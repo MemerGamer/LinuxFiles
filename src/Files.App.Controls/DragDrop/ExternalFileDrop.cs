@@ -58,7 +58,8 @@ namespace Files.App.Controls.DragDrop
 			using var cts = new CancellationTokenSource(limit);
 			try
 			{
-				return await read(cts.Token).WaitAsync(limit).ConfigureAwait(false);
+				// One timer for both: with a second one the wait could end first and dispose the token before it cancels the read
+				return await read(cts.Token).WaitAsync(cts.Token).ConfigureAwait(false);
 			}
 			catch (Exception)
 			{

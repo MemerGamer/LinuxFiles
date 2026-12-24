@@ -25,6 +25,12 @@ namespace Files.App.Utils.Storage
 
 		private readonly Progress progress = new();
 
+		private static readonly StatusCenterViewModel statusCenter = new();
+
+		[ClassInitialize]
+		public static void SetupClass(TestContext _)
+			=> Ioc.Default.ConfigureServices(new ServiceCollection().AddSingleton(statusCenter).BuildServiceProvider());
+
 		[TestInitialize]
 		public void Setup()
 		{
@@ -37,6 +43,7 @@ namespace Files.App.Utils.Storage
 			historyOperations = new StorageHistoryOperations(helpers, operations, CancellationToken.None);
 			App.HistoryWrapper.Dispose();
 			DialogDisplayHelper.LossQuestions.Clear();
+			DialogDisplayHelper.Messages.Clear();
 		}
 
 		// Both folders count as one mount, but a rename from one to the other fails, like for a Btrfs subvolume that is not mounted itself
@@ -112,6 +119,121 @@ namespace Files.App.Utils.Storage
 			Assert.IsInstanceOfType<StorableWithPath>(history.Destination[0]);
 			Assert.IsNull(history.Destination[0].Storable);
 			return history;
+		}
+
+		private sealed class Capture(Action<StatusCenterItemProgressModel> report) : IProgress<StatusCenterItemProgressModel>
+		{
+			public void Report(StatusCenterItemProgressModel value) => report(value);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task PartlyFailedCopyOrMoveIsNotReportedAsDone(bool move)
+		{
+			// The drives differ, so the folder goes item by item, and the pipe cannot follow
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo.jpg"), "pixels");
+			Process.Start("mkfifo", Path.Combine(folder, "pipe")).WaitForExit();
+			var target = Path.Combine(root, "destination", "album");
+			var transfer = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false), trash);
+			var status = ReturnResult.InProgress;
+			var card = new Capture(report => status = OperationStatus.Next(status, report.Status!.Value));
+			IList<IStorageItemWithPath> source = [new StorableWithPath(folder, FilesystemItemType.Directory)];
+			IList<FileNameConflictResolveOptionType> collisions = [FileNameConflictResolveOptionType.GenerateNewName];
+
+			_ = move
+				? await transfer.MoveItemsAsync(source, [target], collisions, card, CancellationToken.None)
+				: await transfer.CopyItemsAsync(source, [target], collisions, card, CancellationToken.None);
+			// FilesystemHelpers reports this while the failure is still on its way through the message loop
+			new StatusCenterItemProgressModel(card, status: FileSystemStatusCode.InProgress).ReportStatus(FileSystemStatusCode.Success);
+
+			Assert.IsTrue(File.Exists(Path.Combine(target, "photo.jpg")));
+			Assert.IsTrue(Path.Exists(Path.Combine(folder, "pipe")));
+			Assert.AreEqual(ReturnResult.Failed, status);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task DeletingAFolderWithAMountedDriveSaysWhyNot(bool permanently)
+		{
+			var folder = Path.Combine(root, "source", "work");
+			Directory.CreateDirectory(Path.Combine(folder, "drive"));
+			var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), MountResolver = new MountIn(Path.Combine(folder, "drive")) });
+			var hooks = new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") };
+			DialogDisplayHelper.Messages.Clear();
+
+			var history = await new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), ownTrash)
+				.DeleteAsync(new StorableWithPath(folder, FilesystemItemType.Directory), progress, permanently, CancellationToken.None);
+
+			ownTrash.Watcher.Dispose();
+			Assert.IsNull(history);
+			Assert.IsTrue(Directory.Exists(Path.Combine(folder, "drive")));
+			Assert.IsEmpty(DialogDisplayHelper.LossQuestions);
+			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
+		}
+
+		[TestMethod]
+		public async Task MovingAFolderWithAMountedDriveSaysWhyNot()
+		{
+			var folder = Path.Combine(root, "source", "work");
+			Directory.CreateDirectory(Path.Combine(folder, "drive"));
+			var hooks = new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") };
+			DialogDisplayHelper.Messages.Clear();
+
+			var history = await new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash)
+				.MoveAsync(new StorableWithPath(folder, FilesystemItemType.Directory), Path.Combine(root, "destination", "work"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			Assert.IsNull(history);
+			Assert.IsTrue(Directory.Exists(Path.Combine(folder, "drive")));
+			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
+		}
+
+		private sealed class MountIn(string mountPoint) : Files.Platform.Linux.Trash.IMountResolver
+		{
+			public string GetMountPoint(string path) => "/";
+
+			public IReadOnlyList<MountEntry> GetMounts() => [new MountEntry(mountPoint, "ext4")];
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task StoppedCopyOrMoveNamesTheIncompleteFolder(bool move, bool closing)
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var target = Path.Combine(root, "destination", "album");
+			DynamicDialogFactory.IncompleteFolders.Clear();
+			using var stop = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks { DirectoryCreated = _ => stop.Cancel() };
+			var stopped = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var source = new StorableWithPath(folder, FilesystemItemType.Directory);
+
+			if (closing)
+				statusCenter.PendingOperations.StopAll();
+			try
+			{
+				_ = move
+					? await stopped.MoveAsync(source, target, NameCollisionOption.GenerateUniqueName, progress, stop.Token)
+					: await stopped.CopyAsync(source, target, NameCollisionOption.GenerateUniqueName, progress, stop.Token);
+			}
+			finally
+			{
+				statusCenter.PendingOperations.Resume();
+			}
+
+			// While the app closes, it is named together with those of other operations
+			var kept = statusCenter.PendingOperations.TakeIncompleteFolders();
+			CollectionAssert.AreEqual(closing ? [] : new[] { target }, DynamicDialogFactory.IncompleteFolders);
+			CollectionAssert.AreEqual(closing ? new[] { target } : [], kept.ToArray());
+			Assert.IsTrue(Directory.Exists(target));
+			Assert.AreEqual("content", File.ReadAllText(Path.Combine(folder, "photo")));
 		}
 
 		[TestMethod]
@@ -376,6 +498,28 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		public async Task DeletingATrashedItemThatIsNotListedIsNotReportedAsDone()
+		{
+			// As with a drive that does not answer when the trash is listed
+			var source = CreateSource();
+			var trashedPath = (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path;
+			File.Delete(Path.Combine(root, "data", "Trash", "info", "file.txt.trashinfo"));
+			var status = new StatusProgress();
+
+			Assert.IsNull(await operations.DeleteAsync(new StorableWithPath(trashedPath, FilesystemItemType.File), status, true, CancellationToken.None));
+
+			Assert.IsTrue(File.Exists(trashedPath));
+			Assert.AreEqual(FileSystemStatusCode.Generic, status.Last);
+		}
+
+		private sealed class StatusProgress : IProgress<StatusCenterItemProgressModel>
+		{
+			public FileSystemStatusCode? Last { get; private set; }
+
+			public void Report(StatusCenterItemProgressModel value) => Last = value.Status;
+		}
+
+		[TestMethod]
 		[DataRow(false, false)]
 		[DataRow(true, false)]
 		[DataRow(true, true)]
@@ -401,6 +545,228 @@ namespace Files.App.Utils.Storage
 
 			Assert.IsNull(await operations.RestoreFromTrashAsync(new StorableWithPath(trashedPath, FilesystemItemType.File), source.Path, progress, cancellation.Token));
 			Assert.IsTrue(File.Exists(trashedPath));
+		}
+
+		[TestMethod]
+		[DataRow("copy")]
+		[DataRow("move")]
+		[DataRow("rename")]
+		[DataRow("out of the trash")]
+		[DataRow("failed merge")]
+		[DataRow("stopped merge")]
+		public async Task UndoAfterAReplaceSaysSoAndLeavesOlderOperationsAlone(string how)
+		{
+			var older = CreateSource("older.txt");
+			App.HistoryWrapper.AddHistory(await operations.MoveAsync(older, Destination("older.txt"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+
+			IStorageHistory? history;
+			if (how.EndsWith("merge", StringComparison.Ordinal))
+			{
+				var folder = Path.Combine(root, "source", "album");
+				Directory.CreateDirectory(folder);
+				Directory.CreateDirectory(Destination("album"));
+				File.WriteAllText(Path.Combine(folder, "photo.jpg"), "new");
+				File.WriteAllText(Path.Combine(Destination("album"), "photo.jpg"), "old");
+				Process.Start("mkfifo", Path.Combine(folder, "pipe")).WaitForExit();
+				using var stop = new CancellationTokenSource();
+				var hooks = new PosixFileOperationsHooks { CloseError = _ => { if (how == "stopped merge") stop.Cancel(); return null; } };
+				history = await new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), trash)
+					.CopyAsync(new StorableWithPath(folder, FilesystemItemType.Directory), Destination("album"), NameCollisionOption.ReplaceExisting, progress, stop.Token);
+			}
+			else
+			{
+				var source = CreateSource();
+				File.WriteAllText(Destination(), "replaced");
+				if (how == "out of the trash")
+					source = new StorableWithPath((await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path, FilesystemItemType.File);
+				history = how switch
+				{
+					"copy" => await operations.CopyAsync(source, Destination(), NameCollisionOption.ReplaceExisting, progress, CancellationToken.None),
+					"rename" => await operations.RenameAsync(source, "renamed.txt", NameCollisionOption.ReplaceExisting, progress, CancellationToken.None),
+					_ => await operations.MoveAsync(source, Destination(), NameCollisionOption.ReplaceExisting, progress, CancellationToken.None),
+				};
+			}
+			App.HistoryWrapper.AddHistory(history);
+			DialogDisplayHelper.Messages.Clear();
+			var undo = new StorageHistoryHelpers(historyOperations);
+
+			// However often it is chosen
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+
+			CollectionAssert.AreEqual(new[] { "CannotUndoText", "CannotUndoText" }, DialogDisplayHelper.Messages);
+			Assert.IsTrue(File.Exists(Destination("older.txt")));
+			Assert.IsFalse(File.Exists(older.Path));
+
+			// A new operation can be undone as usual, but undo still stops at the replaced item
+			var later = CreateSource("later.txt");
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(later, Destination("later.txt"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			Assert.IsFalse(File.Exists(Destination("later.txt")));
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+			Assert.IsTrue(File.Exists(Destination("older.txt")));
+		}
+
+		[TestMethod]
+		public async Task AReplaceThatChangedNothingLeavesUndoAsItWas()
+		{
+			var missing = new StorableWithPath(Path.Combine(root, "source", "missing.txt"), FilesystemItemType.File);
+
+			Assert.IsNull(await operations.CopyAsync(missing, Destination(), NameCollisionOption.ReplaceExisting, progress, CancellationToken.None));
+		}
+
+		[TestMethod]
+		public async Task RedoThatReplacesAnItemCannotBeUndone()
+		{
+			var source = CreateSource();
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var undo = new StorageHistoryHelpers(historyOperations);
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			File.WriteAllText(Destination(), "replaced");
+			helpers.Conflicts = FileNameConflictResolveOptionType.ReplaceExisting;
+
+			Assert.AreEqual(ReturnResult.Success, await undo.TryRedo());
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+
+			Assert.AreEqual("original content", File.ReadAllText(Destination()));
+		}
+
+		[TestMethod]
+		public async Task RedoCancelledAtAConflictLeavesTheOtherItemAlone()
+		{
+			var source = CreateSource();
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var undo = new StorageHistoryHelpers(historyOperations);
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			File.WriteAllText(Destination(), "another item");
+			helpers.CancelsConflicts = true;
+
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryRedo());
+			// Nothing was redone, so there is nothing to undo, and the copy can still be redone
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+
+			Assert.AreEqual("another item", File.ReadAllText(Destination()));
+			Assert.IsTrue(App.HistoryWrapper.CanRedo());
+		}
+
+		// The replaced file is gone as soon as the new one is in its place, also when the original could not be removed after that
+		[TestMethod]
+		[DataRow("file", false)]
+		[DataRow("file", true)]
+		[DataRow("link", false)]
+		[DataRow("folder", false)]
+		public async Task MoveThatFailsAfterItReplacedAnItemCannotBeUndone(string kind, bool cancel)
+		{
+			var name = kind == "folder" ? "album" : "item.txt";
+			var source = Path.Combine(root, "source", name);
+			if (kind == "folder")
+			{
+				Directory.CreateDirectory(source);
+				Directory.CreateDirectory(Destination(name));
+				File.WriteAllText(Path.Combine(source, "photo.jpg"), "new");
+				File.WriteAllText(Path.Combine(Destination(name), "photo.jpg"), "old");
+			}
+			else
+			{
+				if (kind == "link")
+					File.CreateSymbolicLink(source, "new");
+				else
+					File.WriteAllText(source, "new");
+				File.WriteAllText(Destination(name), "old");
+			}
+
+			using var stop = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks
+			{
+				BeforeDeleteEntry = path =>
+				{
+					if (path != source)
+						return;
+					if (!cancel)
+						throw new UnauthorizedAccessException();
+					stop.Cancel();
+				},
+			};
+			var moving = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+
+			var history = await moving.MoveAsync(new StorableWithPath(source, kind == "folder" ? FilesystemItemType.Directory : FilesystemItemType.File),
+				Destination(name), NameCollisionOption.ReplaceExisting, progress, stop.Token);
+
+			Assert.AreEqual(FileOperationType.Irreversible, history?.OperationType);
+		}
+
+		[TestMethod]
+		[DataRow(28, "ErrorDialogNoSpace")]
+		[DataRow(30, "ErrorDialogReadOnlyDrive")]
+		[DataRow(999, null)]
+		public async Task FailedRestoreNamesTheItemAndTheReason(int errno, string? reason)
+		{
+			var source = CreateSource("report.txt");
+			var trashedPath = (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path;
+			var hooks = new PosixFileOperationsHooks { RenameError = (_, _, _) => errno };
+			var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), FileOperationsHooks = hooks });
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService(), ownTrash);
+			var trashed = new StorableWithPath(trashedPath, FilesystemItemType.File);
+			var status = new StatusProgress();
+
+			Assert.IsNull(await failing.RestoreFromTrashAsync(trashed, source.Path, status, CancellationToken.None));
+			// The same when it is dragged out of the trash
+			Assert.IsNull(await failing.MoveAsync(trashed, Destination("report.txt"), NameCollisionOption.GenerateUniqueName, status, CancellationToken.None));
+
+			ownTrash.Watcher.Dispose();
+			var expected = "FailedToRestoreText\n\nreport.txt" + (reason is null ? null : "\n\n" + reason);
+			CollectionAssert.AreEqual(new[] { expected, expected }, DialogDisplayHelper.Messages);
+			Assert.AreNotEqual(FileSystemStatusCode.Success, status.Last);
+			Assert.IsTrue(File.Exists(trashedPath));
+		}
+
+		[TestMethod]
+		public async Task RestoringSeveralItemsNamesOnlyThoseThatFailed()
+		{
+			var source = CreateSource();
+			var trashed = (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0];
+			var missing = new StorableWithPath(Path.Combine(root, "data", "Trash", "files", "gone.txt"), FilesystemItemType.File);
+			var status = new StatusProgress();
+
+			var history = await operations.RestoreItemsFromTrashAsync([trashed, missing], [source.Path, Path.Combine(root, "source", "gone.txt")], status, CancellationToken.None);
+
+			RequireHistory(history, FileOperationType.Restore, trashed.Path, source.Path);
+			CollectionAssert.AreEqual(new[] { "FailedToRestoreText\n\ngone.txt" }, DialogDisplayHelper.Messages);
+			Assert.AreEqual(FileSystemStatusCode.Generic, status.Last);
+		}
+
+		[TestMethod]
+		[DataRow(ReturnResult.Success, true)]
+		[DataRow(ReturnResult.Cancelled, false)]
+		[DataRow(ReturnResult.Failed, false)]
+		[DataRow(ReturnResult.AccessUnauthorized, false)]
+		public async Task OnlyAFinishedMoveEmptiesTheClipboard(ReturnResult result, bool expected)
+		{
+			var emptied = false;
+
+			var reported = await CutPaste.MoveAsync(() => Task.FromResult(result), () =>
+			{
+				emptied = true;
+				return Task.CompletedTask;
+			});
+
+			Assert.AreEqual(expected, emptied);
+			Assert.AreEqual(expected, reported);
+		}
+
+		[TestMethod]
+		public async Task CopyThatCannotWorkSaysWhyInPlainWords()
+		{
+			var link = Path.Combine(root, "source", "link");
+			File.CreateSymbolicLink(link, "target");
+			var file = CreateSource();
+			var hooks = new PosixFileOperationsHooks { SymlinkError = _ => 95, CloseError = _ => 30 };
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), trash);
+
+			await failing.CopyAsync(new StorableWithPath(link, FilesystemItemType.File), Destination("link"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+			await failing.CopyAsync(file, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			CollectionAssert.AreEqual(new[] { "ErrorDialogLinksNotSupported", "ErrorDialogReadOnlyDrive" }, DialogDisplayHelper.Messages);
 		}
 
 		[TestMethod]

@@ -14,8 +14,11 @@ namespace Files.Platform.Abstractions.FileOperations
 		/// <summary>The source or a required directory does not exist.</summary>
 		NotFound,
 
-		/// <summary>The caller lacks permission, or the file system is read-only.</summary>
+		/// <summary>The caller lacks permission.</summary>
 		AccessDenied,
+
+		/// <summary>The drive is mounted read-only, or the system made it read-only after an error.</summary>
+		ReadOnlyDrive,
 
 		/// <summary>The destination has no space left (or the quota is exhausted).</summary>
 		NoSpace,
@@ -28,6 +31,9 @@ namespace Files.Platform.Abstractions.FileOperations
 
 		/// <summary>The item is busy.</summary>
 		InUse,
+
+		/// <summary>The folder is or holds a mounted drive or share, which deleting or moving the folder must not reach into.</summary>
+		MountInside,
 
 		/// <summary>The destination exists and no conflict resolver consented to replace it.</summary>
 		AlreadyExists,
@@ -43,5 +49,14 @@ namespace Files.Platform.Abstractions.FileOperations
 
 		/// <summary>FIFOs, sockets and device files are never copied.</summary>
 		UnsupportedFileType,
+
+		/// <summary>The drive or server cannot store symbolic links.</summary>
+		LinksNotSupported,
+
+		/// <summary>The file system of the destination cannot hold a file of this size, such as 4 GB on FAT32.</summary>
+		FileTooLarge,
+
+		/// <summary>The drive or server is gone, does not answer or reports errors.</summary>
+		DriveUnavailable,
 	}
 }

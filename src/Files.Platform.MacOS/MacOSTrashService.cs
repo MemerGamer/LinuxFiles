@@ -34,6 +34,7 @@ namespace Files.Platform.MacOS
 		private readonly string _indexFile;
 		private readonly MacOSTrashChangeNotifier _watcher;
 		private readonly object _indexGate = new();
+		private readonly Func<string, string?> _findMountInside;
 
 		/// <summary>
 		/// Initializes a service for the current user.
@@ -49,7 +50,14 @@ namespace Files.Platform.MacOS
 		/// Initializes a service with an explicit home and app data layout.
 		/// </summary>
 		public MacOSTrashService(string home, IAppDataPaths paths)
+			: this(home, paths, folder => MountTable.Load().FindInside(FileSystemEntry.CanonicalizeEntry(folder)))
 		{
+		}
+
+		/// <param name="findMountInside">Finds a drive that is mounted in a folder, or null when there is none.</param>
+		internal MacOSTrashService(string home, IAppDataPaths paths, Func<string, string?> findMountInside)
+		{
+			_findMountInside = findMountInside;
 			_trashDir = Path.Combine(home, ".Trash");
 			_indexFile = Path.Combine(paths.DataDirectory, "trash-index.tsv");
 			_watcher = new MacOSTrashChangeNotifier(_trashDir);
@@ -66,6 +74,11 @@ namespace Files.Platform.MacOS
 		public bool IsUnderTrash(string? path)
 			=> !string.IsNullOrEmpty(path) &&
 			   (path == _trashDir || path.StartsWith(_trashDir + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+
+		/// <summary>Whether the path is an item of a trash folder: that of the home folder or iCloud Drive, or that of the user on another drive.</summary>
+		private static bool IsItemOfTrash(string path)
+			=> Path.IsPathRooted(path) && path == Path.GetFullPath(path) && Path.GetDirectoryName(path) is { } folder &&
+			   (Path.GetFileName(folder) == ".Trash" || Path.GetFileName(Path.GetDirectoryName(folder)) == ".Trashes");
 
 		/// <inheritdoc/>
 		public bool IsListingRestricted()
@@ -108,6 +121,9 @@ namespace Files.Platform.MacOS
 						continue;
 					}
 
+					// The drive would move into the trash with the folder
+					ThrowIfMountInside(path);
+
 					var deleted = DateTimeOffset.Now;
 					var trashedPath = TrashViaFileManager(path) ?? await TrashViaMoveAsync(path, cancellationToken).ConfigureAwait(false);
 					var isDirectory = Directory.Exists(trashedPath);
@@ -119,7 +135,7 @@ namespace Files.Platform.MacOS
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
-					results.Add(TrashOperationResult.Failure(path, ex.Message));
+					results.Add(Failure(path, ex));
 				}
 			}
 
@@ -195,10 +211,10 @@ namespace Files.Platform.MacOS
 						switch (conflictBehavior)
 						{
 							case TrashRestoreConflictBehavior.Fail:
-								results.Add(TrashOperationResult.Failure(item.TrashedPath, $"'{destination}' already exists."));
+								results.Add(TrashOperationResult.Failure(item.TrashedPath, $"'{destination}' already exists.") with { ErrorKind = Files.Platform.Abstractions.FileOperations.FileOperationErrorKind.AlreadyExists });
 								continue;
 							case TrashRestoreConflictBehavior.Replace:
-								await DeleteAsync(destination, cancellationToken).ConfigureAwait(false);
+								Delete(destination);
 								break;
 							case TrashRestoreConflictBehavior.KeepBoth:
 								destination = UniqueNameAt(destination);
@@ -213,7 +229,7 @@ namespace Files.Platform.MacOS
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
-					results.Add(TrashOperationResult.Failure(item.TrashedPath, ex.Message));
+					results.Add(Failure(item.TrashedPath, ex));
 				}
 			}
 
@@ -221,7 +237,10 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <inheritdoc/>
-		public async Task<IReadOnlyList<TrashOperationResult>> DeletePermanentlyAsync(IEnumerable<TrashItem> items, CancellationToken cancellationToken = default)
+		public Task<IReadOnlyList<TrashOperationResult>> DeletePermanentlyAsync(IEnumerable<TrashItem> items, CancellationToken cancellationToken = default)
+			=> Task.Run(() => DeletePermanently(items, cancellationToken), cancellationToken);
+
+		private IReadOnlyList<TrashOperationResult> DeletePermanently(IEnumerable<TrashItem> items, CancellationToken cancellationToken)
 		{
 			var results = new List<TrashOperationResult>();
 
@@ -230,13 +249,13 @@ namespace Files.Platform.MacOS
 				cancellationToken.ThrowIfCancellationRequested();
 				try
 				{
-					await DeleteAsync(item.TrashedPath, cancellationToken).ConfigureAwait(false);
+					Delete(item.TrashedPath);
 					RemoveIndex(item.TrashedPath);
 					results.Add(TrashOperationResult.Success(item.TrashedPath));
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
-					results.Add(TrashOperationResult.Failure(item.TrashedPath, ex.Message));
+					results.Add(Failure(item.TrashedPath, ex));
 				}
 			}
 
@@ -244,11 +263,16 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <inheritdoc/>
-		public async Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default)
+		public Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default)
+			=> Task.Run(() => Empty(cancellationToken), cancellationToken);
+
+		private IReadOnlyList<TrashOperationResult> Empty(CancellationToken cancellationToken)
 		{
 			var paths = LoadIndex().Select(e => e.TrashedPath)
 				.Concat(EnumerateTrash())
 				.Where(p => Path.GetFileName(p) is not (".DS_Store" or ".localized"))
+				// The index is a file that can be damaged, and only what is in the trash may be deleted
+				.Where(IsItemOfTrash)
 				.Distinct(StringComparer.Ordinal)
 				.ToList();
 
@@ -258,12 +282,12 @@ namespace Files.Platform.MacOS
 				cancellationToken.ThrowIfCancellationRequested();
 				try
 				{
-					await DeleteAsync(entry, cancellationToken).ConfigureAwait(false);
+					Delete(entry);
 					RemoveIndex(entry);
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
-					failures.Add(TrashOperationResult.Failure(entry, ex.Message));
+					failures.Add(Failure(entry, ex));
 				}
 			}
 
@@ -458,7 +482,7 @@ namespace Files.Platform.MacOS
 
 		private static string Decode(string value) => Encoding.UTF8.GetString(Convert.FromBase64String(value));
 
-		private static async Task MoveAsync(string source, string destination, CancellationToken cancellationToken)
+		private async Task MoveAsync(string source, string destination, CancellationToken cancellationToken)
 		{
 			try
 			{
@@ -472,8 +496,9 @@ namespace Files.Platform.MacOS
 				// Cross-device: copy then delete.
 				if (Directory.Exists(source))
 				{
+					ThrowIfMountInside(source);
 					await CopyDirectoryAsync(source, destination, cancellationToken).ConfigureAwait(false);
-					Directory.Delete(source, recursive: true);
+					Delete(source);
 				}
 				else
 				{
@@ -503,13 +528,40 @@ namespace Files.Platform.MacOS
 			}
 		}
 
-		private static Task DeleteAsync(string path, CancellationToken cancellationToken)
+		private static TrashOperationResult Failure(string source, Exception exception)
+			=> TrashOperationResult.Failure(source, exception.Message) with { ErrorKind = FileOperationErrors.Classify(exception) };
+
+		private void ThrowIfMountInside(string path)
 		{
-			if (Directory.Exists(path))
-				Directory.Delete(path, recursive: true);
-			else if (File.Exists(path))
-				File.Delete(path);
-			return Task.CompletedTask;
+			if (FileSystemEntry.GetKind(path) == EntryKind.Directory && _findMountInside(path) is { } mount)
+				throw new MountInsideException(mount);
+		}
+
+		/// <summary>
+		/// Deletes an item for good. A folder in which a drive is mounted is left whole, and what is on the drive is never deleted.
+		/// </summary>
+		private void Delete(string path)
+		{
+			switch (FileSystemEntry.GetKind(path))
+			{
+				case EntryKind.None:
+					return;
+				case EntryKind.Directory:
+					// Opened by its path, because the trash folder around it can only be opened with Full Disk Access
+					using (var folder = DirectoryHandle.OpenChild(PosixNative.AtFdCwd, path, path))
+					{
+						// Looked up after opening: a drive that is mounted here later is not in the opened folder
+						ThrowIfMountInside(path);
+						foreach (var name in folder.ListNames())
+							folder.DeleteEntry(name);
+					}
+
+					Directory.Delete(path);
+					return;
+				default:
+					File.Delete(path);
+					return;
+			}
 		}
 
 		private string UniqueName(string name)

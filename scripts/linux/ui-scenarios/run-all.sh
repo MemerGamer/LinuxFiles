@@ -94,13 +94,23 @@ done
 # Closing the app while files are copied, and emptying the trash
 about+=(
 	[s7a]="close the last tab during a copy and keep working: the copy is completed"
-	[s7b]="close the window during a copy and stop it: the app ends and nothing is left behind"
+	[s7b]="close the window during a copy and stop it: the incomplete folder is named, the app ends and no part of a file is left behind"
 	[s7c]="the session ends during a copy: the app ends and nothing is left behind"
 	[s8a]="empty the trash with an item that cannot be deleted: the others go, a message names it"
 )
 seed+=([s7a]="$dir/seed-slow.sh" [s7b]="$dir/seed-slow.sh" [s7c]="$dir/seed-slow.sh" [s8a]="$dir/seed-trash.sh")
 for name in s7a s7b s7c s8a; do
 	drives[$name]=""
+	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
+done
+# A share that stops answering while the app runs
+about+=(
+	[s10a]="delete a file while a share on another drive hangs: it goes to the trash at once"
+	[s10b]="open a share that hangs, then another folder: that folder can be used"
+	[s10c]="refresh a share that hangs, then open another folder: that folder can be used"
+)
+for name in s10a s10b s10c; do
+	seed[$name]="$dir/seed-frozen.sh"; drives[$name]=""
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi

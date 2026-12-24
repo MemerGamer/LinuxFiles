@@ -72,10 +72,14 @@ namespace Files.App.Services.Desktop
 
 				if (list.Operation == ClipboardOperation.Cut)
 				{
-					await associatedInstance.FilesystemHelpers.MoveItemsAsync(source, destinations, false, true);
-
-					// A cut can be pasted once; the files are gone from the source afterwards
-					await clipboard.ClearAsync();
+					// A cut can be pasted once, also from the clipboard inside the app
+					await CutPaste.MoveAsync(
+						() => associatedInstance.FilesystemHelpers.MoveItemsAsync(source, destinations, false, true),
+						() =>
+						{
+							FileClipboard.Clear();
+							return clipboard.ClearAsync();
+						});
 				}
 				else
 				{

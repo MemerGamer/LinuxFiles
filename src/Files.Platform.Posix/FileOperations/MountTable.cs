@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Files.Platform.Posix.Native;
 
@@ -71,6 +72,11 @@ namespace Files.Platform.Posix.FileOperations
 
 			return true;
 		}
+
+		/// <summary>Returns a mount point that is the canonical path or lies inside it, or null.</summary>
+		public string? FindInside(string canonicalPath)
+			=> (OperatingSystem.IsMacOS() ? DriveInfo.GetDrives().Select(drive => drive.Name) : _mounts.Keys) // macOS has no mount table to read
+				.FirstOrDefault(mountPoint => FileSystemEntry.IsSameOrInside(mountPoint, canonicalPath));
 
 		/// <summary>
 		/// Returns a text that is the same for all paths on one drive. Never touches the drive itself.

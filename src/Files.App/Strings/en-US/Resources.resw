@@ -480,6 +480,15 @@
   <data name="Now" xml:space="preserve">
     <value>Now</value>
   </data>
+  <data name="ErrorDialogNoSpace" xml:space="preserve">
+    <value>There is not enough free space on the drive. Free up some space, then try again.</value>
+  </data>
+  <data name="ErrorDialogFileTooLarge" xml:space="preserve">
+    <value>A file is too large for the drive. Drives formatted as FAT32 cannot store files of 4 GB or more.</value>
+  </data>
+  <data name="ErrorDialogDriveUnavailable" xml:space="preserve">
+    <value>The drive or network location stopped answering or reported an error. Check that it is connected, then try again.</value>
+  </data>
   <data name="ErrorDialogUnsupportedOperation" xml:space="preserve">
     <value>The requested operation is not supported</value>
   </data>
@@ -2381,6 +2390,15 @@
   <data name="CannotCreateShortcutDialogMessage" xml:space="preserve">
     <value>Would you like to create the shortcut on the desktop instead?</value>
   </data>
+  <data name="ErrorDialogMountInside" xml:space="preserve">
+    <value>There is another drive or network location inside this folder, so the folder cannot be moved or deleted. Disconnect it first, then try again.</value>
+  </data>
+  <data name="ErrorDialogReadOnlyDrive" xml:space="preserve">
+    <value>The drive is read-only, so nothing on it can be changed. It may be write-protected, or the system may have locked it after an error.</value>
+  </data>
+  <data name="ErrorDialogLinksNotSupported" xml:space="preserve">
+    <value>Links to other files or folders cannot be stored on this drive or network location. Copy the files that they point to instead.</value>
+  </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>
   </data>
@@ -3988,7 +4006,15 @@
     <value>File operations are still running</value>
   </data>
   <data name="FileOperationsStillRunningText" xml:space="preserve">
-    <value>If you close now, they are stopped. Finished items stay, unfinished ones are cleaned up.</value>
+    <value>If you close now, they are stopped. Finished files stay, and the file being written is removed. A folder that is being copied or moved stays incomplete.</value>
+  </data>
+  <data name="IncompleteFoldersTitle" xml:space="preserve">
+    <value>Not everything was copied or moved</value>
+    <comment>Title of a message about folders whose copy or move was stopped.</comment>
+  </data>
+  <data name="IncompleteFoldersText" xml:space="preserve">
+    <value>The operation was stopped, so these folders are incomplete. The missing files are still in their original place:</value>
+    <comment>Followed by a list of folders whose copy or move was stopped.</comment>
   </data>
   <data name="KeepWorking" xml:space="preserve">
     <value>Keep working</value>
@@ -4030,6 +4056,17 @@
   </data>
   <data name="OpenOnStartupDisabled" xml:space="preserve">
     <value>The option to open Files on Windows Startup is not available due to your system settings or group policy. To re-enable, open the startup page in Task Manager.</value>
+  </data>
+  <data name="FailedToRestoreText" xml:space="preserve">
+    <value>These items could not be restored:</value>
+    <comment>Followed by a list of items of the Trash, and by the reasons if they are known.</comment>
+  </data>
+  <data name="CannotUndoTitle" xml:space="preserve">
+    <value>This cannot be undone</value>
+    <comment>Title of a message after the user chose to undo an operation that replaced items.</comment>
+  </data>
+  <data name="CannotUndoText" xml:space="preserve">
+    <value>The last operation cannot be undone, for example because it replaced existing items. Earlier operations were left as they are.</value>
   </data>
   <data name="FailedToRestore" xml:space="preserve">
     <value>Failed to restore items from the Trash</value>

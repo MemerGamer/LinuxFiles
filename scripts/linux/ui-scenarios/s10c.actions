@@ -1,0 +1,29 @@
+mousemove 110 222 click 1
+sleep 3
+mousemove 700 600 click 1
+sleep 1
+type --delay 120 share
+sleep 1
+key Return
+sleep 3
+shot 01-opened
+run scripts/linux/ui-scenarios/freeze-share.sh stop
+key F5
+sleep 5
+shot 02-refreshing
+mousemove 110 255 click 1
+sleep 4
+shot 03-documents
+mousemove 700 600 click 1
+sleep 1
+type --delay 120 b
+sleep 1
+key F2
+sleep 1
+type --delay 120 renamed
+key Return
+sleep 3
+shot 04-renamed
+run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s10c
+run scripts/linux/ui-scenarios/freeze-share.sh go
+sleep 1

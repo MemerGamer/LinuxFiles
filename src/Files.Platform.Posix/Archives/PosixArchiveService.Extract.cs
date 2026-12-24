@@ -78,7 +78,8 @@ namespace Files.Platform.Posix.Archives
 
 				if (extract)
 				{
-					destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationFolder));
+					// Links the user has in the path are followed, once: one that is put there from now on is refused
+					destination = FileSystemEntry.Canonicalize(destinationFolder);
 					if (destination != "/")
 					{
 						destinationParent = DirectoryHandle.OpenPath(Path.GetDirectoryName(destination)!, create: true);
@@ -226,7 +227,7 @@ namespace Files.Platform.Posix.Archives
 				skipped += state.Skipped;
 
 				ReportProgress(null, force: true);
-				return new ArchiveResult(true, false, processed, skipped, null, destination);
+				return new ArchiveResult(true, false, processed, skipped, null, Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationFolder)));
 			}
 			catch (OperationCanceledException)
 			{

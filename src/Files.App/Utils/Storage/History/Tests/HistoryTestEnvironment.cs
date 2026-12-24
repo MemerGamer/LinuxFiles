@@ -48,13 +48,35 @@ namespace Files.App.Utils.Storage
 		public static bool DeletePermanently { get; set; }
 		public static List<string> LossQuestions { get; } = [];
 
-		public static Task ShowDialogAsync(string title, string message) => Task.CompletedTask;
+		public static List<string> Messages { get; } = [];
+
+		public static Task ShowDialogAsync(string title, string message)
+		{
+			Messages.Add(message);
+			return Task.CompletedTask;
+		}
 
 		public static Task<bool> ConfirmLossAsync(string title, string message, string keepText, string loseText)
 		{
 			LossQuestions.Add(message);
 			return Task.FromResult(DeletePermanently);
 		}
+	}
+
+	internal static class DynamicDialogFactory
+	{
+		public static List<string> IncompleteFolders { get; } = [];
+
+		public static Task ShowFor_IncompleteFolders(IReadOnlyList<string> folders)
+		{
+			IncompleteFolders.AddRange(folders);
+			return Task.CompletedTask;
+		}
+	}
+
+	public sealed class StatusCenterViewModel
+	{
+		public PendingOperations PendingOperations { get; } = new();
 	}
 
 	internal static class LogPathHelper
@@ -84,8 +106,19 @@ namespace Files.App.Utils.Storage
 		public const string TrashUnavailableText = "TrashUnavailableText";
 		public const string TrashUnavailableTitle = "TrashUnavailableTitle";
 		public const string AccessDeniedCreateDialogText = "AccessDeniedCreateDialogText";
+		public const string ErrorDialogDriveUnavailable = "ErrorDialogDriveUnavailable";
+		public const string ErrorDialogFileTooLarge = "ErrorDialogFileTooLarge";
+		public const string ErrorDialogNoSpace = "ErrorDialogNoSpace";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
+		public const string ErrorDialogMountInside = "ErrorDialogMountInside";
+		public const string ErrorDialogLinksNotSupported = "ErrorDialogLinksNotSupported";
+		public const string ErrorDialogReadOnlyDrive = "ErrorDialogReadOnlyDrive";
+		public const string AccessDeniedDeleteDialogText = "AccessDeniedDeleteDialogText";
+		public const string CannotUndoText = "CannotUndoText";
+		public const string CannotUndoTitle = "CannotUndoTitle";
+		public const string FailedToRestore = "FailedToRestore";
+		public const string FailedToRestoreText = "FailedToRestoreText";
 		public const string FileNotFoundDialogText = "FileNotFoundDialogText";
 		public const string FileNotFoundDialogTitle = "FileNotFoundDialogTitle";
 		public const string ItemAlreadyExistsDialogContent = "ItemAlreadyExistsDialogContent";

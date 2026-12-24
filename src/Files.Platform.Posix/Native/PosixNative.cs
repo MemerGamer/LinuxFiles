@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -72,6 +73,7 @@ namespace Files.Platform.Posix.Native
 		private const int ELOOP = 40;
 		private const int ELOOP_MACOS = 62;
 		private const int ENOTDIR = 20;
+		private const int EROFS = 30;
 		private const int MaxEintrAttempts = 4;
 
 		private static readonly bool s_armLayout = RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm;
@@ -181,6 +183,39 @@ namespace Files.Platform.Posix.Native
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
 			{
 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Whether two open folders belong to one mount. Not told from the device number where it can be avoided: ordinary folders that are
+		/// Btrfs subvolumes have one of their own, and a bind mount has none.
+		/// </summary>
+		public static bool IsSameMount(int fdA, int fdB)
+		{
+			if (!TryStat(fdA, out var a) || !TryStat(fdB, out var b))
+				return false;
+
+			if ((a.MountId ?? ReadMountId(fdA)) is { } mountA && (b.MountId ?? ReadMountId(fdB)) is { } mountB)
+				return mountA == mountB;
+
+			return a.DevMajor == b.DevMajor && a.DevMinor == b.DevMinor;
+		}
+
+		/// <summary>The mount id for kernels before 5.8, whose <c>statx</c> does not have it.</summary>
+		internal static ulong? ReadMountId(int fd)
+		{
+			if (s_isMacOS)
+				return null;
+
+			try
+			{
+				const string field = "mnt_id:";
+				var line = File.ReadLines($"/proc/self/fdinfo/{fd}").FirstOrDefault(l => l.StartsWith(field, StringComparison.Ordinal));
+				return ulong.TryParse(line.AsSpan(line is null ? 0 : field.Length).Trim(), out var id) ? id : null;
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				return null;
 			}
 		}
 
@@ -352,7 +387,8 @@ namespace Files.Platform.Posix.Native
 			=> errno switch
 			{
 				ENOENT => new FileNotFoundException("The item does not exist.", path),
-				1 or 13 or 30 => new UnauthorizedAccessException($"Access to '{path}' is denied."),
+				1 or 13 => new UnauthorizedAccessException($"Access to '{path}' is denied."),
+				EROFS => new UnauthorizedAccessException($"The drive of '{path}' is read-only.") { HResult = EROFS },
 				_ => new IOException($"The operation on '{path}' failed with errno {errno}.", errno),
 			};
 
@@ -399,6 +435,14 @@ namespace Files.Platform.Posix.Native
 	}
 
 #if !ELEVATION_HELPER
+	/// <summary>A folder that is to be deleted or moved is or holds a mounted drive. Nothing on that drive was touched.</summary>
+	internal sealed class MountInsideException(string path)
+		: IOException($"'{path}' is on another drive that is mounted there. Unmount it first.");
+
+	/// <summary>The drive or server of a new symbolic link cannot store links.</summary>
+	internal sealed class LinksNotSupportedException(string path)
+		: IOException($"The drive of '{path}' cannot store symbolic links.");
+
 	/// <summary>
 	/// An open directory descriptor that child operations are performed relative to.
 	/// </summary>
@@ -501,7 +545,14 @@ namespace Files.Platform.Posix.Native
 			}
 		}
 
-		/// <summary>Removes a consented restore conflict without following directory links.</summary>
+		/// <summary>Stops deleting or moving at a drive that is mounted in the folder: what is on it does not belong to the folder.</summary>
+		public void ThrowIfOtherMount(DirectoryHandle child)
+		{
+			if (!PosixNative.IsSameMount(_fd, child.Descriptor))
+				throw new MountInsideException(child.Path);
+		}
+
+		/// <summary>Removes an entry with everything in it, without following directory links or entering mounted drives.</summary>
 		public void DeleteEntry(string name)
 		{
 			var displayPath = System.IO.Path.Combine(Path, name);
@@ -511,6 +562,7 @@ namespace Files.Platform.Posix.Native
 				using var child = OpenForRemoval(name, stat, displayPath);
 				if (!child.IsSameEntry(stat))
 					throw new IOException($"'{displayPath}' changed while it was being removed.");
+				ThrowIfOtherMount(child);
 				try
 				{
 					foreach (var childName in child.ListNames())

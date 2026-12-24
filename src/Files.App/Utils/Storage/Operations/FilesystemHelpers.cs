@@ -61,7 +61,7 @@ namespace Files.App.Utils.Storage
 		{
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			if (!IsValidForFilename(source.Name))
 			{
@@ -89,8 +89,9 @@ namespace Files.App.Utils.Storage
 			var returnStatus = ReturnResult.InProgress;
 
 			var paths = source.Select(item => item.Path).ToList();
-			var deleteFromRecycleBin = DeleteConfirmation.IsInTrash(paths, StorageTrashBinService.IsUnderTrashBin);
-			var canBeSentToBin = !paths.Any(StorageTrashBinService.IsUnderTrashBin) && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
+			var (deleteFromRecycleBin, anyInRecycleBin) = await Task.Run(() =>
+				(DeleteConfirmation.IsInTrash(paths, StorageTrashBinService.IsUnderTrashBin), paths.Any(StorageTrashBinService.IsUnderTrashBin)));
+			var canBeSentToBin = !anyInRecycleBin && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
 
 			if (DeleteConfirmation.IsRequired(showDialog, permanently, deleteFromRecycleBin, canBeSentToBin))
 			{
@@ -145,7 +146,7 @@ namespace Files.App.Utils.Storage
 				: StatusCenterHelper.AddCard_Recycle(returnStatus, source);
 
 			banner.ProgressEventSource.ProgressChanged += (s, e)
-				=> returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -199,7 +200,7 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var sw = new Stopwatch();
 			sw.Start();
@@ -336,7 +337,7 @@ namespace Files.App.Utils.Storage
 				destination);
 
 			banner.ProgressEventSource.ProgressChanged += (s, e)
-				=> returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -363,7 +364,7 @@ namespace Files.App.Utils.Storage
 				{
 					foreach (var conflictItem in itemsResult)
 					{
-						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.SourcePath == histSrcItem.Path && Path.GetFileName(conflictItem.SourcePath) != conflictItem.CustomName)
+						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.ConflictResolveOption is not FileNameConflictResolveOptionType.ReplaceExisting && conflictItem.SourcePath == histSrcItem.Path && Path.GetFileName(conflictItem.SourcePath) != conflictItem.CustomName)
 						{
 							var renameHistory = await filesystemOperations.RenameAsync(histDestItem, conflictItem.CustomName, NameCollisionOption.FailIfExists, banner.ProgressEventSource, token);
 							if (renameHistory?.Destination is { Count: > 0 } renameDestinations)
@@ -457,11 +458,8 @@ namespace Files.App.Utils.Storage
 				source,
 				destination);
 
-			banner.ProgressEventSource.ProgressChanged += (s, e) =>
-			{
-				var newStatus = e.Status!.Value.ToStatus();
-				returnStatus = newStatus == ReturnResult.Success || returnStatus < ReturnResult.Failed ? newStatus : returnStatus;
-			};
+			banner.ProgressEventSource.ProgressChanged += (s, e)
+				=> returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			var token = banner.CancellationToken;
 
@@ -491,7 +489,7 @@ namespace Files.App.Utils.Storage
 				{
 					foreach (var conflictItem in itemsResult)
 					{
-						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.SourcePath == histSrcItem.Path)
+						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.ConflictResolveOption is not FileNameConflictResolveOptionType.ReplaceExisting && conflictItem.SourcePath == histSrcItem.Path)
 						{
 							var renameHistory = await filesystemOperations.RenameAsync(histDestItem, conflictItem.CustomName, NameCollisionOption.FailIfExists, banner.ProgressEventSource, token);
 							if (renameHistory?.Destination is { Count: > 0 } renameDestinations)
@@ -573,7 +571,7 @@ namespace Files.App.Utils.Storage
 		{
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			if (!IsValidForFilename(newName))
 			{
@@ -641,7 +639,7 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 			var progress = new Progress<StatusCenterItemProgressModel>();
-			progress.ProgressChanged += (s, e) => returnStatus = returnStatus < ReturnResult.Failed ? e.Status!.Value.ToStatus() : returnStatus;
+			progress.ProgressChanged += (s, e) => returnStatus = OperationStatus.Next(returnStatus, e.Status!.Value);
 
 			source = source.Where(x => !string.IsNullOrEmpty(x.Path));
 

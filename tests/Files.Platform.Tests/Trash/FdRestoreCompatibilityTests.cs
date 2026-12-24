@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -128,7 +129,27 @@ namespace Files.Platform.Tests.Trash
 				Assert.AreEqual("keep", File.ReadAllText(original));
 			else
 				Assert.IsFalse(File.Exists(original));
+			Assert.AreEqual(lateConflict ? FileOperationErrorKind.AlreadyExists : FileOperationErrorKind.AccessDenied, result.ErrorKind);
 			Assert.IsEmpty(Directory.GetFiles(_home, ".files-*"));
+		}
+
+		[TestMethod]
+		public async Task Restore_CrossDevice_DriveThatCannotStoreTheItem_KeepsTrashAndInfo()
+		{
+			var original = WriteFile(_home, "entry", "data");
+			var item = Single(await _service.TrashAsync([original])).Item!;
+			_service.Watcher.Dispose();
+			_service = CreateService(Uid, fileOperationsHooks: new PosixFileOperationsHooks
+			{
+				RenameError = (source, _, _) => source == Path.GetFileName(item.TrashedPath) ? 18 : null,
+				SyncError = _ => 5,
+			});
+
+			var result = Single(await _service.RestoreAsync([item]));
+
+			Assert.AreEqual(FileOperationErrorKind.DriveUnavailable, result.ErrorKind);
+			Assert.AreEqual("data", File.ReadAllText(item.TrashedPath));
+			Assert.IsTrue(File.Exists(item.TrashId));
 		}
 
 		[TestMethod]

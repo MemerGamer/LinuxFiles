@@ -104,6 +104,9 @@ namespace Files.App.Utils.Storage
 				case FileOperationType.Delete: // Opposite: No opposite for pernament deletion
 					returnStatus = ReturnResult.Success;
 					break;
+				case FileOperationType.Irreversible: // Stays the current operation, so that undo never reaches an older one
+					await DialogDisplayHelper.ShowDialogAsync(Strings.CannotUndoTitle.GetLocalizedResource(), Strings.CannotUndoText.GetLocalizedResource());
+					return ReturnResult.Cancelled;
 			}
 
 			return progress.Status ?? returnStatus;
@@ -215,10 +218,17 @@ namespace Files.App.Utils.Storage
 
 		private static void UpdateHistory(IStorageHistory history, IStorageHistory? replayed, bool reverse)
 		{
-			if (replayed?.Destination is not null)
-				history.Modify(new StorageHistory(history.OperationType,
-					reverse ? replayed.Destination : replayed.Source,
-					reverse ? replayed.Source : replayed.Destination));
+			if (replayed?.Destination is null)
+				return;
+
+			// Redo replaced something, so it cannot be undone again. An undo that did can still be redone
+			var irreversible = replayed.OperationType is FileOperationType.Irreversible;
+			if (irreversible && reverse && replayed.Source.Count == 0)
+				return;
+
+			history.Modify(new StorageHistory(irreversible && !reverse ? FileOperationType.Irreversible : history.OperationType,
+				reverse ? replayed.Destination : replayed.Source,
+				reverse ? replayed.Source : replayed.Destination));
 		}
 
 		private sealed class HistoryProgress : IProgress<StatusCenterItemProgressModel>

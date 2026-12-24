@@ -70,6 +70,15 @@ jobs:
     - name: Build Files.App (Uno macOS desktop head)
       run: dotnet build src/Files.App/Files.App.csproj -c Release -f net10.0-desktop -p:FilesDesktopOS=macOS
 
+    # MacOSTrashServiceTests: a trashed folder with a drive mounted in it.
+    - name: Mount a drive for the trash tests
+      run: |
+        mounted="$RUNNER_TEMP/mounted"
+        mkdir -p "$mounted/mac/.Trash/sub/drive"
+        hdiutil create -size 20m -fs HFS+ -volname files-test "$RUNNER_TEMP/drive.dmg"
+        hdiutil attach -nobrowse -mountpoint "$mounted/mac/.Trash/sub/drive" "$RUNNER_TEMP/drive.dmg"
+        echo "FILES_TEST_MOUNTED_DIR=$mounted" >> "$GITHUB_ENV"
+
     # Only the macOS classes plus the pure binary-plist (Finder tag) parser run here; the
     # Linux-specific tests of the same project cannot pass on macOS.
     - name: Build and test macOS platform tests

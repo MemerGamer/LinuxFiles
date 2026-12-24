@@ -1,0 +1,4 @@
+# A share that does not answer is opened, then another folder: that folder can be used while the share still hangs. $1 is the sandbox home.
+out="$(dirname "$1")"; cat "$out/listing.txt"
+grep -q "Documents/renamed" "$out/listing.txt" || echo "FAIL: b.txt could not be renamed"
+exit 0

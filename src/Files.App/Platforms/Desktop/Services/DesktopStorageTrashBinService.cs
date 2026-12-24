@@ -45,7 +45,7 @@ namespace Files.App.Services.Desktop
 
 		public bool IsUnderTrashBin(string? path) => _trash.IsUnderTrash(path);
 
-		public Task<bool> CanGoTrashBin(string? path) => Task.FromResult(_trash.IsSupported(path));
+		public Task<bool> CanGoTrashBin(string? path) => Task.Run(() => _trash.IsSupported(path));
 
 		public async Task<IReadOnlyList<string>> EmptyTrashBinAsync(CancellationToken cancellationToken)
 		{
@@ -56,7 +56,7 @@ namespace Files.App.Services.Desktop
 			return failures.Select(failure => failure.Item?.Name ?? SystemIO.Path.GetFileName(failure.Source)).ToList();
 		}
 
-		public async Task<bool> RestoreAllTrashesAsync()
+		public async Task<string?> RestoreAllTrashesAsync()
 		{
 			using var operation = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.Begin();
 
@@ -68,13 +68,19 @@ namespace Files.App.Services.Desktop
 			}
 			catch (OperationCanceledException)
 			{
-				return false;
+				return string.Empty;
 			}
 
 			var warned = results.Where(r => r.Succeeded && !string.IsNullOrEmpty(r.ErrorMessage)).ToList();
 			if (warned.Count > 0)
 				StatusCenterHelper.AddCard_RestoreWarning(warned.Select(r => r.ResultPath ?? r.Item?.OriginalPath).OfType<string>());
-			return results.All(r => r.Succeeded);
+
+			var failures = results.Where(r => !r.Succeeded).ToList();
+			if (failures.Count > 0)
+				return FileOperationErrorText.ForRestore(failures, items);
+
+			// It also stops without an exception, after the first item
+			return results.Count < items.Count ? string.Empty : null;
 		}
 	}
 }

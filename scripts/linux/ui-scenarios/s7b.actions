@@ -22,5 +22,9 @@ key Tab
 sleep 0.5
 shot 04-stop-focused
 key space
+sleep 4
+shot 05-incomplete
+run scripts/linux/ui-scenarios/app-state.sh /tmp/lf-ui/s7b/state-told.txt
+key Return
 sleep 5
 run scripts/linux/ui-scenarios/app-state.sh /tmp/lf-ui/s7b/state.txt

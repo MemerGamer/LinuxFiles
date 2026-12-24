@@ -14,6 +14,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate a rename failure, or null to invoke libc. Names are fd-relative.</summary>
 		public Func<string, string, bool, int?>? RenameError { get; init; }
 
+		/// <summary>Overrides the search for a drive mounted in a folder that is to be deleted or moved item by item; null means there is none.</summary>
+		public Func<string, string?>? MountInside { get; init; }
+
 		internal ConcurrentDictionary<ulong, long> UnsupportedRenameMounts { get; } = new();
 
 		/// <summary>Overrides the mount identity used by the rename compatibility cache; null disables caching.</summary>
@@ -34,8 +37,14 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate a failure reported when the finished copy is closed, or null. Receives the source path.</summary>
 		public Func<string, int?>? CloseError { get; init; }
 
+		/// <summary>Returns an errno to simulate that the drive could not store a published item for good, or null. Receives the destination path.</summary>
+		public Func<string, int?>? SyncError { get; init; }
+
 		/// <summary>Returns true to simulate that the group or access list of a moved item could not be carried over. Receives the source path.</summary>
 		public Func<string, bool>? AccessCopyFails { get; init; }
+
+		/// <summary>Returns an errno to simulate that a symbolic link cannot be created, or null to invoke libc. Receives the destination path.</summary>
+		public Func<string, int?>? SymlinkError { get; init; }
 
 		/// <summary>Overrides the owner of an image that is about to be replaced by a turned one.</summary>
 		public Func<uint>? SourceOwner { get; init; }

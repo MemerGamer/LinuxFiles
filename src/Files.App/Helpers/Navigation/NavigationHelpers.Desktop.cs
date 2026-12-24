@@ -57,7 +57,14 @@ namespace Files.App.Helpers
 		{
 			try
 			{
-				if (Directory.Exists(path))
+				// A share whose server is gone can take minutes to answer: the window stays usable, and it does not jump there afterwards
+				var openedFrom = associatedInstance.ShellViewModel?.WorkingDirectory;
+				var asked = Environment.TickCount64;
+				var isFolder = await Task.Run(() => Directory.Exists(path));
+				if (Environment.TickCount64 - asked > 1000 && associatedInstance.ShellViewModel?.WorkingDirectory != openedFrom)
+					return true;
+
+				if (isFolder)
 				{
 					var foldersSettings = Ioc.Default.GetRequiredService<IUserSettingsService>().FoldersSettingsService;
 					await OpenPath(forceOpenInNewTab, foldersSettings.OpenFoldersInNewTab, path, associatedInstance, selectItems);
@@ -72,7 +79,7 @@ namespace Files.App.Helpers
 				}
 
 				var archiveService = Ioc.Default.GetRequiredService<IArchiveService>();
-				var isArchiveRoot = !openViaApplicationPicker && File.Exists(path) && archiveService.IsArchiveFileName(path);
+				var isArchiveRoot = !openViaApplicationPicker && await Task.Run(() => File.Exists(path)) && archiveService.IsArchiveFileName(path);
 				using var archiveOpenLease = isArchiveRoot ? archiveOpenGate.TryEnter($"{RuntimeHelpers.GetHashCode(associatedInstance)}:{path}") : null;
 				if (isArchiveRoot && archiveOpenLease is null)
 					return true;
@@ -116,7 +123,7 @@ namespace Files.App.Helpers
 					return openedMember;
 				}
 
-				if (!File.Exists(path))
+				if (!await Task.Run(() => File.Exists(path)))
 				{
 					await DialogDisplayHelper.ShowDialogAsync(Strings.FileNotFoundDialogTitle.GetLocalizedResource(), Strings.FileNotFoundDialogText.GetLocalizedResource());
 					associatedInstance.ToolbarViewModel.CanRefresh = false;

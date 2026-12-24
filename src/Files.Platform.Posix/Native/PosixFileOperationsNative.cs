@@ -193,18 +193,27 @@ namespace Files.Platform.Posix.Native
 		public static void SymlinkAt(string target, int dirfd, string name, string displayPath)
 		{
 			if (symlinkat(target, dirfd, name) != 0)
-				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+				throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		// FAT and exFAT answer EPERM, shares and servers one of the others; a missing permission is EACCES
+		private static Exception CreateLinkException(int errno, string displayPath)
+			=> errno == 1 || (s_isMacOS ? errno is 45 or 78 or 102 : errno is 38 or 95) // ENOTSUP, ENOSYS, EOPNOTSUPP
+				? new LinksNotSupportedException(displayPath)
+				: CreateException(errno, displayPath);
+
 		/// <summary>Creates a link with exactly the given target bytes (without the terminating NUL).</summary>
-		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath)
+		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath, int? injectedError = null)
 		{
+			if (injectedError is { } injected)
+				throw CreateLinkException(injected, displayPath);
+
 			var terminated = new byte[target.Length + 1];
 			target.CopyTo(terminated);
 			fixed (byte* pointer = terminated)
 			{
 				if (symlinkat(pointer, dirfd, name) != 0)
-					throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+					throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
 			}
 		}
 
@@ -222,6 +231,79 @@ namespace Files.Platform.Posix.Native
 
 			// The descriptor is gone after EINTR as well
 			if (errno is not (0 or EINTR))
+				throw CreateException(errno, displayPath);
+		}
+
+		/// <summary>
+		/// Waits until the drive has stored an item that was just given its name: its content and properties, and the entry in its folder.
+		/// Without the second step a power cut or an unplugged drive can leave the old name, and on FAT an empty file or nothing at all.
+		/// </summary>
+		public static void SyncEntryAt(int dirfd, string name, string displayPath, int? injectedError = null)
+		{
+			// A link has no content of its own, and a file without read permission cannot be opened: for both the folder has to do
+			var fd = OpenAt(dirfd, name, NonBlockingFlags | ONofollow, out var errno);
+			if (fd >= 0)
+				SyncAndClose(fd, displayPath, injectedError);
+			else if (!IsNotFollowedError(errno) && errno is not (1 or 13)) // EPERM / EACCES
+				throw CreateException(errno, displayPath);
+
+			fd = OpenAt(dirfd, ".", ReadOnlyFlags | ODirectory, out errno);
+			if (fd >= 0)
+				SyncAndClose(fd, displayPath, injectedError);
+			else if (errno is not (1 or 13)) // A folder that may be written to but not listed
+				throw CreateException(errno, displayPath);
+		}
+
+		/// <summary>
+		/// Stores the entries of a folder and of the folders above it on the same drive, as far as they can be opened. FAT does not do
+		/// that along with an item, so an item in a folder that was only just created would be lost together with the folder.
+		/// </summary>
+		public static void SyncFolderAndParents(int dirfd)
+		{
+			var fd = OpenAt(dirfd, ".", ReadOnlyFlags | ODirectory, out _);
+			while (fd >= 0 && TryStat(fd, out var current))
+			{
+				_ = fsync(fd);
+				var parent = OpenAt(fd, "..", ReadOnlyFlags | ODirectory, out _);
+				close(fd);
+				fd = parent;
+				if (fd >= 0 && (!TryStat(fd, out var above) || SameEntry(current, above) || above.DevMajor != current.DevMajor || above.DevMinor != current.DevMinor))
+					break;
+			}
+			if (fd >= 0)
+				close(fd);
+		}
+
+		private static void SyncAndClose(int fd, string displayPath, int? injectedError)
+		{
+			int errno;
+			do
+			{
+				errno = fsync(fd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+			}
+			while (errno == EINTR);
+			close(fd);
+			errno = injectedError ?? errno;
+
+			// Some network file systems cannot do this for folders. A drive that became read-only (EROFS) did lose something.
+			if (errno is not (0 or EINVAL or ENOSYS or EOPNOTSUPP) && !(s_isMacOS && errno is (45 or 78 or 102)))
+				throw CreateException(errno, displayPath);
+		}
+
+		/// <summary>Waits until everything written to the file system of an open directory is stored (Linux only).</summary>
+		public static void SyncFileSystem(int dirfd, string displayPath, int? injectedError = null)
+		{
+			var fd = OpenAt(dirfd, ".", ReadOnlyFlags | ODirectory, out var errno);
+			if (fd < 0)
+				throw CreateException(errno, displayPath);
+			do
+			{
+				errno = syncfs(fd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+			}
+			while (errno == EINTR);
+			close(fd);
+			errno = injectedError ?? errno;
+			if (errno is not (0 or EINVAL or ENOSYS or EOPNOTSUPP))
 				throw CreateException(errno, displayPath);
 		}
 
@@ -282,6 +364,11 @@ namespace Files.Platform.Posix.Native
 			}
 			catch (UnauthorizedAccessException) when (TryStat(fd, out var created) && created.OwnerUserId != EffectiveUserId())
 			{
+				_ = SetModifiedTime(fd, stat);
+			}
+			catch (IOException ex) when (ex.HResult is EINVAL or ENOSYS or EOPNOTSUPP)
+			{
+				// Shares opened through GVfs keep no permissions
 				_ = SetModifiedTime(fd, stat);
 			}
 		}
@@ -356,6 +443,12 @@ namespace Files.Platform.Posix.Native
 				return -1;
 			}
 		}
+
+		[LibraryImport("libc", EntryPoint = "fsync", SetLastError = true)]
+		private static partial int fsync(int fd);
+
+		[LibraryImport("libc", EntryPoint = "syncfs", SetLastError = true)]
+		private static partial int syncfs(int fd);
 
 		[LibraryImport("libc", SetLastError = true)]
 		private static partial int ioctl(int fd, ulong request, int arg);

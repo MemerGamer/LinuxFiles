@@ -4,6 +4,7 @@
 // The Linux platform tests only run on Linux.
 #pragma warning disable CA1416
 
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
 using Files.Platform.Linux.Native;
@@ -98,6 +99,20 @@ namespace Files.Platform.Tests.Trash
 		{
 			Assert.HasCount(1, results);
 			return results[0];
+		}
+
+		[TestMethod]
+		public async Task Trash_FolderThatHoldsTheTrash_IsRefusedWithoutAWrongReason()
+		{
+			var folder = Path.Combine(_home, ".local");
+			WriteFile(folder, "a.txt");
+
+			var result = Single(await _service.TrashAsync([folder]));
+
+			// The system calls it an invalid name (EINVAL)
+			Assert.AreEqual(FileOperationErrorKind.InvalidDestination, result.ErrorKind, result.ErrorMessage);
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "a.txt")));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Path.Combine(HomeTrash, "info")));
 		}
 
 		[TestMethod]
@@ -270,7 +285,7 @@ namespace Files.Platform.Tests.Trash
 
 			var result = Single(await _service.RestoreAsync(await _service.ListAsync(), TrashRestoreConflictBehavior.Fail));
 
-			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual(FileOperationErrorKind.AlreadyExists, result.ErrorKind);
 			Assert.AreEqual("new", File.ReadAllText(file));
 			Assert.HasCount(1, await _service.ListAsync());
 		}
@@ -442,6 +457,60 @@ namespace Files.Platform.Tests.Trash
 			cts.Cancel();
 
 			await Assert.ThrowsAsync<OperationCanceledException>(() => _service.TrashAsync([WriteFile(_home, "a.txt")], cts.Token));
+		}
+
+		[TestMethod]
+		public async Task DriveThatDoesNotAnswer_DoesNotBlockTheTrashOfOtherDrives()
+		{
+			var atHome = Single(await _service.TrashAsync([WriteFile(_home, "home.txt")])).Item!;
+			Single(await _service.TrashAsync([WriteFile(_usb, "usb.txt")]));
+			var folder = Directory.CreateDirectory(Path.Combine(_home, "docs")).FullName;
+			using var answer = new ManualResetEventSlim();
+			var patience = TimeSpan.FromSeconds(20);
+			_inspector.AfterInspect = path =>
+			{
+				if (path.StartsWith(_usb, StringComparison.Ordinal))
+					answer.Wait();
+			};
+
+			try
+			{
+				Assert.IsFalse(await Task.Run(() => _service.IsUnderTrash(folder)).WaitAsync(patience));
+				Assert.IsTrue(await Task.Run(() => _service.IsUnderTrash(atHome.TrashedPath)).WaitAsync(patience));
+				Assert.IsTrue(await _service.HasItemsAsync().WaitAsync(patience));
+				Assert.AreEqual(atHome.TrashedPath, Assert.ContainsSingle(await _service.ListAsync().WaitAsync(patience)).TrashedPath);
+
+				// The trash of that drive was not emptied, and the user has to know
+				var failure = Assert.ContainsSingle(await _service.EmptyAsync().WaitAsync(patience));
+				Assert.AreEqual(_usb, failure.Source);
+				Assert.IsFalse(File.Exists(atHome.TrashedPath));
+			}
+			finally
+			{
+				answer.Set();
+			}
+		}
+
+		[TestMethod]
+		public async Task DriveThatAnswersLate_ItemInItsTrashIsRecognised()
+		{
+			var item = Single(await _service.TrashAsync([WriteFile(_usb, "usb.txt")])).Item!;
+			using var answer = new ManualResetEventSlim();
+			_inspector.AfterInspect = path =>
+			{
+				if (path.StartsWith(_usb, StringComparison.Ordinal))
+					answer.Wait();
+			};
+
+			// A second is the limit where nothing depends on the answer
+			var trashing = _service.TrashAsync([item.TrashedPath]);
+			var deleting = _service.DeletePermanentlyAsync([item with { TrashedPath = item.TrashedPath + "-other" }]);
+			await Task.Delay(1500);
+			answer.Set();
+
+			Assert.IsFalse(Single(await trashing).Succeeded);
+			Assert.IsTrue(Single(await deleting).Succeeded);
+			Assert.AreEqual(item.TrashedPath, Assert.ContainsSingle(await _service.ListAsync()).TrashedPath);
 		}
 
 		[TestMethod]
@@ -688,6 +757,22 @@ namespace Files.Platform.Tests.Trash
 				AfterInspect?.Invoke(path);
 				return true;
 			}
+		}
+
+		[TestMethod]
+		public async Task TrashAsync_FolderWithAMountedDrive_IsRefused()
+		{
+			// _usb is a mount in "mnt"
+			var folder = Path.GetDirectoryName(_usb)!;
+			var neighbour = folder + "-other";
+			Directory.CreateDirectory(neighbour);
+
+			var results = await _service.TrashAsync([folder, _usb, neighbour]);
+
+			Assert.IsTrue(results.Take(2).All(result => !result.Succeeded && !result.TrashUnavailable && result.ErrorKind == FileOperationErrorKind.MountInside));
+			Assert.IsTrue(Directory.Exists(_usb));
+			Assert.IsTrue(results[2].Succeeded, results[2].ErrorMessage);
+			Assert.HasCount(1, await _service.ListAsync());
 		}
 
 		private sealed class FakeMountResolver : IMountResolver

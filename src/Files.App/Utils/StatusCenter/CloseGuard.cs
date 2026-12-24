@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,10 +28,12 @@ namespace Files.App.Utils.StatusCenter
 	/// cancelled when the question has become pointless because the operations have ended; the question then has to go away.
 	/// </param>
 	/// <param name="patience">How long the operations may take to stop before a further request to close asks <see cref="CloseQuestion.StopWaiting"/>.</param>
-	public sealed class CloseGuard(PendingOperations operations, Func<CloseQuestion, CancellationToken, Task<bool>> ask, TimeSpan patience, TimeProvider? timeProvider = null)
+	/// <param name="tellIncomplete">Tells the user which folders the stopped operations left incomplete, before the app closes.</param>
+	public sealed class CloseGuard(PendingOperations operations, Func<CloseQuestion, CancellationToken, Task<bool>> ask, TimeSpan patience, TimeProvider? timeProvider = null, Func<IReadOnlyList<string>, Task>? tellIncomplete = null)
 	{
 		private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
 		private bool isAsking;
+		private bool isTelling;
 		private bool mayClose;
 		private long? stoppingSince;
 
@@ -40,6 +43,10 @@ namespace Files.App.Utils.StatusCenter
 		/// </summary>
 		public bool CanClose(Action close)
 		{
+			// Closing again is an answer to the message about incomplete folders
+			if (isTelling)
+				mayClose = true;
+
 			if (mayClose || !operations.Any)
 				return true;
 
@@ -83,9 +90,27 @@ namespace Files.App.Utils.StatusCenter
 				stoppingSince = time.GetTimestamp();
 				operations.StopAll();
 				await operations.WaitAsync();
+				await TellIncompleteAsync();
 			}
 
 			Close(close);
+		}
+
+		private async Task TellIncompleteAsync()
+		{
+			var folders = operations.TakeIncompleteFolders();
+			if (folders.Count == 0 || mayClose || tellIncomplete is null)
+				return;
+
+			isTelling = true;
+			try
+			{
+				await tellIncomplete(folders);
+			}
+			finally
+			{
+				isTelling = false;
+			}
 		}
 
 		private async Task AskToStopWaitingAsync(Action close)

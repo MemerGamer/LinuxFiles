@@ -36,6 +36,12 @@ namespace Files.App.Storage.Storables
 			if (string.IsNullOrEmpty(path))
 				return StorableResult.NotMine;
 
+			// Routes look at the file system, and a share whose server is gone can take minutes to answer. The caller can be the UI thread.
+			return await Task.Run(() => TryRoutesAsync(path, cancellationToken), cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+		}
+
+		private async Task<StorableResult> TryRoutesAsync(string path, CancellationToken cancellationToken)
+		{
 			foreach (var route in _routes)
 			{
 				var result = await route.TryGetAsync(path, cancellationToken).ConfigureAwait(false);

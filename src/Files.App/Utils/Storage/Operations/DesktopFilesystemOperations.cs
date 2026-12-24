@@ -73,27 +73,37 @@ namespace Files.App.Utils.Storage
 				_ => FileSystemStatusCode.Generic,
 			};
 
-		private static async Task ShowErrorAsync(FileOperationErrorKind? kind, string? path = null)
+		private static async Task ShowErrorAsync(FileOperationErrorKind? kind, string? path = null, bool deleting = false)
 		{
-			switch (kind)
+			if (FileOperationErrorText.Get(kind) is not { } text)
 			{
-				case FileOperationErrorKind.NotFound:
-					await DialogDisplayHelper.ShowDialogAsync(Strings.FileNotFoundDialogTitle.GetLocalizedResource(), Strings.FileNotFoundDialogText.GetLocalizedResource());
-					break;
-				case FileOperationErrorKind.AlreadyExists:
-					await DialogDisplayHelper.ShowDialogAsync(Strings.ItemAlreadyExistsDialogTitle.GetLocalizedResource(), Strings.ItemAlreadyExistsDialogContent.GetLocalizedResource());
-					break;
-				case FileOperationErrorKind.AccessDenied:
-					await DialogDisplayHelper.ShowDialogAsync(Strings.AccessDenied.GetLocalizedResource(), Strings.AccessDeniedCreateDialogText.GetLocalizedResource());
-					break;
-				case FileOperationErrorKind.InvalidName:
-				case FileOperationErrorKind.NameTooLong:
-					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogNameNotAllowed.GetLocalizedResource());
-					break;
-				default:
-					App.Logger.LogWarning("File operation failed ({Kind}) for {Path}", kind, LogPathHelper.RedactPath(path ?? string.Empty));
-					break;
+				App.Logger.LogWarning("File operation failed ({Kind}) for {Path}", kind, LogPathHelper.RedactPath(path ?? string.Empty));
+				return;
 			}
+
+			var title = kind switch
+			{
+				FileOperationErrorKind.NotFound => Strings.FileNotFoundDialogTitle.GetLocalizedResource(),
+				FileOperationErrorKind.AlreadyExists => Strings.ItemAlreadyExistsDialogTitle.GetLocalizedResource(),
+				FileOperationErrorKind.AccessDenied => Strings.AccessDenied.GetLocalizedResource(),
+				_ => Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(),
+			};
+			if (kind is FileOperationErrorKind.AccessDenied)
+				text = deleting ? Strings.AccessDeniedDeleteDialogText.GetLocalizedResource() : Strings.AccessDeniedCreateDialogText.GetLocalizedResource();
+			await DialogDisplayHelper.ShowDialogAsync(title, text);
+		}
+
+		private static Task ShowRestoreFailedAsync(IReadOnlyList<TrashOperationResult> failures, IEnumerable<TrashItem> items)
+			=> DialogDisplayHelper.ShowDialogAsync(Strings.FailedToRestore.GetLocalizedResource(), FileOperationErrorText.ForRestore(failures, items));
+
+		private static async Task ShowIncompleteFoldersAsync(IReadOnlyList<string> folders)
+		{
+			// While the app closes, they are named together when all operations have stopped
+			var operations = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations;
+			if (operations.IsStopping)
+				operations.AddIncompleteFolders(folders);
+			else
+				await DynamicDialogFactory.ShowFor_IncompleteFolders(folders);
 		}
 
 		// The trash does not take these items, usually folders on another file system. Keeping them is the default.
@@ -268,6 +278,9 @@ namespace Files.App.Utils.Storage
 			var overwritten = false;
 			FileOperationItemResult? firstFailure = null;
 			var cancelled = false;
+			var incomplete = new List<string>();
+			var restoreFailures = new List<TrashOperationResult>();
+			var trashed = new Dictionary<string, TrashItem>(StringComparer.Ordinal);
 			long baseItems = 0, baseBytes = 0;
 
 			// Items leaving the trash also lose their .trashinfo, which a plain move would leave behind
@@ -284,10 +297,10 @@ namespace Files.App.Utils.Storage
 					return inTrash;
 				}
 
-				var leaving = entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList();
+				var leaving = await Task.Run(() => entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList());
 				if (leaving.Count > 0)
 				{
-					var trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);
+					trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);
 					foreach (var entry in leaving)
 					{
 						// Something inside a trashed folder has no .trashinfo of its own and is moved as usual
@@ -334,10 +347,7 @@ namespace Files.App.Utils.Storage
 						else
 						{
 							App.Logger.LogWarning("Moving an item out of the trash failed: {Message}", result.ErrorMessage);
-							FileOperationErrorKind? kind = behavior is TrashRestoreConflictBehavior.Fail && Path.Exists(entry.Dest)
-								? FileOperationErrorKind.AlreadyExists
-								: null;
-							firstFailure ??= new FileOperationItemResult(entry.Src.Path, FileOperationStatus.Failed, ErrorKind: kind, ErrorMessage: result.ErrorMessage);
+							restoreFailures.Add(result);
 						}
 
 						fsProgress.AddProcessedItemsCount(1);
@@ -373,9 +383,17 @@ namespace Files.App.Utils.Storage
 					if (entry.Src is null)
 						continue;
 
+					// Also when the item failed or was cancelled after that
+					overwritten |= result.ReplacedFiles;
+
 					if (result.Status == FileOperationStatus.Cancelled)
 					{
 						cancelled = true;
+						if (result.ResultPath is not null)
+						{
+							incomplete.Add(result.ResultPath);
+							overwritten |= entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting;
+						}
 						continue;
 					}
 
@@ -383,6 +401,10 @@ namespace Files.App.Utils.Storage
 					{
 						if (result.Status == FileOperationStatus.Failed)
 							firstFailure ??= result;
+						// An error inside the folder: files next to it may already have been replaced
+						overwritten |= entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting &&
+							result.ErrorKind is not FileOperationErrorKind.MountInside && result.ErrorPath is { } inside &&
+							inside != entry.Src.Path && inside != entry.Dest;
 						continue;
 					}
 
@@ -402,22 +424,28 @@ namespace Files.App.Utils.Storage
 			if (cancelled || cancellationToken.IsCancellationRequested)
 			{
 				fsProgress.ReportStatus(FileSystemStatusCode.Generic);
+				if (incomplete.Count > 0)
+					await ShowIncompleteFoldersAsync(incomplete);
 			}
-			else if (firstFailure is not null)
+			else if (firstFailure is not null || restoreFailures.Count > 0)
 			{
-				fsProgress.ReportStatus(ToStatusCode(firstFailure.ErrorKind));
-				await ShowErrorAsync(firstFailure.ErrorKind, firstFailure.ErrorPath ?? firstFailure.Source);
+				fsProgress.ReportStatus(ToStatusCode(firstFailure?.ErrorKind ?? restoreFailures[0].ErrorKind));
+				if (restoreFailures.Count > 0)
+					await ShowRestoreFailedAsync(restoreFailures, trashed.Values);
+				if (firstFailure is not null)
+					await ShowErrorAsync(firstFailure.ErrorKind, firstFailure.ErrorPath ?? firstFailure.Source);
 			}
 			else
 			{
 				fsProgress.ReportStatus(FileSystemStatusCode.Success);
 			}
 
-			if (doneSources.Count == 0 || overwritten)
-				return null; // Cannot undo overwrite operation
+			// What was replaced cannot be brought back. Undoing a restore puts the items back into the trash with fresh metadata; a mix
+			// cannot be undone in one step
+			if (overwritten || (restored > 0 && restored != doneSources.Count))
+				return new StorageHistory(FileOperationType.Irreversible, doneSources, doneDestinations);
 
-			// Undoing a restore puts the items back into the trash with fresh metadata; a mix cannot be undone in one step
-			if (restored > 0 && restored != doneSources.Count)
+			if (doneSources.Count == 0)
 				return null;
 
 			var type = restored > 0 ? FileOperationType.Restore : move ? FileOperationType.Move : FileOperationType.Copy;
@@ -436,8 +464,8 @@ namespace Files.App.Utils.Storage
 
 			var distinct = source.Where(s => !string.IsNullOrWhiteSpace(s.Path)).DistinctBy(s => s.Path).ToList();
 			var paths = distinct.Select(s => s.Path).ToList();
-			permanently |= DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash);
-			var trashedPaths = permanently ? paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal) : [];
+			permanently |= await Task.Run(() => DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash));
+			var trashedPaths = permanently ? await Task.Run(() => paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal)) : [];
 			paths.RemoveAll(trashedPaths.Contains);
 
 			var succeeded = new List<(IStorageItemWithPath Src, string? ResultPath)>();
@@ -460,9 +488,14 @@ namespace Files.App.Utils.Storage
 					{
 						App.Logger.LogWarning("Trash failed: {Message}", result.ErrorMessage);
 						if (result.TrashUnavailable)
+						{
 							refusedByTrash.Add(result.Source);
+						}
 						else
+						{
 							failed = true;
+							failureKind ??= result.ErrorKind;
+						}
 					}
 				}
 			}
@@ -481,6 +514,9 @@ namespace Files.App.Utils.Storage
 			if (trashedPaths.Count > 0)
 			{
 				var trashItems = (await _trash.ListAsync()).Where(i => trashedPaths.Contains(i.TrashedPath)).ToList();
+				// The list leaves out drives that do not answer, and items without information of their own
+				if (trashItems.Count < trashedPaths.Count)
+					failed = true;
 				foreach (var result in await RunCancellableAsync(() => _trash.DeletePermanentlyAsync(trashItems, cancellationToken)))
 				{
 					var src = distinct.FirstOrDefault(s => s.Path == result.Source || s.Path == result.Item?.TrashedPath);
@@ -490,7 +526,10 @@ namespace Files.App.Utils.Storage
 						succeeded.Add((src, null));
 					}
 					else if (!result.Succeeded)
+					{
 						failed = true;
+						failureKind ??= result.ErrorKind;
+					}
 				}
 			}
 
@@ -521,7 +560,7 @@ namespace Files.App.Utils.Storage
 			if (failed)
 			{
 				fsProgress.ReportStatus(ToStatusCode(failureKind));
-				await ShowErrorAsync(failureKind);
+				await ShowErrorAsync(failureKind, deleting: true);
 			}
 			else
 			{
@@ -568,10 +607,8 @@ namespace Files.App.Utils.Storage
 
 			fsProgress.ReportStatus(FileSystemStatusCode.Success);
 
-			if (collision == NameCollisionOption.ReplaceExisting)
-				return null; // Cannot undo overwrite operation
-
-			return new StorageHistory(FileOperationType.Rename, source, FromResult(result.ResultPath, source.ItemType));
+			var type = collision == NameCollisionOption.ReplaceExisting ? FileOperationType.Irreversible : FileOperationType.Rename;
+			return new StorageHistory(type, source, FromResult(result.ResultPath, source.ItemType));
 		}
 
 
@@ -628,10 +665,20 @@ namespace Files.App.Utils.Storage
 
 			WarnAboutRestore(results);
 
-			foreach (var failure in results.Where(r => !r.Succeeded))
+			// The trash also stops without an exception, after the first item
+			cancelled |= cancellationToken.IsCancellationRequested && results.Count < items.Count;
+
+			// The list leaves out drives that do not answer, and items without information of their own
+			var listed = items.Select(i => i.TrashedPath).ToHashSet(StringComparer.Ordinal);
+			var failures = results.Where(r => !r.Succeeded)
+				.Concat(paths.Where(path => !listed.Contains(path)).Select(path => TrashOperationResult.Failure(path, "The item is not listed in the trash.")))
+				.ToList();
+			foreach (var failure in failures)
 				App.Logger.LogWarning("Trash restore failed: {Message}", failure.ErrorMessage);
 
-			fsProgress.ReportStatus(!cancelled && movedSources.Count == results.Count && movedSources.Count > 0 ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
+			fsProgress.ReportStatus(!cancelled && failures.Count == 0 && movedSources.Count > 0 ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
+			if (!cancelled && failures.Count > 0)
+				await ShowRestoreFailedAsync(failures, items);
 
 			return movedSources.Count == 0 ? null : new StorageHistory(FileOperationType.Restore, movedSources, movedDestinations);
 		}

@@ -42,27 +42,40 @@ namespace Files.Platform.Posix.Enumeration
 			options ??= new();
 			var batchSize = Math.Max(1, options.BatchSize);
 
+			// A share whose server is gone blocks these calls, and nothing can interrupt them: a cancelled caller leaves them behind
 			cancellationToken.ThrowIfCancellationRequested();
-			if (!Directory.Exists(folderPath))
-				throw new DirectoryNotFoundException($"Could not find a part of the path '{folderPath}'.");
-
-			var enumerable = Create(folderPath, options);
-			using var enumerator = enumerable.GetEnumerator();
-
-			while (true)
+			IEnumerator<FileSystemEntryInfo>? enumerator = null;
+			var reading = Task.FromResult<List<FileSystemEntryInfo>>([]);
+			try
 			{
-				cancellationToken.ThrowIfCancellationRequested();
+				while (true)
+				{
+					reading = Task.Run(() => ReadBatch(enumerator ??= Open(folderPath, options), batchSize, cancellationToken), CancellationToken.None);
+					var batch = await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+					if (batch.Count == 0)
+						yield break;
 
-				var batch = await Task.Run(() => ReadBatch(enumerator, batchSize, cancellationToken), cancellationToken).ConfigureAwait(false);
-				if (batch.Count == 0)
-					yield break;
+					yield return batch;
 
-				yield return batch;
-
-				if (batch.Count < batchSize)
-					yield break;
+					if (batch.Count < batchSize)
+						yield break;
+				}
+			}
+			finally
+			{
+				// Closing the folder while it is still being read is not safe
+				_ = reading.ContinueWith(finished =>
+				{
+					_ = finished.Exception;
+					enumerator?.Dispose();
+				}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 			}
 		}
+
+		private static IEnumerator<FileSystemEntryInfo> Open(string folderPath, FileSystemEnumerationOptions options)
+			=> Directory.Exists(folderPath)
+				? Create(folderPath, options).GetEnumerator()
+				: throw new DirectoryNotFoundException($"Could not find a part of the path '{folderPath}'.");
 
 		private static List<FileSystemEntryInfo> ReadBatch(IEnumerator<FileSystemEntryInfo> enumerator, int batchSize, CancellationToken cancellationToken)
 		{

@@ -45,14 +45,15 @@ namespace Files.App.Actions
 			if (await confirmationDialog.TryShowAsync() is not ContentDialogResult.Primary)
 				return;
 
-			bool result = await StorageTrashBinService.RestoreAllTrashesAsync();
+			var failure = await StorageTrashBinService.RestoreAllTrashesAsync();
 
 			// Show error dialog when failed
-			if (!result)
+			if (failure is not null)
 			{
 				var errorDialog = new ContentDialog()
 				{
 					Title = Strings.FailedToRestore.GetLocalizedResource(),
+					Content = failure,
 					PrimaryButtonText = Strings.OK.GetLocalizedResource(),
 				};
 

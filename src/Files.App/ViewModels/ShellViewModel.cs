@@ -78,7 +78,7 @@ namespace Files.App.ViewModels
 		public ListedItem? CurrentFolder
 		{
 			get => currentFolder;
-			private set => SetProperty(ref currentFolder, value);
+			internal set => SetProperty(ref currentFolder, value);
 		}
 
 		private string? _SolutionFilePath;
@@ -2157,6 +2157,35 @@ namespace Files.App.ViewModels
 			return groupImage;
 		}
 
+		/// <summary>
+		/// Gets whether the folder was opened without reading its items, because the columns of the tab read them.
+		/// </summary>
+		public bool IsListingSkipped { get; private set; }
+
+		/// <summary>
+		/// Leaves the previous listing without reading the items of the new folder. <see cref="RefreshItems"/> reads them when they're needed.
+		/// </summary>
+		public void SkipListing()
+		{
+			ResetListingState();
+
+			// Drop the instances that wait for a running enumeration
+			semaphoreCTS.Cancel();
+			semaphoreCTS = new CancellationTokenSource();
+
+			CancelLoadAndClearFiles();
+			IsListingSkipped = true;
+		}
+
+		private void ResetListingState()
+		{
+			IsListingSkipped = false;
+			IsSearchResults = false;
+			HasNoWatcher = false;
+			IsLocationUnavailable = false;
+			StopWatchingForLocationRestoration();
+		}
+
 		public void RefreshItems(string? previousDir, Action? postLoadCallback = null)
 		{
 			_ = RapidAddItemsToCollectionAsync(WorkingDirectory, previousDir, postLoadCallback);
@@ -2167,10 +2196,7 @@ namespace Files.App.ViewModels
 			if (isDisposed)
 				return;
 
-			IsSearchResults = false;
-			HasNoWatcher = false;
-			IsLocationUnavailable = false;
-			StopWatchingForLocationRestoration();
+			ResetListingState();
 			ItemLoadStatusChanged?.Invoke(this, new ItemLoadStatusChangedEventArgs() { Status = ItemLoadStatusChangedEventArgs.ItemLoadStatus.Starting });
 
 			CancelLoadAndClearFiles();

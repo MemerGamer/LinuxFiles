@@ -1,0 +1,5 @@
+# A share stops answering, then a file on another drive is deleted: it is in the trash while the share still hangs. $1 is the sandbox home.
+out="$(dirname "$1")"; cat "$out/listing.txt"
+grep -q "Trash/files/a.txt$" "$out/listing.txt" || echo "FAIL: a.txt is not in the trash"
+grep -q "Documents/a.txt$" "$out/listing.txt" && echo "FAIL: a.txt is still in Documents"
+exit 0

@@ -376,6 +376,28 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		public async Task DeletingATrashedItemThatIsNotListedIsNotReportedAsDone()
+		{
+			// As with a drive that does not answer when the trash is listed
+			var source = CreateSource();
+			var trashedPath = (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path;
+			File.Delete(Path.Combine(root, "data", "Trash", "info", "file.txt.trashinfo"));
+			var status = new StatusProgress();
+
+			Assert.IsNull(await operations.DeleteAsync(new StorableWithPath(trashedPath, FilesystemItemType.File), status, true, CancellationToken.None));
+
+			Assert.IsTrue(File.Exists(trashedPath));
+			Assert.AreEqual(FileSystemStatusCode.Generic, status.Last);
+		}
+
+		private sealed class StatusProgress : IProgress<StatusCenterItemProgressModel>
+		{
+			public FileSystemStatusCode? Last { get; private set; }
+
+			public void Report(StatusCenterItemProgressModel value) => Last = value.Status;
+		}
+
+		[TestMethod]
 		[DataRow(false, false)]
 		[DataRow(true, false)]
 		[DataRow(true, true)]

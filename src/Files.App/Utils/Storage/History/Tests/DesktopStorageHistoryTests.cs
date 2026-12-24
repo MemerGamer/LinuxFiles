@@ -36,6 +36,49 @@ namespace Files.App.Utils.Storage
 			helpers = new HistoryTestHelpers(operations);
 			historyOperations = new StorageHistoryOperations(helpers, operations, CancellationToken.None);
 			App.HistoryWrapper.Dispose();
+			DialogDisplayHelper.LossQuestions.Clear();
+		}
+
+		// Both folders count as one mount, but a rename from one to the other fails, like for a Btrfs subvolume that is not mounted itself
+		private sealed class SingleMount : Files.Platform.Linux.Trash.IMountResolver
+		{
+			public string GetMountPoint(string path) => "/";
+
+			public IReadOnlyList<MountEntry> GetMounts() => [];
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task FolderTheTrashCannotTakeIsKeptOrDeletedAsTheUserSays(bool deletePermanently)
+		{
+			var folder = Path.Combine("/dev/shm", "files-history-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try
+			{
+				File.WriteAllText(Path.Combine(folder, "inside.txt"), "content");
+				var file = CreateSource();
+				var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), MountResolver = new SingleMount() });
+				if ((await ownTrash.TrashAsync([folder]))[0].Succeeded)
+					Assert.Inconclusive("A separate /dev/shm filesystem is required.");
+				DialogDisplayHelper.DeletePermanently = deletePermanently;
+
+				var history = await new DesktopFilesystemOperations(new PosixFileOperationsService(), ownTrash)
+					.DeleteItemsAsync([new StorableWithPath(folder, FilesystemItemType.Directory), file], progress, false, CancellationToken.None);
+
+				Assert.HasCount(1, DialogDisplayHelper.LossQuestions);
+				StringAssert.Contains(DialogDisplayHelper.LossQuestions[0], Path.GetFileName(folder));
+				Assert.AreEqual(!deletePermanently, File.Exists(Path.Combine(folder, "inside.txt")));
+
+				// Only the file can be brought back
+				RequireHistory(history, FileOperationType.Recycle, file.Path, Path.Combine(root, "data", "Trash", "files", "file.txt"));
+				ownTrash.Watcher.Dispose();
+			}
+			finally
+			{
+				if (Directory.Exists(folder))
+					Directory.Delete(folder, true);
+			}
 		}
 
 		[TestCleanup]

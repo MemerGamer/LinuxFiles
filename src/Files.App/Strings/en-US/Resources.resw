@@ -3969,6 +3969,17 @@
     <value>These items could not be deleted and are still in the Trash:</value>
     <comment>Followed by a list of names.</comment>
   </data>
+  <data name="TrashUnavailableTitle" xml:space="preserve">
+    <value>The Trash cannot take these items</value>
+  </data>
+  <data name="TrashUnavailableText" xml:space="preserve">
+    <value>They are on a file system that the Trash cannot be used from. You can keep them or delete them permanently.</value>
+    <comment>Followed by a list of names.</comment>
+  </data>
+  <data name="KeepItems" xml:space="preserve">
+    <value>Keep</value>
+    <comment>Button. The items are not deleted.</comment>
+  </data>
   <data name="AndMoreItems" xml:space="preserve">
     <value>{0, plural, one {and # more} other {and # more}}</value>
     <comment>Last line of a list of names that is too long to show.</comment>

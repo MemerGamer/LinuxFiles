@@ -45,7 +45,16 @@ namespace Files.App.Utils.Storage
 
 	internal static class DialogDisplayHelper
 	{
+		public static bool DeletePermanently { get; set; }
+		public static List<string> LossQuestions { get; } = [];
+
 		public static Task ShowDialogAsync(string title, string message) => Task.CompletedTask;
+
+		public static Task<bool> ConfirmLossAsync(string title, string message, string keepText, string loseText)
+		{
+			LossQuestions.Add(message);
+			return Task.FromResult(DeletePermanently);
+		}
 	}
 
 	internal static class LogPathHelper
@@ -63,11 +72,17 @@ namespace Files.App.Utils.Storage
 		public static List<T> CreateList<T>(this T item) => [item];
 		public static Task<List<T>> ToListAsync<T>(this IEnumerable<T> items) => Task.FromResult(items.ToList());
 		public static string GetLocalizedResource(this string key) => key;
+		public static string GetLocalizedFormatResource(this string key, params object[] values) => key;
 	}
 
 	internal static class Strings
 	{
 		public const string AccessDenied = "AccessDenied";
+		public const string AndMoreItems = "AndMoreItems";
+		public const string DeletePermanently = "DeletePermanently";
+		public const string KeepItems = "KeepItems";
+		public const string TrashUnavailableText = "TrashUnavailableText";
+		public const string TrashUnavailableTitle = "TrashUnavailableTitle";
 		public const string AccessDeniedCreateDialogText = "AccessDeniedCreateDialogText";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";

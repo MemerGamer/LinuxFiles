@@ -24,7 +24,7 @@
 		<Compile Include="../IStorageHistory*.cs;../StorageHistory.cs;../StorageHistoryOperations.cs;../StorageHistoryWrapper.cs" LinkBase="History" />
 		<Compile Include="../../Operations/IFilesystem*.cs;../../Operations/DesktopFilesystemOperations.cs;../../Operations/DeleteConfirmation.cs;../../Operations/FilesystemOperationsFactory.cs" LinkBase="Operations" />
 		<Compile Include="../../Helpers/IStorageItemWithPath.cs;../../Helpers/StorableWithPath.cs;../../Helpers/ErrorCodeConverter.cs" LinkBase="Helpers" />
-		<Compile Include="../../../../Helpers/IntervalSampler.cs;../../../../Helpers/EnumConversionHelpers.cs" LinkBase="Helpers" />
+		<Compile Include="../../../../Helpers/IntervalSampler.cs;../../../../Helpers/EnumConversionHelpers.cs;../../../../Helpers/ItemNameList.cs" LinkBase="Helpers" />
 		<Compile Include="../../../StatusCenter/StatusCenterItemProgressModel.cs" Link="StatusCenterItemProgressModel.cs" />
 		<Compile Include="../../../../Data/Enums/FileOperationType.cs;../../../../Data/Enums/FilesystemItemType.cs;../../../../Data/Enums/FileNameConflictResolveOptionType.cs;../../../../Data/Enums/FileSystemStatusCode.cs;../../../../Data/Enums/ReturnResult.cs;../../../../Data/Enums/DeleteConfirmationPolicy.cs" LinkBase="Enums" />
 	</ItemGroup>

@@ -149,6 +149,9 @@ namespace Files.Platform.Tests.Trash
 
 			var result = (await CreateService().TrashAsync([folder]))[0];
 
+			// Tells the app to offer permanent deletion
+			Assert.IsTrue(result.TrashUnavailable);
+
 			Assert.IsFalse(result.Succeeded);
 			Assert.IsTrue(File.Exists(Path.Combine(folder, "a.txt")));
 			Assert.IsEmpty(Directory.GetFileSystemEntries(FilesDirectory));

@@ -22,6 +22,8 @@ namespace Files.App
 
 		private static readonly List<PosixSignalRegistration> _terminationSignals = [];
 
+		private static int _isTerminating;
+
 		/// <summary>
 		/// Gets invoked when the application is launched. Single instance handling and activation redirection are TODO
 		/// (planned behind <c>ISingleInstanceService</c>).
@@ -245,7 +247,7 @@ namespace Files.App
 		/// </summary>
 		private static void OnTerminationSignal(PosixSignalContext context, PendingOperations operations)
 		{
-			if (!operations.Any || operations.IsStopping)
+			if (!operations.Any || Interlocked.Exchange(ref _isTerminating, 1) != 0)
 				return;
 
 			context.Cancel = true;

@@ -4,6 +4,7 @@
 // This assembly only runs on Linux; the Unix file mode APIs are always available here.
 #pragma warning disable CA1416
 
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
 using Files.Platform.Linux.Native;
@@ -115,8 +116,16 @@ namespace Files.Platform.Linux.Trash
 				var results = new List<TrashOperationResult>(list.Count);
 				foreach (var path in list)
 				{
-					cancellationToken.ThrowIfCancellationRequested();
-					results.Add(Guard(path, () => TrashOne(path)));
+					try
+					{
+						cancellationToken.ThrowIfCancellationRequested();
+						results.Add(Guard(path, () => TrashOne(path, cancellationToken)));
+					}
+					catch (OperationCanceledException) when (results.Count > 0)
+					{
+						// The caller needs to know what was moved, or it could not be undone
+						break;
+					}
 				}
 
 				return results;
@@ -138,10 +147,14 @@ namespace Files.Platform.Linux.Trash
 				var results = new List<TrashOperationResult>(list.Count);
 				foreach (var item in list)
 				{
-					cancellationToken.ThrowIfCancellationRequested();
 					try
 					{
+						cancellationToken.ThrowIfCancellationRequested();
 						results.Add(await RestoreOneAsync(item, conflictBehavior, cancellationToken).ConfigureAwait(false));
+					}
+					catch (OperationCanceledException) when (results.Count > 0)
+					{
+						break;
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 					{
@@ -188,6 +201,9 @@ namespace Files.Platform.Linux.Trash
 				var results = new List<TrashOperationResult>(list.Count);
 				foreach (var item in list)
 				{
+					if (results.Count > 0 && cancellationToken.IsCancellationRequested)
+						break;
+
 					cancellationToken.ThrowIfCancellationRequested();
 					results.Add(Guard(item.TrashedPath, () => DeleteOne(item)));
 				}
@@ -209,6 +225,7 @@ namespace Files.Platform.Linux.Trash
 					try
 					{
 						using var root = OpenTrashRoot(location);
+						using var files = OpenOptionalTrustedChild(root.Descriptor, FilesDirectoryName, location.FilesDirectory);
 						foreach (var child in new[] { FilesDirectoryName, InfoDirectoryName })
 						{
 							var path = Path.Combine(location.Root, child);
@@ -223,6 +240,11 @@ namespace Files.Platform.Linux.Trash
 							foreach (var name in directory.ListNames())
 							{
 								cancellationToken.ThrowIfCancellationRequested();
+								// An item that is still there needs its information to be listed and restored
+								if (child == InfoDirectoryName && files is not null &&
+									name.EndsWith(TrashInfoFile.Extension, StringComparison.Ordinal) &&
+									files.EntryExists(name[..^TrashInfoFile.Extension.Length]))
+									continue;
 								try
 								{
 									_options.FileOperationsHooks?.BeforeDeleteEntry?.Invoke(Path.Combine(directory.Path, name));
@@ -288,7 +310,7 @@ namespace Files.Platform.Linux.Trash
 
 		#region Trash
 
-		private TrashOperationResult TrashOne(string path)
+		private TrashOperationResult TrashOne(string path, CancellationToken cancellationToken)
 		{
 			if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path))
 				return TrashOperationResult.Failure(path, "The path must be absolute.");
@@ -315,16 +337,17 @@ namespace Files.Platform.Linux.Trash
 			var name = ReserveName(location, Path.GetFileName(full), storedPath, out var infoPath);
 			var trashedPath = Path.Combine(location.FilesDirectory, name);
 
+			bool copied;
+			var copyKept = false;
 			try
 			{
-				if (isDirectory)
-					Directory.Move(full, trashedPath);
-				else
-					File.Move(full, trashedPath);
+				copied = MoveIntoTrash(realPath, location, name, isDirectory, ref copyKept, cancellationToken);
 			}
 			catch
 			{
-				TryDelete(infoPath);
+				// A copy that has to stay needs its information, or nobody would find it
+				if (!copyKept)
+					TryDelete(infoPath);
 				throw;
 			}
 
@@ -334,7 +357,51 @@ namespace Files.Platform.Linux.Trash
 
 			var deletionDate = ReadDeletionDate(infoPath, CancellationToken.None) ?? new DateTimeOffset(_options.LocalNow());
 			var item = new TrashItem(trashedPath, full, deletionDate, size, isDirectory, infoPath);
-			return TrashOperationResult.Success(path, trashedPath, item);
+			return TrashOperationResult.Success(path, trashedPath, item) with { XattrStale = copied };
+		}
+
+		/// <summary>
+		/// Moves an entry to its reserved name and returns whether it had to be copied, which happens when the trash is on another file
+		/// system. Links stay links, and an incomplete copy never gets the final name. Folders are not copied.
+		/// </summary>
+		private bool MoveIntoTrash(string source, TrashLocation location, string name, bool isDirectory, ref bool copyKept, CancellationToken cancellationToken)
+		{
+			var destination = Path.Combine(location.FilesDirectory, name);
+			var sourceName = Path.GetFileName(source);
+			using var parent = DirectoryHandle.OpenPath(Path.GetDirectoryName(source)!);
+			using var root = OpenTrashRoot(location);
+			using var files = OpenTrustedChild(root.Descriptor, FilesDirectoryName, location.FilesDirectory);
+			var stat = PosixNative.StatAt(parent.Descriptor, sourceName, source);
+			if (PosixNative.TryRenameAt(parent.Descriptor, sourceName, files.Descriptor, name, false, out var errno))
+				return false;
+			if (isDirectory || !PosixNative.IsCrossDevice(errno))
+				throw PosixNative.CreateException(errno, source);
+
+			var operations = new PosixFileOperationsService(null, _options.FileOperationsHooks);
+			var options = new FileOperationOptions { DestinationName = _ => name };
+			var result = operations.MoveAsync([source], location.FilesDirectory, options, cancellationToken).GetAwaiter().GetResult()[0];
+
+			// The copy was complete but the original could not be removed. The copy is dropped only when it is certain to be ours and the
+			// original is still in its place. "Already exists" means that another program took the name: that entry is not ours.
+			if (!result.Succeeded && result.ErrorKind is not FileOperationErrorKind.AlreadyExists &&
+				PosixNative.TryStat(files.Descriptor, name, PosixNative.AtSymlinkNofollow, out var copy, out _))
+			{
+				copyKept = true;
+				if (copy.FileType == stat.FileType && copy.Size == stat.Size && (stat.IsSymbolicLink || copy.ModifiedSeconds == stat.ModifiedSeconds) &&
+					PosixNative.TryStat(parent.Descriptor, sourceName, PosixNative.AtSymlinkNofollow, out var remaining, out _) &&
+					PosixNative.SameEntry(stat, remaining))
+				{
+					files.DeleteEntry(name);
+					copyKept = false;
+				}
+			}
+
+			return result.Status switch
+			{
+				FileOperationStatus.Succeeded => true,
+				FileOperationStatus.Cancelled => throw new OperationCanceledException(cancellationToken),
+				_ => throw new IOException(result.ErrorMessage ?? $"'{destination}' could not be created."),
+			};
 		}
 
 		/// <summary>
@@ -346,28 +413,41 @@ namespace Files.Platform.Linux.Trash
 
 			for (var attempt = 1; attempt <= MaxUniqueNameAttempts; attempt++)
 			{
-				var name = attempt == 1 ? baseName : $"{baseName}.{attempt}";
+				var name = GetStoredName(baseName, attempt == 1 ? string.Empty : $".{attempt}");
 				var candidateInfo = Path.Combine(location.InfoDirectory, name + TrashInfoFile.Extension);
 
 				if (EntryExists(Path.Combine(location.FilesDirectory, name)))
 					continue;
 
+				FileStream stream;
 				try
 				{
-					using var stream = new FileStream(candidateInfo, new FileStreamOptions
+					stream = new FileStream(candidateInfo, new FileStreamOptions
 					{
 						Mode = FileMode.CreateNew,
 						Access = FileAccess.Write,
 						Share = FileShare.None,
 						UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
 					});
-
-					var bytes = new UTF8Encoding(false).GetBytes(content);
-					stream.Write(bytes, 0, bytes.Length);
 				}
 				catch (IOException) when (EntryExists(candidateInfo))
 				{
 					continue;
+				}
+
+				try
+				{
+					using (stream)
+					{
+						_options.BeforeWriteInfo?.Invoke(candidateInfo);
+						stream.Write(new UTF8Encoding(false).GetBytes(content));
+					}
+				}
+				catch
+				{
+					// The name was free, so another one would not help (the disk may be full)
+					TryDelete(candidateInfo);
+					throw;
 				}
 
 				infoPath = candidateInfo;
@@ -375,6 +455,25 @@ namespace Files.Platform.Linux.Trash
 			}
 
 			throw new IOException("Could not find a unique name in the trash.");
+		}
+
+		/// <summary>The name inside the trash, shortened when it would be too long with the suffix and the extension of the info file.</summary>
+		private static string GetStoredName(string baseName, string suffix)
+		{
+			const int maxNameBytes = 255;
+			var available = maxNameBytes - TrashInfoFile.Extension.Length - suffix.Length;
+			if (Encoding.UTF8.GetByteCount(baseName) <= available)
+				return baseName + suffix;
+
+			var length = 0;
+			foreach (var rune in baseName.EnumerateRunes())
+			{
+				available -= rune.Utf8SequenceLength;
+				if (available < 0)
+					break;
+				length += rune.Utf16SequenceLength;
+			}
+			return baseName[..length] + suffix;
 		}
 
 		#endregion

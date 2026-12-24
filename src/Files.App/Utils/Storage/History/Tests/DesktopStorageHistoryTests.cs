@@ -255,6 +255,55 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task DeletingATrashedAndANormalFileTogetherTreatsEachAsWhatItIs(bool trashedFirst, bool permanently)
+		{
+			var normal = CreateSource("normal.txt");
+			var trashedSource = CreateSource("trashed.txt");
+			var trashedPath = (await operations.DeleteAsync(trashedSource, progress, false, CancellationToken.None))!.Destination![0].Path;
+			var trashed = new StorableWithPath(trashedPath, FilesystemItemType.File);
+
+			await operations.DeleteItemsAsync(trashedFirst ? [trashed, normal] : [normal, trashed], progress, permanently, CancellationToken.None);
+
+			// Permanent deletion removes both; the trash takes the normal file and leaves the other one there
+			Assert.IsFalse(File.Exists(normal.Path));
+			var left = (await trash.ListAsync()).Select(item => item.OriginalPath).Order().ToArray();
+			CollectionAssert.AreEqual(permanently ? [] : new[] { normal.Path, trashedSource.Path }, left);
+			Assert.AreEqual(left.Length, Directory.GetFiles(Path.Combine(root, "data", "Trash", "info")).Length);
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task CancellingADeleteReturnsInsteadOfThrowing(bool permanently, bool inTrash)
+		{
+			var source = CreateSource();
+			if (inTrash)
+				source = new StorableWithPath((await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path, FilesystemItemType.File);
+			using var cancellation = new CancellationTokenSource();
+			cancellation.Cancel();
+
+			Assert.IsNull(await operations.DeleteAsync(source, progress, permanently, cancellation.Token));
+			Assert.IsTrue(File.Exists(source.Path));
+		}
+
+		[TestMethod]
+		public async Task CancellingARestoreReturnsInsteadOfThrowing()
+		{
+			var source = CreateSource();
+			var trashedPath = (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0].Path;
+			using var cancellation = new CancellationTokenSource();
+			cancellation.Cancel();
+
+			Assert.IsNull(await operations.RestoreFromTrashAsync(new StorableWithPath(trashedPath, FilesystemItemType.File), source.Path, progress, cancellation.Token));
+			Assert.IsTrue(File.Exists(trashedPath));
+		}
+
+		[TestMethod]
 		public async Task PartialCopyFailureRecordsOnlyTheSuccessfulPair()
 		{
 			var source = CreateSource();

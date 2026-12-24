@@ -325,6 +325,14 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
+		public T? Find(Predicate<T> match)
+		{
+			lock (syncRoot)
+			{
+				return collection.Find(match);
+			}
+		}
+
 		public void CopyTo(T[] array, int arrayIndex)
 		{
 			lock (syncRoot)

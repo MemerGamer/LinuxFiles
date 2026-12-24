@@ -108,6 +108,19 @@ jobs:
           exit 1
         fi
 
+    # ForeignDriveTests: a FAT drive of the user, and one that everyone may write to but that belongs to root.
+    - name: Mount FAT drives for the file operation tests
+      run: |
+        for drive in own shared; do
+          truncate -s 40M "$RUNNER_TEMP/$drive.img"
+          mkfs.vfat "$RUNNER_TEMP/$drive.img"
+          mkdir "$RUNNER_TEMP/$drive"
+        done
+        sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$RUNNER_TEMP/own.img" "$RUNNER_TEMP/own"
+        sudo mount -o loop,umask=000 "$RUNNER_TEMP/shared.img" "$RUNNER_TEMP/shared"
+        echo "FILES_TEST_CASE_INSENSITIVE_DIR=$RUNNER_TEMP/own" >> "$GITHUB_ENV"
+        echo "FILES_TEST_SHARED_DRIVE_DIR=$RUNNER_TEMP/shared" >> "$GITHUB_ENV"
+
     - name: Build and test platform test projects (if any)
       shell: bash
       run: |

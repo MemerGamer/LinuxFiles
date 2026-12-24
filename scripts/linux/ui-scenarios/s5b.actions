@@ -1,0 +1,23 @@
+mousemove 110 222 click 1
+sleep 3
+shot 01-start
+key ctrl+l
+sleep 1
+type --delay 60 Homework
+sleep 1
+shot 02-typed
+key Return
+sleep 3
+shot 03-opened
+mousemove 700 244 click 1
+sleep 1
+key ctrl+a
+sleep 1
+key shift+Delete
+sleep 2
+shot 04-confirm
+key Return
+sleep 2
+key Return
+sleep 1
+shot 05-deleted

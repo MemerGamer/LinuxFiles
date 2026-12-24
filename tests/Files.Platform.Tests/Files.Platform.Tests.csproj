@@ -57,6 +57,7 @@
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/LocalDateTimeConverter.cs" Link="Listing/LocalDateTimeConverter.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/IStorageItemWithPath.cs" Link="Storables/IStorageItemWithPath.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/StorableWithPath.cs" Link="Storables/StorableWithPath.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Operations/DeleteConfirmation.cs;../../src/Files.App/Data/Enums/DeleteConfirmationPolicy.cs" LinkBase="Trash" />
     </ItemGroup>
 
     <ItemGroup>
@@ -91,6 +92,7 @@
         <Compile Include="../../src/Files.App/Views/Shells/BaseShellPage.Navigation.cs" Link="Navigation/BaseShellPage.Navigation.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Collection/SortingHelper.cs" Link="Listing/SortingHelper.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Collection/SelectedItemsBatch.cs" Link="Listing/SelectedItemsBatch.cs" />
+        <Compile Include="../../src/Files.App/Helpers/PathNormalization.Combine.cs" Link="FileOperations/PathNormalization.Combine.cs" />
         <Compile Include="../../src/Files.App/Helpers/NaturalStringComparer.cs" Link="Listing/NaturalStringComparer.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortOption.cs" Link="Listing/SortOption.cs" />
         <Compile Include="../../src/Files.App/Data/Enums/SortDirection.cs" Link="Listing/SortDirection.cs" />

@@ -59,6 +59,22 @@ namespace Files.Platform.Posix.Watching
 		}
 
 		/// <summary>
+		/// Records paths that were found to differ from the listing. They are already known in full, so they never
+		/// turn the burst into a full refresh.
+		/// </summary>
+		public void AddRange(IReadOnlyCollection<string> paths)
+		{
+			lock (_lock)
+			{
+				if (_fullRefresh || paths.Count == 0)
+					return;
+
+				_events = Math.Max(_events, 1);
+				_paths.UnionWith(paths);
+			}
+		}
+
+		/// <summary>
 		/// Records a rename.
 		/// </summary>
 		public void AddRename(string oldPath, string newPath)

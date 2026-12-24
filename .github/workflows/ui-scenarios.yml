@@ -29,6 +29,7 @@ on:
       - 'src/Files.App/Platforms/Desktop/Services/DesktopFileDragHelper.cs'
       - 'src/Files.App/Utils/Storage/Operations/FilesystemHelpers*.cs'
       - 'src/Files.App.Controls/DragDrop/**'
+      - 'src/Files.App.UnoVirtualization/**'
 
 permissions:
   contents: read

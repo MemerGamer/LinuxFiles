@@ -8,5 +8,6 @@ namespace Files.App.Services.SizeProvider
 		None,
 		Final,
 		Intermediate,
+		Canceled,
 	}
 }

@@ -88,12 +88,11 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 
-			var deleteFromRecycleBin = source.Select(item => item.Path).Any(StorageTrashBinService.IsUnderTrashBin);
-			var canBeSentToBin = !deleteFromRecycleBin && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
+			var paths = source.Select(item => item.Path).ToList();
+			var deleteFromRecycleBin = DeleteConfirmation.IsInTrash(paths, StorageTrashBinService.IsUnderTrashBin);
+			var canBeSentToBin = !paths.Any(StorageTrashBinService.IsUnderTrashBin) && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
 
-			if (showDialog is DeleteConfirmationPolicies.Always ||
-				showDialog is DeleteConfirmationPolicies.PermanentOnly &&
-				(permanently || !canBeSentToBin))
+			if (DeleteConfirmation.IsRequired(showDialog, permanently, deleteFromRecycleBin, canBeSentToBin))
 			{
 				var incomingItems = new List<BaseFileSystemDialogItemViewModel>();
 				List<ShellFileItem>? binItems = null;
@@ -398,30 +397,11 @@ namespace Files.App.Utils.Storage
 
 			if (!source.IsEmpty())
 			{
-				ReturnResult returnStatus = ReturnResult.InProgress;
+				var destinations = await GetPasteDestinationsAsync(source, destination);
+				if (destinations is null)
+					return ReturnResult.Failed;
 
-				var destinations = new List<string>();
-				List<ShellFileItem>? binItems = null;
-				foreach (var item in source)
-				{
-					if (StorageTrashBinService.IsUnderTrashBin(item.Path))
-					{
-						binItems ??= await StorageTrashBinService.GetAllRecycleBinFoldersAsync();
-						if (!binItems.IsEmpty()) // Might still be null because we're deserializing the list from Json
-						{
-							var matchingItem = binItems.FirstOrDefault(x => x.RecyclePath == item.Path); // Get original file name
-							destinations.Add(PathNormalization.Combine(destination, matchingItem?.FileName ?? item.Name));
-						}
-					}
-					else
-					{
-						destinations.Add(PathNormalization.Combine(destination, item.Name));
-					}
-				}
-
-				returnStatus = await CopyItemsAsync(source, destinations, showDialog, registerHistory);
-
-				return returnStatus;
+				return await CopyItemsAsync(source, destinations, showDialog, registerHistory);
 			}
 
 			if (packageView.Contains(StandardDataFormats.Bitmap))
@@ -552,30 +532,37 @@ namespace Files.App.Utils.Storage
 
 			var source = await GetDraggedStorageItems(packageView);
 
-			ReturnResult returnStatus = ReturnResult.InProgress;
+			var destinations = await GetPasteDestinationsAsync(source, destination);
+			if (destinations is null)
+				return ReturnResult.Failed;
 
+			return await MoveItemsAsync(source, destinations, showDialog, registerHistory);
+		}
+
+		/// <summary>
+		/// Gets the destination of each pasted item, or null when the original name of a trashed item can't be found.
+		/// </summary>
+		private async Task<List<string>?> GetPasteDestinationsAsync(IEnumerable<IStorageItemWithPath> source, string destination)
+		{
 			var destinations = new List<string>();
 			List<ShellFileItem>? binItems = null;
 			foreach (var item in source)
 			{
+				var name = item.Name;
 				if (StorageTrashBinService.IsUnderTrashBin(item.Path))
 				{
+					// Leaving the item out would shift the destinations of all items after it
 					binItems ??= await StorageTrashBinService.GetAllRecycleBinFoldersAsync();
-					if (!binItems.IsEmpty()) // Might still be null because we're deserializing the list from Json
-					{
-						var matchingItem = binItems.FirstOrDefault(x => x.RecyclePath == item.Path); // Get original file name
-						destinations.Add(PathNormalization.Combine(destination, matchingItem?.FileName ?? item.Name));
-					}
+					if (binItems.IsEmpty())
+						return null;
+
+					name = binItems.FirstOrDefault(x => x.RecyclePath == item.Path)?.FileName ?? item.Name;
 				}
-				else
-				{
-					destinations.Add(PathNormalization.Combine(destination, item.Name));
-				}
+
+				destinations.Add(PathNormalization.Combine(destination, name));
 			}
 
-			returnStatus = await MoveItemsAsync(source, destinations, showDialog, registerHistory);
-
-			return returnStatus;
+			return destinations;
 		}
 
 

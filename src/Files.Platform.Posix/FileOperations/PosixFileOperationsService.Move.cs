@@ -130,7 +130,7 @@ namespace Files.Platform.Posix.FileOperations
 			}
 
 			if (created)
-				ApplyDirectoryMetadata(destinationDirectory, stat, destination);
+				ApplyDirectoryMetadata(destinationDirectory, CopyAccess(sourceDirectory.Descriptor, destinationDirectory.Descriptor, stat, source, context), destination);
 
 			if (result.Status == FileOperationStatus.Succeeded)
 			{
@@ -317,7 +317,17 @@ namespace Files.Platform.Posix.FileOperations
 				var temporary = Path.GetFileName(TemporaryPathNextTo(destination));
 				PosixNative.RenameAt(parent.Descriptor, sourceName, parent.Descriptor, temporary, false, destination, context.Hooks);
 				context.PathChanged(source, Path.Combine(parentPath, temporary), stat.IsDirectory);
-				PosixNative.RenameAt(parent.Descriptor, temporary, parent.Descriptor, newName, false, destination, context.Hooks);
+				try
+				{
+					PosixNative.RenameAt(parent.Descriptor, temporary, parent.Descriptor, newName, false, destination, context.Hooks);
+				}
+				catch
+				{
+					// Never leave the item under the hidden temporary name
+					if (PosixNative.TryRenameAt(parent.Descriptor, temporary, parent.Descriptor, sourceName, false, out _, context.Hooks))
+						context.PathChanged(Path.Combine(parentPath, temporary), source, stat.IsDirectory);
+					throw;
+				}
 				context.PathChanged(Path.Combine(parentPath, temporary), destination, stat.IsDirectory);
 				return Outcome.Success(destination);
 			}

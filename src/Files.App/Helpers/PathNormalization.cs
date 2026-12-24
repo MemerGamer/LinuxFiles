@@ -7,7 +7,7 @@ using System.IO;
 
 namespace Files.App.Helpers
 {
-	public static class PathNormalization
+	public static partial class PathNormalization
 	{
 		public static string GetPathRoot(string? path)
 		{
@@ -72,23 +72,6 @@ namespace Files.App.Helpers
 
 			var index = path.Contains('/', StringComparison.Ordinal) ? path.LastIndexOf('/') : path.LastIndexOf('\\');
 			return path.Substring(0, index != -1 ? index : path.Length);
-		}
-
-		public static string Combine(string folder, string name)
-		{
-			if (string.IsNullOrEmpty(folder))
-				return name;
-
-			// Handle case where name is a rooted path (e.g., "E:\")
-			if (Path.IsPathRooted(name))
-			{
-				var root = Path.GetPathRoot(name);
-				if (!string.IsNullOrEmpty(root) && name.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) == root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-					// Just use the drive letter
-					name = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, ':');
-			}
-
-			return folder.Contains('/', StringComparison.Ordinal) ? Path.Combine(folder, name).Replace('\\', '/') : Path.Combine(folder, name);
 		}
 	}
 }

@@ -42,6 +42,9 @@ namespace Files.Platform.Linux.Trash
 		/// <summary>Diagnostic seam invoked with both parents pinned, immediately before a restore acts.</summary>
 		public Action<string, string>? BeforeRestoreMove { get; set; }
 
+		/// <summary>Diagnostic seam invoked after a <c>.trashinfo</c> file was created, before its content is written.</summary>
+		public Action<string>? BeforeWriteInfo { get; set; }
+
 		/// <summary>Diagnostic seams for fd-relative restore renames and cross-device copies.</summary>
 		public PosixFileOperationsHooks? FileOperationsHooks { get; set; }
 

@@ -89,6 +89,10 @@ namespace Files.Platform.Tests.FileStat
 		}
 
 		[TestMethod]
+		public async Task ScanFolder_CancelledBeforeStart_Throws()
+			=> await Assert.ThrowsAsync<OperationCanceledException>(() => _service.ScanFolderAsync(_root, null, new CancellationToken(true)));
+
+		[TestMethod]
 		public async Task ScanFolder_Cancellation_ReportsCanceled()
 		{
 			Write("a", 1);

@@ -383,6 +383,9 @@ namespace Files.App.Utils.Storage
 					if (entry.Src is null)
 						continue;
 
+					// Also when the item failed or was cancelled after that
+					overwritten |= result.ReplacedFiles;
+
 					if (result.Status == FileOperationStatus.Cancelled)
 					{
 						cancelled = true;

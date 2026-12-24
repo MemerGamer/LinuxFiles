@@ -16,6 +16,9 @@ namespace Files.App.Utils.Storage
 		/// <summary>What the user answers when a copied or moved item meets an existing one.</summary>
 		public FileNameConflictResolveOptionType Conflicts { get; set; } = FileNameConflictResolveOptionType.GenerateNewName;
 
+		/// <summary>Whether the user cancels when a copied item meets an existing one.</summary>
+		public bool CancelsConflicts { get; set; }
+
 		private sealed class Progress : IProgress<StatusCenterItemProgressModel>
 		{
 			private StatusCenterItemProgressModel? model;
@@ -37,6 +40,8 @@ namespace Files.App.Utils.Storage
 		public async Task<ReturnResult> CopyItemsAsync(IEnumerable<IStorageItemWithPath> source, IEnumerable<string> destination, bool showDialog, bool registerHistory, Action<IStorageHistory?>? historyCallback = null)
 		{
 			RegisteredHistory |= registerHistory;
+			if (CancelsConflicts)
+				return ReturnResult.Cancelled;
 			var progress = new Progress();
 			var history = await operations.CopyItemsAsync(source.ToList(), destination.ToList(), source.Select(_ => Conflicts).ToList(), progress, CancellationToken.None);
 			historyCallback?.Invoke(history);

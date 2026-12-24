@@ -305,6 +305,7 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					context.CancellationToken.ThrowIfCancellationRequested();
 					PosixNative.RenameAt(destinationParent.Descriptor, name, destinationParent.Descriptor, Path.GetFileName(destination), true, destination, context.Hooks);
+					context.ReplacedFiles = true;
 				}
 				finally
 				{
@@ -391,6 +392,7 @@ namespace Files.Platform.Posix.FileOperations
 					VerifyStoredSize(destinationParent, Path.GetFileName(temporary), destination, copied);
 				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
 				completed = true;
+				context.ReplacedFiles |= replace;
 				// Again, and for certain now: GVfs may close the file only when it is renamed
 				VerifyStoredSize(destinationParent, Path.GetFileName(destination), destination, copied);
 				if (afterPublish is not null)

@@ -47,6 +47,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>The destination folder that was being filled when the current item was cancelled.</summary>
 		public string? IncompleteFolder { get; set; }
 
+		/// <summary>Whether the current item has replaced existing files.</summary>
+		public bool ReplacedFiles { get; set; }
+
 		public long ItemsDone { get; private set; }
 
 		public long BytesDone { get; private set; }

@@ -632,6 +632,70 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		public async Task RedoCancelledAtAConflictLeavesTheOtherItemAlone()
+		{
+			var source = CreateSource();
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var undo = new StorageHistoryHelpers(historyOperations);
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			File.WriteAllText(Destination(), "another item");
+			helpers.CancelsConflicts = true;
+
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryRedo());
+			// Nothing was redone, so there is nothing to undo, and the copy can still be redone
+			Assert.AreEqual(ReturnResult.Cancelled, await undo.TryUndo());
+
+			Assert.AreEqual("another item", File.ReadAllText(Destination()));
+			Assert.IsTrue(App.HistoryWrapper.CanRedo());
+		}
+
+		// The replaced file is gone as soon as the new one is in its place, also when the original could not be removed after that
+		[TestMethod]
+		[DataRow("file", false)]
+		[DataRow("file", true)]
+		[DataRow("link", false)]
+		[DataRow("folder", false)]
+		public async Task MoveThatFailsAfterItReplacedAnItemCannotBeUndone(string kind, bool cancel)
+		{
+			var name = kind == "folder" ? "album" : "item.txt";
+			var source = Path.Combine(root, "source", name);
+			if (kind == "folder")
+			{
+				Directory.CreateDirectory(source);
+				Directory.CreateDirectory(Destination(name));
+				File.WriteAllText(Path.Combine(source, "photo.jpg"), "new");
+				File.WriteAllText(Path.Combine(Destination(name), "photo.jpg"), "old");
+			}
+			else
+			{
+				if (kind == "link")
+					File.CreateSymbolicLink(source, "new");
+				else
+					File.WriteAllText(source, "new");
+				File.WriteAllText(Destination(name), "old");
+			}
+
+			using var stop = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks
+			{
+				BeforeDeleteEntry = path =>
+				{
+					if (path != source)
+						return;
+					if (!cancel)
+						throw new UnauthorizedAccessException();
+					stop.Cancel();
+				},
+			};
+			var moving = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+
+			var history = await moving.MoveAsync(new StorableWithPath(source, kind == "folder" ? FilesystemItemType.Directory : FilesystemItemType.File),
+				Destination(name), NameCollisionOption.ReplaceExisting, progress, stop.Token);
+
+			Assert.AreEqual(FileOperationType.Irreversible, history?.OperationType);
+		}
+
+		[TestMethod]
 		[DataRow(28, "ErrorDialogNoSpace")]
 		[DataRow(30, "ErrorDialogReadOnlyDrive")]
 		[DataRow(999, null)]

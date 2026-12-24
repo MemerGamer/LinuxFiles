@@ -273,6 +273,7 @@ namespace Files.Platform.Posix.FileOperations
 
 					Outcome outcome;
 					context.IncompleteFolder = null;
+					context.ReplacedFiles = false;
 					try
 					{
 						outcome = preparationFailures[i] ?? await operation(original, path, context, sourceParents[i]!, destinationParent).ConfigureAwait(false);
@@ -291,7 +292,7 @@ namespace Files.Platform.Posix.FileOperations
 					if (outcome.Status != FileOperationStatus.Cancelled)
 						context.Reconcile(itemsBefore, bytesBefore);
 
-					results.Add(ToResult(original, outcome));
+					results.Add(ToResult(original, outcome) with { ReplacedFiles = context.ReplacedFiles });
 				}
 
 				context.Report(null);

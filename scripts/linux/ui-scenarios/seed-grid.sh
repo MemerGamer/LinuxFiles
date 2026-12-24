@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seed for the Grid scenario ($1 = sandbox home): Downloads opens in Grid and holds 400 text files g000.txt..g399.txt.
+# Seed for the Grid scenarios ($1 = sandbox home): Downloads opens in Grid and holds 400 text files g000.txt..g399.txt.
 set -euo pipefail
 home="$1"
 mkdir -p "$home/Downloads" "$home/.local/share/files"

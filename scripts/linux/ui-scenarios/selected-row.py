@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Finds the checked selection checkbox of a row in a screenshot of the file list (PNG from the private display).
-# Usage: selected-row.py shot.png [top bottom]  Prints "row y=<y>" when a selected row is visible in the list, else "no selected row".
+# Usage: selected-row.py shot.png [top bottom [left right]]  Prints "row y=<y>" when a selected row is visible in the list, else "no selected row".
 # A selected row shows a filled accent-blue checkbox at x 283..301; the header's select-all checkbox (y < 188) and the status bar are outside the range.
+# Pass left and right to look in another part of the window, e.g. the second pane or the corner of a Grid item.
 import struct
 import sys
 import zlib
@@ -48,10 +49,11 @@ def main():
     top = int(sys.argv[2]) if len(sys.argv) > 2 else 188
     bottom = int(sys.argv[3]) if len(sys.argv) > 3 else 757
     _, height, channels, rows = read_png(sys.argv[1])
+    left, right = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (283, 302)
     hits = []
     for y in range(top, min(bottom, height)):
         count = 0
-        for x in range(283, 302):
+        for x in range(left, right):
             r, g, b = rows[y][x * channels:x * channels + 3]
             if r < 40 and 60 < g < 120 and 130 < b < 190:
                 count += 1

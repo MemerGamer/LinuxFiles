@@ -59,17 +59,18 @@ scenario() { # name
 	echo "::endgroup::"
 }
 
-# Layouts: Columns (s6a, s6b) and Grid (s6c, s6d). The trace counts the folder reads.
+# Layouts: Columns (s6a, s6b) and Grid (s6c, s6d), and the second pane in Details (s6e). The trace counts the folder reads.
 about+=(
 	[s6a]="open a folder in Columns, then switch to Details: every item must be listed"
 	[s6b]="open a subfolder in a second column: each folder is read only once"
 	[s6c]="make the window smaller and back in Grid: the list keeps its place, its look and the focused file"
 	[s6d]="open a second pane from a scrolled Grid: the new pane stays the active one"
+	[s6e]="open a second pane from a scrolled Details list: the new pane stays the active one"
 )
-seed+=([s6a]="$dir/seed-columns.sh" [s6b]="$dir/seed-columns.sh" [s6c]="$dir/seed-grid.sh" [s6d]="$dir/seed-grid.sh")
-drives+=([s6a]="" [s6b]="" [s6c]="" [s6d]="")
+seed+=([s6a]="$dir/seed-columns.sh" [s6b]="$dir/seed-columns.sh" [s6c]="$dir/seed-grid.sh" [s6d]="$dir/seed-grid.sh" [s6e]="$dir/seed-details.sh")
+drives+=([s6a]="" [s6b]="" [s6c]="" [s6d]="" [s6e]="")
 export FILES_TRACE=1
-for c in a b c d; do
+for c in a b c d e; do
 	if [[ $# -eq 0 || " $* " == *" s6$c "* ]]; then scenario "s6$c"; fi
 done
 

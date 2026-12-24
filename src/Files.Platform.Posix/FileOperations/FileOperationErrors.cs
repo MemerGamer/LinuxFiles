@@ -82,6 +82,9 @@ namespace Files.Platform.Posix.FileOperations
 				case FileNotFoundException:
 				case DirectoryNotFoundException:
 					return FileOperationErrorKind.NotFound;
+				case ArgumentOutOfRangeException:
+					// What .NET makes of EFBIG when a stream is written or resized
+					return FileOperationErrorKind.FileTooLarge;
 				case PathTooLongException:
 					return FileOperationErrorKind.NameTooLong;
 				case IOException io:

@@ -127,6 +127,21 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		public async Task Copy_FileOf4GigabytesToFat_IsReportedAsTooLarge()
+		{
+			var drive = OpenDrive(CaseInsensitiveVariable);
+			// Only a hole, which the copy leaves out as well
+			var source = Path.Combine(Src, "image.iso");
+			using (var stream = new FileStream(source, FileMode.CreateNew))
+				stream.SetLength(4L * 1024 * 1024 * 1024);
+
+			var result = (await new PosixFileOperationsService().CopyAsync([source], drive))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.FileTooLarge, result.ErrorKind, result.ErrorMessage);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(drive));
+		}
+
+		[TestMethod]
 		public async Task Extract_NamesThatDifferOnlyInLetterCase_KeepsBothFiles()
 		{
 			var drive = OpenDrive(CaseInsensitiveVariable);

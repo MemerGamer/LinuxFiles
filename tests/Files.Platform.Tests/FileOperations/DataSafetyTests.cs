@@ -165,6 +165,17 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		public async Task Copy_FileTooLargeWhileWriting_NamesTheReason()
+		{
+			// .NET reports EFBIG from a write like this, not as an IOException
+			var source = Write(Path.Combine(Src, "a.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { TemporaryFileCreated = _ => throw new ArgumentOutOfRangeException("value") });
+
+			Assert.AreEqual(FileOperationErrorKind.FileTooLarge, (await service.CopyAsync([source], Dst))[0].ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
 		public async Task Move_CrossDevice_GroupThatCannotBeKept_GivesNobodyNewAccess()
 		{
 			var folder = Path.Combine(Src, "folder");

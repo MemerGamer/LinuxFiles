@@ -7,6 +7,14 @@ key ctrl+shift+p
 sleep 1.5
 type --delay 60 Rotate
 key space
+type --delay 60 selected
+key space
+type --delay 60 image
+key space
+type --delay 60 to
+key space
+type --delay 60 the
+key space
 type --delay 60 right
 sleep 1.5
 shot 02-command

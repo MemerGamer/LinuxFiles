@@ -1,0 +1,36 @@
+key ctrl+l
+sleep 1
+key ctrl+a
+type --delay 15 /tmp/lf-ui/s11a/home/Downloads/from
+sleep 1
+key Return
+sleep 3
+mousemove 700 600 click 1
+key ctrl+a
+sleep 1
+key ctrl+x
+sleep 1
+key ctrl+l
+sleep 1
+key ctrl+a
+type --delay 15 /tmp/lf-ui/s11a/home/Downloads/to
+sleep 1
+key Return
+sleep 3
+shot 00-before
+key ctrl+shift+k
+sleep 4
+key ctrl+shift+Tab
+sleep 2
+key alt+shift+v
+sleep 5
+shot 01-panes
+key ctrl+v
+sleep 4
+shot 02-moved
+key ctrl+z
+sleep 4
+shot 03-undone
+key ctrl+Tab
+sleep 3
+shot 04-other-tab

@@ -1,0 +1,24 @@
+mousemove 110 222 click 1
+sleep 3
+key alt+shift+v
+sleep 5
+mousemove 375 315 click 1
+sleep 1
+shot 01-selected
+mousemove 375 315 click 3
+sleep 2
+shot 02-menu
+mousemove 455 508 click 1
+sleep 4
+shot 03-rotated
+mousemove 500 600 click 1
+sleep 1
+mousemove 375 315 click 1
+sleep 1
+shot 04-selected-again
+mousemove 1000 600 click 1
+sleep 2
+shot 05-second-pane
+key F5
+sleep 3
+shot 06-second-pane-refreshed

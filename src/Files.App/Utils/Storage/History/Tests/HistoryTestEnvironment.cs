@@ -34,7 +34,13 @@ namespace Files.App.Utils.Storage
 
 	public sealed class ShellViewModel
 	{
-		public Task RemoveFileOrFolderAsync(string path) => Task.CompletedTask;
+		public List<string> RemovedFromView { get; } = [];
+
+		public Task RemoveFilesOrFoldersAsync(IReadOnlyCollection<string> paths)
+		{
+			RemovedFromView.AddRange(paths);
+			return Task.CompletedTask;
+		}
 	}
 
 	internal static class App

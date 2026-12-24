@@ -340,6 +340,36 @@ namespace Files.App.Utils.Storage
 			Assert.AreEqual("original content", File.ReadAllText(Destination()));
 		}
 
+		// The folder watcher skips items that an operation took out of the listing, so the operation has to update the view
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task UndoTakesTheItemOutOfTheOpenFolder(bool move)
+		{
+			var page = new ShellPage();
+			operations = new DesktopFilesystemOperations(new PosixFileOperationsService(), trash, page);
+			helpers = new HistoryTestHelpers(operations);
+			historyOperations = new StorageHistoryOperations(helpers, operations, CancellationToken.None);
+			var source = CreateSource();
+			var history = move
+				? await operations.MoveAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None)
+				: await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+			CollectionAssert.AreEqual(move ? new[] { source.Path } : [], page.ViewModel.RemovedFromView);
+			page.ViewModel.RemovedFromView.Clear();
+
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history!));
+			CollectionAssert.AreEqual(new[] { Destination() }, page.ViewModel.RemovedFromView);
+		}
+
+		private sealed class ShellPage : IShellPage
+		{
+			public ShellViewModel ViewModel { get; } = new();
+
+			public IFilesystemHelpers FilesystemHelpers => throw new NotSupportedException();
+
+			public ShellViewModel GetRequiredShellViewModel() => ViewModel;
+		}
+
 		[TestMethod]
 		public async Task UndoRenameRestoresTheNameAndReportsSuccessBeforeReturning()
 		{

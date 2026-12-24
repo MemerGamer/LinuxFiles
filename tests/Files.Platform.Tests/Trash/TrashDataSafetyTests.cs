@@ -264,5 +264,30 @@ namespace Files.Platform.Tests.Trash
 			Assert.AreEqual(first, results[0].Item!.OriginalPath);
 			Assert.IsTrue(File.Exists(second));
 		}
+
+		[TestMethod]
+		public async Task Restore_CancelledBetweenItems_ReportsWhatWasRestored()
+		{
+			var first = Write(Path.Combine(Docs, "first"));
+			var second = Write(Path.Combine(Docs, "second"));
+			using var cancellation = new CancellationTokenSource();
+			var service = CreateService(hooks: new PosixFileOperationsHooks
+			{
+				RenameError = (_, destination, _) =>
+				{
+					if (destination == "first")
+						cancellation.Cancel();
+					return null;
+				},
+			});
+			var items = (await service.TrashAsync([first, second])).Select(result => result.Item!).ToList();
+
+			var results = await service.RestoreAsync(items, cancellationToken: cancellation.Token);
+
+			Assert.HasCount(1, results);
+			Assert.IsTrue(results[0].Succeeded, results[0].ErrorMessage);
+			Assert.IsTrue(File.Exists(first));
+			Assert.IsFalse(File.Exists(second));
+		}
 	}
 }

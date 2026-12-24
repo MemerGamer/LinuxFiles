@@ -147,10 +147,14 @@ namespace Files.Platform.Linux.Trash
 				var results = new List<TrashOperationResult>(list.Count);
 				foreach (var item in list)
 				{
-					cancellationToken.ThrowIfCancellationRequested();
 					try
 					{
+						cancellationToken.ThrowIfCancellationRequested();
 						results.Add(await RestoreOneAsync(item, conflictBehavior, cancellationToken).ConfigureAwait(false));
+					}
+					catch (OperationCanceledException) when (results.Count > 0)
+					{
+						break;
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 					{

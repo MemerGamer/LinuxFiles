@@ -88,8 +88,9 @@ namespace Files.App.Utils.Storage
 
 			var returnStatus = ReturnResult.InProgress;
 
-			var deleteFromRecycleBin = source.Select(item => item.Path).Any(StorageTrashBinService.IsUnderTrashBin);
-			var canBeSentToBin = !deleteFromRecycleBin && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
+			var paths = source.Select(item => item.Path).ToList();
+			var deleteFromRecycleBin = DeleteConfirmation.IsInTrash(paths, StorageTrashBinService.IsUnderTrashBin);
+			var canBeSentToBin = !paths.Any(StorageTrashBinService.IsUnderTrashBin) && await StorageTrashBinService.CanGoTrashBin(source.FirstOrDefault()?.Path);
 
 			if (DeleteConfirmation.IsRequired(showDialog, permanently, deleteFromRecycleBin, canBeSentToBin))
 			{

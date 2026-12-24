@@ -264,6 +264,67 @@ namespace Files.Platform.Tests.Trash
 			=> Assert.AreEqual(expected, DeleteConfirmation.IsRequired(policy, permanently, inTrash, canBeTrashed));
 
 		[TestMethod]
+		public void Delete_SelectionWithATrashedItem_IsNotInTheTrashAsAWhole()
+		{
+			// Search results can hold both; the normal files must not go for good without a question
+			static bool IsUnderTrash(string path) => path.StartsWith("/trash/", StringComparison.Ordinal);
+
+			Assert.IsFalse(DeleteConfirmation.IsInTrash(["/home/a", "/trash/b"], IsUnderTrash));
+			Assert.IsFalse(DeleteConfirmation.IsInTrash(["/trash/b", "/home/a"], IsUnderTrash));
+			Assert.IsTrue(DeleteConfirmation.IsInTrash(["/trash/a", "/trash/b"], IsUnderTrash));
+			Assert.IsFalse(DeleteConfirmation.IsInTrash([], IsUnderTrash));
+		}
+
+		[TestMethod]
+		public async Task Trash_NameTakenByAnotherProgramDuringTheCopy_LeavesItsFileAlone()
+		{
+			var file = Write(Path.Combine(OtherFileSystem(), "a.txt"));
+			var foreign = Path.Combine(FilesDirectory, "a.txt");
+			var service = CreateService(hooks: new PosixFileOperationsHooks { TemporaryFileCreated = _ => File.WriteAllText(foreign, "foreign") });
+
+			var result = (await service.TrashAsync([file]))[0];
+
+			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual("content", File.ReadAllText(file));
+			Assert.AreEqual("foreign", File.ReadAllText(foreign));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(InfoDirectory));
+		}
+
+		[TestMethod]
+		public async Task Trash_FileSavedAgainDuringTheCopy_KeepsTheOldVersionListed()
+		{
+			var file = Write(Path.Combine(OtherFileSystem(), "a.txt"), "old version");
+			var service = CreateService(hooks: new PosixFileOperationsHooks
+			{
+				// Like an editor: write a new file, then rename it over the old one
+				BeforeDeleteEntry = _ => File.Move(Write(file + ".new", "new version"), file, true),
+			});
+
+			var result = (await service.TrashAsync([file]))[0];
+
+			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual("new version", File.ReadAllText(file));
+			var listed = await service.ListAsync();
+			Assert.HasCount(1, listed);
+			Assert.AreEqual(file, listed[0].OriginalPath);
+			Assert.AreEqual("old version", File.ReadAllText(listed[0].TrashedPath));
+		}
+
+		[TestMethod]
+		public async Task DeletePermanently_CancelledBetweenItems_ReportsWhatWasDeleted()
+		{
+			using var cancellation = new CancellationTokenSource();
+			var service = CreateService(hooks: new PosixFileOperationsHooks { BeforeDeleteEntry = _ => cancellation.Cancel() });
+			var items = (await service.TrashAsync([Write(Path.Combine(Docs, "first")), Write(Path.Combine(Docs, "second"))])).Select(result => result.Item!).ToList();
+
+			var results = await service.DeletePermanentlyAsync(items, cancellation.Token);
+
+			Assert.HasCount(1, results);
+			Assert.IsTrue(results[0].Succeeded);
+			Assert.HasCount(1, await service.ListAsync());
+		}
+
+		[TestMethod]
 		public async Task Trash_CancelledBetweenItems_ReportsWhatWasMoved()
 		{
 			using var cancellation = new CancellationTokenSource();

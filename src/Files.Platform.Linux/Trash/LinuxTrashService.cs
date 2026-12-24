@@ -201,6 +201,9 @@ namespace Files.Platform.Linux.Trash
 				var results = new List<TrashOperationResult>(list.Count);
 				foreach (var item in list)
 				{
+					if (results.Count > 0 && cancellationToken.IsCancellationRequested)
+						break;
+
 					cancellationToken.ThrowIfCancellationRequested();
 					results.Add(Guard(item.TrashedPath, () => DeleteOne(item)));
 				}
@@ -335,13 +338,16 @@ namespace Files.Platform.Linux.Trash
 			var trashedPath = Path.Combine(location.FilesDirectory, name);
 
 			bool copied;
+			var copyKept = false;
 			try
 			{
-				copied = MoveIntoTrash(realPath, location, name, isDirectory, cancellationToken);
+				copied = MoveIntoTrash(realPath, location, name, isDirectory, ref copyKept, cancellationToken);
 			}
 			catch
 			{
-				TryDelete(infoPath);
+				// A copy that has to stay needs its information, or nobody would find it
+				if (!copyKept)
+					TryDelete(infoPath);
 				throw;
 			}
 
@@ -358,7 +364,7 @@ namespace Files.Platform.Linux.Trash
 		/// Moves an entry to its reserved name and returns whether it had to be copied, which happens when the trash is on another file
 		/// system. Links stay links, and an incomplete copy never gets the final name. Folders are not copied.
 		/// </summary>
-		private bool MoveIntoTrash(string source, TrashLocation location, string name, bool isDirectory, CancellationToken cancellationToken)
+		private bool MoveIntoTrash(string source, TrashLocation location, string name, bool isDirectory, ref bool copyKept, CancellationToken cancellationToken)
 		{
 			var destination = Path.Combine(location.FilesDirectory, name);
 			var sourceName = Path.GetFileName(source);
@@ -375,12 +381,20 @@ namespace Files.Platform.Linux.Trash
 			var options = new FileOperationOptions { DestinationName = _ => name };
 			var result = operations.MoveAsync([source], location.FilesDirectory, options, cancellationToken).GetAwaiter().GetResult()[0];
 
-			// The copy was complete but the original could not be removed: drop the copy, which the trash would not list. It is kept
-			// unless the original is certain to be in its place.
-			if (!result.Succeeded && files.EntryExists(name) &&
-				PosixNative.TryStat(parent.Descriptor, sourceName, PosixNative.AtSymlinkNofollow, out var remaining, out _) &&
-				PosixNative.SameEntry(stat, remaining))
-				files.DeleteEntry(name);
+			// The copy was complete but the original could not be removed. The copy is dropped only when it is certain to be ours and the
+			// original is still in its place. "Already exists" means that another program took the name: that entry is not ours.
+			if (!result.Succeeded && result.ErrorKind is not FileOperationErrorKind.AlreadyExists &&
+				PosixNative.TryStat(files.Descriptor, name, PosixNative.AtSymlinkNofollow, out var copy, out _))
+			{
+				copyKept = true;
+				if (copy.FileType == stat.FileType && copy.Size == stat.Size && (stat.IsSymbolicLink || copy.ModifiedSeconds == stat.ModifiedSeconds) &&
+					PosixNative.TryStat(parent.Descriptor, sourceName, PosixNative.AtSymlinkNofollow, out var remaining, out _) &&
+					PosixNative.SameEntry(stat, remaining))
+				{
+					files.DeleteEntry(name);
+					copyKept = false;
+				}
+			}
 
 			return result.Status switch
 			{

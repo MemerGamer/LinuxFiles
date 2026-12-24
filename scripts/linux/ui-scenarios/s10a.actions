@@ -12,6 +12,6 @@ shot 02-asked
 key Return
 sleep 6
 shot 03-deleted
-run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s9a
+run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s10a
 run scripts/linux/ui-scenarios/freeze-share.sh go
 sleep 1

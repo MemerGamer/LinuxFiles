@@ -21,6 +21,6 @@ type --delay 120 renamed
 key Return
 sleep 3
 shot 03-renamed
-run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s9b
+run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s10b
 run scripts/linux/ui-scenarios/freeze-share.sh go
 sleep 1

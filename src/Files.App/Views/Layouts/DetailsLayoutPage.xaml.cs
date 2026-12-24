@@ -655,6 +655,7 @@ namespace Files.App.Views.Layouts
 		protected override bool CanGetItemFromElement(object element)
 			=> element is ListViewItem;
 
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		private async Task ReloadItemIconsAsync()
 		{
 			if (ParentShellPageInstance is not { } parentShellPage)
@@ -664,14 +665,21 @@ namespace Files.App.Views.Layouts
 			shellViewModel.CancelExtendedPropertiesLoading();
 			var filesAndFolders = shellViewModel.FilesAndFolders.ToList();
 
-			await Task.WhenAll(filesAndFolders.Select(listedItem =>
-			{
+			foreach (var listedItem in filesAndFolders)
 				listedItem.ItemPropertiesInitialized = false;
-				if (FileList.ContainerFromItem(listedItem) is not null)
-					return shellViewModel.LoadExtendedItemPropertiesAsync(listedItem);
-				else
-					return Task.CompletedTask;
-			}));
+
+			// Rows that aren't realized load when they're realized
+			var realizedItems = new List<ListedItem>();
+			if (FileList.ItemsPanelRoot is { } panel)
+			{
+				foreach (var child in panel.Children)
+				{
+					if (child is ListViewItem { Content: ListedItem item })
+						realizedItems.Add(item);
+				}
+			}
+
+			await Task.WhenAll(realizedItems.Select(shellViewModel.LoadExtendedItemPropertiesAsync));
 
 			if (shellViewModel.EnabledGitProperties is not GitProperties.None)
 			{
@@ -1212,7 +1220,8 @@ namespace Files.App.Views.Layouts
 		[DynamicWindowsRuntimeCast(typeof(CheckBox))]
 		private void ItemSelected_Unchecked(object sender, RoutedEventArgs e)
 		{
-			if (sender is not CheckBox checkBox)
+			// Only a click moves the focus: the selection of the other pane is cleared when a pane gets the focus
+			if (sender is not CheckBox checkBox || isSettingSelectionCheckbox)
 				return;
 
 			if (checkBox.DataContext is ListedItem item && FileList.SelectedItems.Contains(item))
@@ -1294,7 +1303,10 @@ namespace Files.App.Views.Layouts
 					checkbox.Checked -= ItemSelected_Checked;
 					checkbox.Unchecked -= ItemSelected_Unchecked;
 
+					// The handlers set in XAML stay attached
+					isSettingSelectionCheckbox = true;
 					checkbox.IsChecked = isSelected ?? FileList.SelectedItems.Contains(item);
+					isSettingSelectionCheckbox = false;
 
 					checkbox.Checked += ItemSelected_Checked;
 					checkbox.Unchecked += ItemSelected_Unchecked;

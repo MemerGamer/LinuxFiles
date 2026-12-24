@@ -175,5 +175,49 @@ namespace Files.Platform.Tests.Watching
 				Directory.Delete(root, recursive: true);
 			}
 		}
+
+		[TestMethod]
+		public void ListingDiff_LeavesOutNamesThatDecodeToTheSameText()
+		{
+			var root = Directory.CreateTempSubdirectory("files-diff-").FullName;
+			try
+			{
+				// Two names that differ only in a byte that is not valid UTF-8; .NET can't create them itself
+				using (var shell = System.Diagnostics.Process.Start("sh", ["-c", "cd \"$1\" && : >\"$(printf 'bad\\376')\" && : >\"$(printf 'bad\\377')\"", "sh", root])!)
+					shell.WaitForExit();
+				var listed = Directory.GetFiles(root);
+				if (listed.Length != 2)
+					Assert.Inconclusive("The file system accepts only UTF-8 names.");
+
+				Assert.AreEqual(listed[0], listed[1]);
+				File.WriteAllText(Path.Combine(root, "added"), string.Empty);
+
+				CollectionAssert.AreEqual(new[] { Path.Combine(root, "added") }, FolderListingDiff.GetChangedPaths(root, listed, _ => true).ToArray());
+			}
+			finally
+			{
+				// .NET can't delete the two files either
+				using var shell = System.Diagnostics.Process.Start("rm", ["-rf", "--", root])!;
+				shell.WaitForExit();
+			}
+		}
+
+		[TestMethod]
+		public void ListingDiff_ComparesTheItemsOfAFolderWithAReplacementCharacterInItsName()
+		{
+			var root = Directory.CreateTempSubdirectory("files-diff-\uFFFD-").FullName;
+			try
+			{
+				File.WriteAllText(Path.Combine(root, "kept"), string.Empty);
+
+				CollectionAssert.AreEqual(
+					new[] { Path.Combine(root, "removed") },
+					FolderListingDiff.GetChangedPaths(root, [Path.Combine(root, "kept"), Path.Combine(root, "removed")], _ => true).ToArray());
+			}
+			finally
+			{
+				Directory.Delete(root, recursive: true);
+			}
+		}
 	}
 }

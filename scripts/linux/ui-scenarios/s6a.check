@@ -1,0 +1,5 @@
+# Downloads is opened in Columns and switched to Details, where everything is selected and deleted: the list that Columns did not read must be there. $1 is the sandbox home.
+home="$1"; cd "$home/Downloads" || exit 0
+echo "--- listing"; find . | sort
+[[ -z "$(ls -A)" ]] || echo "FAIL: Details did not list every item after the switch from Columns"
+exit 0

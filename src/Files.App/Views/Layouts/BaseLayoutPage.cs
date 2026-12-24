@@ -522,10 +522,12 @@ namespace Files.App.Views.Layouts
 				if (navigationArguments?.IsSearchResultPage is true && layoutType == typeof(ColumnsLayoutPage))
 					layoutType = typeof(DetailsLayoutPage);
 
+				var isListingSkipped = false;
 				if (layoutType != parentShellPage.CurrentPageType)
 				{
 					var args = navigationArguments
 						?? throw new InvalidOperationException("The layout navigation arguments are not available.");
+					isListingSkipped = shellViewModel.IsListingSkipped;
 					folderSettings.PendingLayoutSwitchSelection = SelectedItems.Select(item => item.ItemNameRaw!).ToList();
 
 					parentShellPage.NavigateWithArguments(layoutType, new NavigationArguments()
@@ -543,7 +545,9 @@ namespace Files.App.Views.Layouts
 					parentShellPage.ResetNavigationStackLayoutMode();
 				}
 
-				shellViewModel.UpdateEmptyTextType();
+				// A folder that wasn't read yet isn't empty; loading it updates the text
+				if (!isListingSkipped)
+					shellViewModel.UpdateEmptyTextType();
 				shellViewModel.UpdateNetworkAvailabilityInfoBar();
 
 				// Focus on the active pane in case it was lost during the layout switch.
@@ -649,10 +653,24 @@ namespace Files.App.Views.Layouts
 					!parentShellPage.InstanceViewModel.IsPageTypeLibrary)
 					folderSettings.DirectoryGroupOption = GroupOption.None;
 
-				if (!args.IsLayoutSwitch || previousDir != workingDir)
-					shellViewModel.RefreshItems(previousDir, SetSelectedItemsOnNavigation);
+				if (!args.IsLayoutSwitch || previousDir != workingDir || (shellViewModel.IsListingSkipped && this is not ColumnsLayoutPage))
+				{
+					if (this is ColumnsLayoutPage)
+					{
+						// Each column reads its own folder
+						shellViewModel.SkipListing();
+						parentShellPage.ToolbarViewModel.CanGoBack = parentShellPage.CanNavigateBackward;
+						parentShellPage.ToolbarViewModel.CanGoForward = parentShellPage.CanNavigateForward;
+					}
+					else
+					{
+						shellViewModel.RefreshItems(previousDir, SetSelectedItemsOnNavigation);
+					}
+				}
 				else
+				{
 					parentShellPage.ToolbarViewModel.CanGoForward = false;
+				}
 			}
 			else
 			{

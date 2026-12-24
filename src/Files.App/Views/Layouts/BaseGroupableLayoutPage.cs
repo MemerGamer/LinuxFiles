@@ -29,6 +29,9 @@ namespace Files.App.Views.Layouts
 
 		protected int NextRenameIndex = 0;
 		private bool isApplyingBulkSelection;
+
+		/// <summary>Whether the selection checkbox of an item is being updated from the selection, not by a click.</summary>
+		protected bool isSettingSelectionCheckbox;
 		private Microsoft.UI.Dispatching.DispatcherQueueTimer? listJumpTimer;
 		private ListedItem? pendingListJumpItem;
 		private ListedItem? lastListJumpItem;

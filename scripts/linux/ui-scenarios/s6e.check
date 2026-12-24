@@ -1,0 +1,2 @@
+# The same as s6d, in Details. $1 is the sandbox home.
+exec bash "$(dirname "$0")/s6d.check" "$1"

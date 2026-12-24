@@ -356,6 +356,7 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
+		[DynamicWindowsRuntimeCast(typeof(ListViewItem))]
 		private async Task ReloadItemIconsAsync()
 		{
 			if (ParentShellPageInstance is not { } parentShellPage)
@@ -363,13 +364,17 @@ namespace Files.App.Views.Layouts
 			var shellViewModel = parentShellPage.GetRequiredShellViewModel();
 
 			shellViewModel.CancelExtendedPropertiesLoading();
-			var filesAndFolders = shellViewModel.FilesAndFolders.ToList();
-			foreach (ListedItem listedItem in filesAndFolders)
-			{
+			foreach (ListedItem listedItem in shellViewModel.FilesAndFolders.ToList())
 				listedItem.ItemPropertiesInitialized = false;
-				if (FileList.ContainerFromItem(listedItem) is not null)
-					await shellViewModel.LoadExtendedItemPropertiesAsync(listedItem);
-			}
+
+			// Rows that aren't realized load when they're realized
+			var realizedItems = FileList.ItemsPanelRoot?.Children
+				.OfType<ListViewItem>()
+				.Select(container => container.Content)
+				.OfType<ListedItem>()
+				.ToList() ?? [];
+
+			await Task.WhenAll(realizedItems.Select(shellViewModel.LoadExtendedItemPropertiesAsync));
 		}
 
 		override public void StartRenameItem()

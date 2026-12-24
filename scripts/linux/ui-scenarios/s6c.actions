@@ -1,0 +1,42 @@
+mousemove 110 222 click 1
+sleep 10
+shot 01-start
+run scripts/linux/ui-scenarios/resize-cycle.sh
+sleep 2
+shot 02-resized
+mousemove 500 450 click 1
+sleep 1
+key Next
+sleep 0.5
+key Next
+sleep 0.5
+key Next
+sleep 0.5
+key Next
+sleep 0.5
+key Next
+sleep 0.5
+key Next
+sleep 0.5
+sleep 1
+shot 03-scrolled
+run scripts/linux/ui-scenarios/resize-cycle.sh
+sleep 2
+shot 04-scrolled-resized
+run scripts/linux/ui-scenarios/resize-cycle.sh
+sleep 2
+shot 05-resized-again
+key Right
+sleep 1
+key shift+Delete
+sleep 2
+key Return
+sleep 2
+shot 06-deleted-with-keys
+mousemove 700 450 click 1
+sleep 1
+key shift+Delete
+sleep 2
+key Return
+sleep 2
+shot 07-deleted-after-click

@@ -447,10 +447,17 @@ namespace Files.App.Views.Layouts
 			}
 			else
 			{
+				Files.App.UnoVirtualization.VirtualizingWrapGrid.SetCanRestoreFocus(FileList, CanRestoreListFocus);
 				FileList.ItemsPanel = CreateItemsPanelTemplate(
 					string.Create(CultureInfo.InvariantCulture, $"<v:VirtualizingWrapGrid Orientation=\"{wrapOrientation}\" ProvisionalCellSize=\"{cellSizeText}\" />"));
 			}
 		}
+
+		[DynamicWindowsRuntimeCast(typeof(ToolTip))]
+		private bool CanRestoreListFocus() =>
+			ParentShellPageInstance?.IsCurrentInstance is true &&
+			XamlRoot is { } root &&
+			!VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is not ToolTip);
 
 		/// <summary>
 		/// Builds an <see cref="ItemsPanelTemplate"/> from markup; the factory-delegate constructors were removed in Uno 7.
@@ -896,13 +903,12 @@ namespace Files.App.Views.Layouts
 				.ToHashSet() ?? [];
 			var filesAndFolders = shellViewModel.FilesAndFolders.ToList();
 			foreach (ListedItem listedItem in filesAndFolders)
-			{
-				if (request != iconReloadRequest)
-					return;
 				listedItem.ItemPropertiesInitialized = false;
-				if (realizedItems.Contains(listedItem))
-					await shellViewModel.LoadExtendedItemPropertiesAsync(listedItem);
-			}
+
+			// Items that aren't realized load when they're realized
+			await Task.WhenAll(realizedItems.Select(shellViewModel.LoadExtendedItemPropertiesAsync));
+			if (request != iconReloadRequest)
+				return;
 
 			if (shellViewModel.EnabledGitProperties is not GitProperties.None)
 			{
@@ -1033,7 +1039,8 @@ namespace Files.App.Views.Layouts
 		[DynamicWindowsRuntimeCast(typeof(CheckBox))]
 		private void ItemSelected_Unchecked(object sender, RoutedEventArgs e)
 		{
-			if (sender is not CheckBox checkBox)
+			// Only a click moves the focus: the selection of the other pane is cleared when a pane gets the focus
+			if (sender is not CheckBox checkBox || isSettingSelectionCheckbox)
 				return;
 
 			if (checkBox.DataContext is ListedItem item && FileList.SelectedItems.Contains(item))
@@ -1115,7 +1122,10 @@ namespace Files.App.Views.Layouts
 					checkbox.Checked -= ItemSelected_Checked;
 					checkbox.Unchecked -= ItemSelected_Unchecked;
 
+					// The handlers set in XAML stay attached
+					isSettingSelectionCheckbox = true;
 					checkbox.IsChecked = isSelected ?? FileList.SelectedItems.Contains(item);
+					isSettingSelectionCheckbox = false;
 
 					checkbox.Checked += ItemSelected_Checked;
 					checkbox.Unchecked += ItemSelected_Unchecked;

@@ -22,17 +22,20 @@ namespace Files.App.Utils.Storage
 				{
 					return ReturnResult.InProgress;
 				}
-				bool keepHistory = false;
+				var history = App.HistoryWrapper.GetCurrentHistory();
+				ReturnResult? result = null;
 				try
 				{
-					ReturnResult result = await operations.Undo(App.HistoryWrapper.GetCurrentHistory());
-					keepHistory = result is ReturnResult.Cancelled;
-					return result;
+					result = await operations.Undo(history);
+					return result.Value;
 				}
 				finally
 				{
-					if (!keepHistory)
-						App.HistoryWrapper.DecreaseIndex();
+					// What was not undone must not be redone: another item can have the name by then
+					if (operations.HasReplayed)
+						App.HistoryWrapper.MarkUndone(history);
+					else if (result is not ReturnResult.Cancelled)
+						App.HistoryWrapper.RemoveHistory(history);
 
 					semaphore.Release();
 				}
@@ -51,18 +54,18 @@ namespace Files.App.Utils.Storage
 				{
 					return ReturnResult.InProgress;
 				}
+				App.HistoryWrapper.IncreaseIndex();
+				var history = App.HistoryWrapper.GetCurrentHistory();
 				try
 				{
-					App.HistoryWrapper.IncreaseIndex();
-					ReturnResult result = await operations.Redo(App.HistoryWrapper.GetCurrentHistory());
-
-					// Nothing was redone. Undo would otherwise act on the item that was in the way
-					if (result is ReturnResult.Cancelled)
-						App.HistoryWrapper.DecreaseIndex();
-					return result;
+					return await operations.Redo(history);
 				}
 				finally
 				{
+					// Nothing was redone. Undo would otherwise act on an unrelated item that has the name now
+					if (!operations.HasReplayed)
+						App.HistoryWrapper.MarkUndone(history);
+
 					semaphore.Release();
 				}
 			}

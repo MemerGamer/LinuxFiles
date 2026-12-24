@@ -14,6 +14,8 @@ namespace Files.App.Utils.Storage
 
 		private readonly CancellationToken cancellationToken;
 
+		public bool HasReplayed { get; private set; }
+
 		public StorageHistoryOperations(IShellPage associatedInstance, CancellationToken cancellationToken)
 			: this(associatedInstance.FilesystemHelpers, FilesystemOperationsFactory.Create(associatedInstance), cancellationToken)
 		{
@@ -28,6 +30,7 @@ namespace Files.App.Utils.Storage
 
 		public async Task<ReturnResult> Undo(IStorageHistory history)
 		{
+			HasReplayed = false;
 			var helpers = this.helpers ?? throw new ObjectDisposedException(nameof(StorageHistoryOperations));
 			var operations = this.operations ?? throw new ObjectDisposedException(nameof(StorageHistoryOperations));
 			ReturnResult returnStatus = ReturnResult.InProgress;
@@ -42,26 +45,19 @@ namespace Files.App.Utils.Storage
 				case FileOperationType.CreateLink: // Opposite: Trash created items
 					var createdLinks = history.Destination;
 					if (!IsHistoryNull(createdLinks))
-						return await TrashAsync(helpers, createdLinks);
+						return await TrashCopiesAsync(helpers, createdLinks);
 					break;
 				case FileOperationType.Rename: // Opposite: Restore original item names
 					var renamedItems = history.Destination;
 					if (!IsHistoryNull(history.Source) && !IsHistoryNull(renamedItems))
 					{
-						NameCollisionOption collision = NameCollisionOption.GenerateUniqueName;
-						for (int i = 0; i < renamedItems.Count; i++)
-						{
-							string name = Path.GetFileName(history.Source[i].Path);
-							var replayed = await operations.RenameAsync(renamedItems[i], name, collision, progress, cancellationToken);
-							if (replayed?.Destination is { Count: > 0 })
-								history.Source[i] = replayed.Destination[0];
-						}
+						UpdateHistory(history, await RenameAsync(operations, renamedItems, history.Source, progress), true);
 					}
 					break;
 				case FileOperationType.Copy: // Opposite: Trash copied items
 					var copiedItems = history.Destination;
 					if (!IsHistoryNull(copiedItems))
-						return await TrashAsync(helpers, copiedItems);
+						return await TrashCopiesAsync(helpers, copiedItems);
 					break;
 				case FileOperationType.Move: // Opposite: Move the items to original directory
 					var movedItems = history.Destination;
@@ -79,10 +75,6 @@ namespace Files.App.Utils.Storage
 					if (!IsHistoryNull(history.Source) && !IsHistoryNull(recycledItems))
 					{
 						returnStatus = await helpers.RestoreItemsFromTrashAsync(recycledItems, history.Source.Select(item => item.Path), false, replayed => UpdateHistory(history, replayed, true));
-						if (returnStatus is ReturnResult.IntegrityCheckFailed) // Not found, corrupted
-						{
-							App.HistoryWrapper.RemoveHistory(history, false);
-						}
 					}
 					break;
 				case FileOperationType.Restore: // Opposite: Move restored items to Recycle Bin
@@ -90,15 +82,8 @@ namespace Files.App.Utils.Storage
 					if (!IsHistoryNull(restoredItems))
 					{
 						var newHistory = await operations.DeleteItemsAsync(restoredItems, progress, false, cancellationToken);
-						if (newHistory is null)
-						{
-							App.HistoryWrapper.RemoveHistory(history, false);
-						}
-						else
-						{
-							// We need to change the recycled item paths (since IDs are different) - for Redo() to work
-							UpdateHistory(history, newHistory, true);
-						}
+						// We need to change the recycled item paths (since IDs are different) - for Redo() to work
+						UpdateHistory(history, newHistory, true);
 					}
 					break;
 				case FileOperationType.Delete: // Opposite: No opposite for pernament deletion
@@ -114,6 +99,7 @@ namespace Files.App.Utils.Storage
 
 		public async Task<ReturnResult> Redo(IStorageHistory history)
 		{
+			HasReplayed = false;
 			var helpers = this.helpers ?? throw new ObjectDisposedException(nameof(StorageHistoryOperations));
 			var operations = this.operations ?? throw new ObjectDisposedException(nameof(StorageHistoryOperations));
 			ReturnResult returnStatus = ReturnResult.InProgress;
@@ -129,22 +115,14 @@ namespace Files.App.Utils.Storage
 					{
 						var replayed = await operations.CreateShortcutItemsAsync(history.Source,
 							await linkDestinations.Select(item => item.Path).ToListAsync(), progress, cancellationToken);
-						if (replayed is { Source.Count: > 0 })
-							UpdateHistory(history, replayed, false);
+						UpdateHistory(history, replayed, false);
 					}
 					break;
 				case FileOperationType.Rename:
 					var renameDestinations = history.Destination;
 					if (!IsHistoryNull(history.Source) && !IsHistoryNull(renameDestinations))
 					{
-						NameCollisionOption collision = NameCollisionOption.GenerateUniqueName;
-						for (int i = 0; i < history.Source.Count; i++)
-						{
-							string name = Path.GetFileName(renameDestinations[i].Path);
-							var replayed = await operations.RenameAsync(history.Source[i], name, collision, progress, cancellationToken);
-							if (replayed?.Destination is { Count: > 0 })
-								renameDestinations[i] = replayed.Destination[0];
-						}
+						UpdateHistory(history, await RenameAsync(operations, history.Source, renameDestinations, progress), false);
 					}
 					break;
 				case FileOperationType.Copy:
@@ -170,15 +148,8 @@ namespace Files.App.Utils.Storage
 					if (!IsHistoryNull(history.Source) && !IsHistoryNull(recycleDestinations))
 					{
 						var newHistory = await operations.DeleteItemsAsync(history.Source, progress, false, cancellationToken);
-						if (newHistory is null)
-						{
-							App.HistoryWrapper.RemoveHistory(history, true);
-						}
-						else
-						{
-							// We need to change the recycled item paths (since IDs are different) - for Undo() to work
-							App.HistoryWrapper.ModifyCurrentHistory(newHistory);
-						}
+						// We need to change the recycled item paths (since IDs are different) - for Undo() to work
+						UpdateHistory(history, newHistory, false);
 					}
 					break;
 				case FileOperationType.Restore:
@@ -209,26 +180,55 @@ namespace Files.App.Utils.Storage
 		private static Task<ReturnResult> TrashAsync(IFilesystemHelpers helpers, IEnumerable<IStorageItemWithPath> items, Action<IStorageHistory?>? historyCallback = null)
 			=> helpers.DeleteItemsAsync(items, DeleteConfirmationPolicies.PermanentOnly, false, false, historyCallback);
 
-		// Redo brings a created item back from the trash, with everything that was written into it
-		private static void UpdateCreatedHistory(IStorageHistory history, IStorageHistory? replayed)
+		// Redo makes the copies again, so it does not matter whether they went to the trash or were deleted for good
+		private async Task<ReturnResult> TrashCopiesAsync(IFilesystemHelpers helpers, IEnumerable<IStorageItemWithPath> copies)
 		{
-			if (replayed is { OperationType: FileOperationType.Recycle, Destination: not null })
-				history.Modify(new StorageHistory(FileOperationType.Restore, replayed.Destination, replayed.Source));
+			var result = await TrashAsync(helpers, copies, replayed => HasReplayed = replayed is not null);
+			HasReplayed |= result is ReturnResult.Success;
+			return result;
 		}
 
-		private static void UpdateHistory(IStorageHistory history, IStorageHistory? replayed, bool reverse)
+		// Items that could not be renamed are left out
+		private async Task<IStorageHistory> RenameAsync(IFilesystemOperations operations, IList<IStorageItemWithPath> items, IList<IStorageItemWithPath> names, HistoryProgress progress)
+		{
+			List<IStorageItemWithPath> sources = [], destinations = [];
+			foreach (var (item, name) in items.Zip(names))
+			{
+				var renamed = await operations.RenameAsync(item, Path.GetFileName(name.Path), NameCollisionOption.GenerateUniqueName, progress, cancellationToken);
+				if (renamed?.Destination is not { Count: > 0 })
+					continue;
+
+				sources.Add(item);
+				destinations.Add(renamed.Destination[0]);
+			}
+
+			return new StorageHistory(FileOperationType.Rename, sources, destinations);
+		}
+
+		// Redo brings a created item back from the trash, with everything that was written into it
+		private void UpdateCreatedHistory(IStorageHistory history, IStorageHistory? replayed)
+		{
+			if (replayed is not { OperationType: FileOperationType.Recycle, Destination: not null })
+				return;
+
+			history.Modify(new StorageHistory(FileOperationType.Restore, replayed.Destination, replayed.Source));
+			HasReplayed = true;
+		}
+
+		private void UpdateHistory(IStorageHistory history, IStorageHistory? replayed, bool reverse)
 		{
 			if (replayed?.Destination is null)
 				return;
 
 			// Redo replaced something, so it cannot be undone again. An undo that did can still be redone
 			var irreversible = replayed.OperationType is FileOperationType.Irreversible;
-			if (irreversible && reverse && replayed.Source.Count == 0)
+			if (replayed.Source.Count == 0 && (reverse || !irreversible))
 				return;
 
 			history.Modify(new StorageHistory(irreversible && !reverse ? FileOperationType.Irreversible : history.OperationType,
 				reverse ? replayed.Destination : replayed.Source,
 				reverse ? replayed.Source : replayed.Destination));
+			HasReplayed = true;
 		}
 
 		private sealed class HistoryProgress : IProgress<StatusCenterItemProgressModel>

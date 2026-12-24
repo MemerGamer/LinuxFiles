@@ -679,6 +679,172 @@ namespace Files.App.Utils.Storage
 			Assert.IsTrue(App.HistoryWrapper.CanRedo());
 		}
 
+		// What could not be redone is not undone afterwards: another item can have the name by then
+		[TestMethod]
+		[DataRow("copy")]
+		[DataRow("move")]
+		[DataRow("rename")]
+		[DataRow("restore")]
+		public async Task UndoAfterAFailedRedoLeavesAnUnrelatedItemAlone(string how)
+		{
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(CreateSource("older.txt"), Destination("older.txt"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var source = CreateSource();
+			var trashed = how == "restore" ? (await operations.DeleteAsync(source, progress, false, CancellationToken.None))!.Destination![0] : null;
+			var history = how switch
+			{
+				"copy" => await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None),
+				"move" => await operations.MoveAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None),
+				"rename" => await operations.RenameAsync(source, "renamed.txt", NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None),
+				_ => await operations.RestoreFromTrashAsync(trashed!, source.Path, progress, CancellationToken.None),
+			};
+			App.HistoryWrapper.AddHistory(history);
+			var undo = new StorageHistoryHelpers(historyOperations);
+			var target = history!.Destination![0].Path;
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			var needed = history.Source[0].Path;
+			File.Delete(needed);
+			File.WriteAllText(target, "unrelated item");
+
+			Assert.AreNotEqual(ReturnResult.Success, await undo.TryRedo());
+			var canRedo = App.HistoryWrapper.CanRedo();
+			await undo.TryUndo();
+
+			Assert.IsTrue(File.Exists(target), "The unrelated item is gone.");
+			Assert.AreEqual("unrelated item", File.ReadAllText(target));
+			Assert.IsTrue(canRedo);
+			Assert.IsFalse(Path.Exists(needed));
+			// Undo went on with the operation before it
+			Assert.IsFalse(File.Exists(Destination("older.txt")));
+		}
+
+		[TestMethod]
+		[DataRow("trash")]
+		[DataRow("move")]
+		[DataRow("rename")]
+		public async Task RedoAfterAFailedUndoLeavesAnUnrelatedItemAlone(string how)
+		{
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(CreateSource("older.txt"), Destination("older.txt"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var source = CreateSource();
+			var history = how switch
+			{
+				"trash" => await operations.DeleteAsync(source, progress, false, CancellationToken.None),
+				"move" => await operations.MoveAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None),
+				_ => await operations.RenameAsync(source, "renamed.txt", NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None),
+			};
+			App.HistoryWrapper.AddHistory(history);
+			var undo = new StorageHistoryHelpers(historyOperations);
+			File.Delete(history!.Destination![0].Path);
+			File.WriteAllText(source.Path, "unrelated item");
+
+			Assert.AreNotEqual(ReturnResult.Success, await undo.TryUndo());
+			await undo.TryRedo();
+
+			Assert.AreEqual("unrelated item", File.ReadAllText(source.Path));
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			Assert.IsFalse(File.Exists(Destination("older.txt")));
+		}
+
+		[TestMethod]
+		public async Task RedoOfOneOfSeveralRenamesCanBeUndoneForThatOne()
+		{
+			var first = CreateSource("first.txt");
+			var second = CreateSource("second.txt");
+			string Renamed(string name) => Path.Combine(root, "source", name);
+			List<IStorageItemWithPath> renamed = [];
+			foreach (var (item, name) in new[] { (first, "first new.txt"), (second, "second new.txt") })
+				renamed.Add((await operations.RenameAsync(item, name, NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None))!.Destination![0]);
+			App.HistoryWrapper.AddHistory(new StorageHistory(FileOperationType.Rename, [first, second], renamed));
+			var undo = new StorageHistoryHelpers(historyOperations);
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+			File.Delete(second.Path);
+			File.WriteAllText(Renamed("second new.txt"), "unrelated item");
+
+			await undo.TryRedo();
+			Assert.IsTrue(File.Exists(Renamed("first new.txt")));
+			await undo.TryUndo();
+
+			Assert.IsTrue(File.Exists(first.Path));
+			Assert.AreEqual("unrelated item", File.ReadAllText(Renamed("second new.txt")));
+			Assert.IsFalse(File.Exists(second.Path));
+		}
+
+		// Its drive has no trash, so undo deleted the new item for good, and there is nothing to bring back
+		[TestMethod]
+		public async Task RedoOfADeletedNewItemLeavesAnUnrelatedItemAlone()
+		{
+			var folder = Path.Combine("/dev/shm", "files-history-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), MountResolver = new SingleMount() });
+			try
+			{
+				var path = Path.Combine(folder, "new folder");
+				var unrelated = Path.Combine(path, "unrelated.txt");
+				var creating = new DesktopFilesystemOperations(new PosixFileOperationsService(), ownTrash);
+				App.HistoryWrapper.AddHistory((await creating.CreateAsync(new StorableWithPath(path, FilesystemItemType.Directory), progress, CancellationToken.None)).Item1);
+				var undo = new StorageHistoryHelpers(new StorageHistoryOperations(new HistoryTestHelpers(creating), creating, CancellationToken.None));
+				DialogDisplayHelper.DeletePermanently = true;
+				Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+				if (DialogDisplayHelper.LossQuestions.Count == 0)
+					Assert.Inconclusive("A separate /dev/shm filesystem is required.");
+				Directory.CreateDirectory(path);
+				File.WriteAllText(unrelated, "unrelated item");
+
+				await undo.TryRedo();
+				await undo.TryUndo();
+
+				Assert.AreEqual("unrelated item", File.ReadAllText(unrelated));
+			}
+			finally
+			{
+				ownTrash.Watcher.Dispose();
+				Directory.Delete(folder, true);
+			}
+		}
+
+		// The drives differ, so the folder goes item by item. The first case fails at a pipe, the second is stopped after the first file
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task UndoOfAPartlyFailedMoveBringsThatPartBack(bool stopped)
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(Path.Combine(folder, "day", "morning"));
+			var files = new[] { "photo.jpg", "day/noon.jpg", "day/morning/sun.jpg" };
+			foreach (var file in files)
+				File.WriteAllText(Path.Combine(folder, file), file);
+			if (!stopped)
+				Process.Start("mkfifo", Path.Combine(folder, "pipe")).WaitForExit();
+			using var stop = new CancellationTokenSource();
+			var hooks = new PosixFileOperationsHooks { BeforeMoveSourceUnlink = (source, _) => { if (stopped && source.StartsWith(folder + "/", StringComparison.Ordinal)) stop.Cancel(); } };
+			var moving = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var undo = new StorageHistoryHelpers(new StorageHistoryOperations(new HistoryTestHelpers(moving), moving, CancellationToken.None));
+			App.HistoryWrapper.AddHistory(await operations.CopyAsync(CreateSource("older.txt"), Destination("older.txt"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None));
+			var other = CreateSource("other.txt");
+
+			var history = await moving.MoveItemsAsync([other, new StorableWithPath(folder, FilesystemItemType.Directory)], [Destination("other.txt"), Destination("album")],
+				[FileNameConflictResolveOptionType.GenerateNewName, FileNameConflictResolveOptionType.GenerateNewName], progress, stop.Token);
+			App.HistoryWrapper.AddHistory(history);
+			if (!stopped)
+				Assert.IsTrue(files.All(file => File.Exists(Path.Combine(Destination("album"), file)) && !File.Exists(Path.Combine(folder, file))));
+
+			Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+
+			foreach (var file in files)
+				Assert.AreEqual(file, File.ReadAllText(Path.Combine(folder, file)));
+			Assert.IsTrue(File.Exists(other.Path));
+			Assert.IsEmpty(Directory.Exists(Destination("album")) ? Directory.GetFiles(Destination("album"), "*", SearchOption.AllDirectories) : []);
+			Assert.IsTrue(File.Exists(Destination("older.txt")));
+
+			// The same part can be moved again and brought back again
+			if (!stopped)
+			{
+				Assert.AreEqual(ReturnResult.Success, await undo.TryRedo());
+				Assert.IsTrue(files.All(file => File.Exists(Path.Combine(Destination("album"), file))));
+				Assert.AreEqual(ReturnResult.Success, await undo.TryUndo());
+				Assert.IsTrue(files.All(file => File.Exists(Path.Combine(folder, file))));
+			}
+		}
+
 		// The replaced file is gone as soon as the new one is in its place, also when the original could not be removed after that
 		[TestMethod]
 		[DataRow("file", false)]

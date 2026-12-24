@@ -1,0 +1,19 @@
+mousemove 110 222 click 1
+sleep 3
+mousemove 700 600 click 1
+sleep 1
+type --delay 120 slow
+sleep 1
+key ctrl+c
+sleep 1.5
+shot 01-copied
+mousemove 110 255 click 1
+sleep 2.5
+mousemove 700 600 click 1
+sleep 0.5
+key ctrl+v
+sleep 3
+shot 02-copying
+run pkill -TERM -f ^dotnet.Files.dll
+sleep 5
+run scripts/linux/ui-scenarios/app-state.sh /tmp/lf-ui/s7c/state.txt

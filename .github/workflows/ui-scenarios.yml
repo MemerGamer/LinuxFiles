@@ -26,6 +26,7 @@ on:
       - 'src/Files.Platform.Abstractions/Clipboard/**'
       - 'src/Files.App/Platforms/Desktop/Services/DesktopFileDragHelper.cs'
       - 'src/Files.App/Utils/Storage/Operations/FilesystemHelpers*.cs'
+      - 'src/Files.App/Utils/StatusCenter/**'
       - 'src/Files.App.Controls/DragDrop/**'
       - 'src/Files.App.UnoVirtualization/**'
 
@@ -51,7 +52,7 @@ jobs:
     - name: Install headless dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libx11-dev gcc libc6-dev libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus libglib2.0-bin xdotool libgl1 libgl1-mesa-dri e2fsprogs python3-gi gir1.2-gtk-3.0
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libx11-dev gcc libc6-dev libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus libglib2.0-bin xdotool libgl1 libgl1-mesa-dri e2fsprogs python3-gi gir1.2-gtk-3.0 bindfs
 
     - name: Setup .NET
       uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0

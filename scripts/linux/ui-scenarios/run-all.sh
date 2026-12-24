@@ -89,4 +89,15 @@ for name in s5a s5b; do
 done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
 if [[ $# -eq 0 || " $* " == *" s4a "* ]]; then scenario s4a; fi
+# The update path with the real alpha17 release; it starts the apps itself, one after the other on the same home.
+if [[ $# -eq 0 || " $* " == *" s4b "* ]]; then
+	echo "::group::scenario s4b: update from LinuxFiles alpha17 and back"
+	mkdir -p "$out/s4b"
+	result=PASS
+	bash "$dir/update-from-alpha17.sh" "$base/s4b" 2>&1 | tee "$out/s4b/check.txt"
+	if [[ "${PIPESTATUS[0]}" != 0 ]] || grep -q '^FAIL' "$out/s4b/check.txt"; then echo "::error::scenario s4b (update from alpha17) failed"; failed=1; result=FAIL; fi
+	cp "$base/s4b"/*.png "$base/s4b"/*.log "$out/s4b/" 2>/dev/null
+	echo "| s4b | LinuxFiles alpha17, two starts of Creel, a killed first start, alpha17 again | $result |" >>"$summary"
+	echo "::endgroup::"
+fi
 exit "$failed"

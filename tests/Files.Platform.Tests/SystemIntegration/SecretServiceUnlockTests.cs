@@ -216,7 +216,8 @@ namespace Files.Platform.Tests.SystemIntegration
 				while (reader.HasNext(end))
 					attributes[reader.ReadString()] = reader.ReadString();
 				var key = (Resource: attributes["resource"], Account: attributes["account"]);
-				var hits = items.ContainsKey(key) ? new[] { new ObjectPath(ItemPrefix + key.Resource + "_" + key.Account) } : Array.Empty<ObjectPath>();
+				// Every version saves with this attribute; another value would lose the passwords LinuxFiles saved
+				var hits = attributes["application"] == "Files" && items.ContainsKey(key) ? new[] { new ObjectPath(ItemPrefix + key.Resource + "_" + key.Account) } : Array.Empty<ObjectPath>();
 
 				using var reply = context.CreateReplyWriter("aoao");
 				reply.WriteArray(Locked ? Array.Empty<ObjectPath>() : hits);

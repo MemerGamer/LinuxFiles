@@ -100,7 +100,7 @@ if [[ "${FILES_REAL_HOME:-0}" != "1" ]]; then
 		: >"$home/.drives.txt"
 	fi
 	# Never reach the real system bus (UDisks2 could mount/unmount real disks) or the real gvfs/runtime dir.
-	sandbox_env=(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
+	sandbox_env=(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_STATE_HOME="$home/.local/state" XDG_CACHE_HOME="$home/.cache" \
 		XDG_RUNTIME_DIR="$home/.runtime" DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent" GIO_USE_VFS=local GVFS_DISABLE_FUSE=1 FILES_HEADLESS=1 FILES_HEADLESS_ROOT="$outdir" FILES_HEADLESS_DRIVES="$home/.drives.txt")
 	# The seed runs with a scrubbed environment: sandbox HOME/XDG, the private display, no bus or Wayland variables.
 	if [[ -n "${FILES_SANDBOX_SEED:-}" ]]; then

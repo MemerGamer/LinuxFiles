@@ -245,6 +245,26 @@ namespace Files.Platform.Posix.Native
 				throw CreateException(errno, displayPath);
 		}
 
+		/// <summary>
+		/// Stores the entries of a folder and of the folders above it on the same drive, as far as they can be opened. FAT does not do
+		/// that along with an item, so an item in a folder that was only just created would be lost together with the folder.
+		/// </summary>
+		public static void SyncFolderAndParents(int dirfd)
+		{
+			var fd = OpenAt(dirfd, ".", ReadOnlyFlags | ODirectory, out _);
+			while (fd >= 0 && TryStat(fd, out var current))
+			{
+				_ = fsync(fd);
+				var parent = OpenAt(fd, "..", ReadOnlyFlags | ODirectory, out _);
+				close(fd);
+				fd = parent;
+				if (fd >= 0 && (!TryStat(fd, out var above) || SameEntry(current, above) || above.DevMajor != current.DevMajor || above.DevMinor != current.DevMinor))
+					break;
+			}
+			if (fd >= 0)
+				close(fd);
+		}
+
 		private static void SyncAndClose(int fd, string displayPath, int? injectedError)
 		{
 			int errno;

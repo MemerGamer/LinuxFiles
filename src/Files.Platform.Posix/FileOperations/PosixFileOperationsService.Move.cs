@@ -68,6 +68,12 @@ namespace Files.Platform.Posix.FileOperations
 						throw PosixNative.CreateException(errno, destination);
 				}
 
+				if (!sameDevice && !context.DestinationFolderSynced)
+				{
+					PosixNative.SyncFolderAndParents(destinationParent.Descriptor);
+					context.DestinationFolderSynced = true;
+				}
+
 				if (stat.IsDirectory)
 					return await MoveDirectoryContentsAsync(source, destination, stat, resolved.Replace, sourceParent, destinationParent, context, isSameDevice).ConfigureAwait(false);
 
@@ -128,13 +134,13 @@ namespace Files.Platform.Posix.FileOperations
 				context.Hooks?.DirectoryCreated?.Invoke(destination);
 			}
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
-			if (created)
-				SyncPublished(destinationParent, destination, context);
-			else if (IsSameFolder(sourceDirectory, destinationDirectory, destination))
+			if (!created && IsSameFolder(sourceDirectory, destinationDirectory, destination))
 			{
 				context.ItemDone(source);
 				return AlreadyInPlace(source, destination);
 			}
+			if (created || !isSameDevice(source, destination))
+				SyncPublished(destinationParent, destination, context);
 
 			var result = Outcome.Success(destination);
 			foreach (var name in sourceDirectory.ListNames())

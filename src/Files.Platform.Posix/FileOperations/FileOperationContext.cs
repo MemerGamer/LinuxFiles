@@ -46,6 +46,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Canonical paths of folders currently being walked through symbolic links, to detect cycles.</summary>
 		public HashSet<string> ActiveDirectories { get; } = new(StringComparer.Ordinal);
 
+		/// <summary>Whether the folder a move goes to is known to be stored on its drive.</summary>
+		public bool DestinationFolderSynced { get; set; }
+
 		// Destinations of this operation; the key treats names as one that a drive may treat as one (letter case, Unicode form, dots at the end)
 		private readonly Dictionary<string, string> _placed = new(StringComparer.OrdinalIgnoreCase);
 		private readonly HashSet<string> _placedVariants = new(StringComparer.Ordinal);

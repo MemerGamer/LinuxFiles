@@ -481,6 +481,9 @@ namespace Files.App.Utils.Storage
 			if (trashedPaths.Count > 0)
 			{
 				var trashItems = (await _trash.ListAsync()).Where(i => trashedPaths.Contains(i.TrashedPath)).ToList();
+				// The list leaves out drives that do not answer, and items without information of their own
+				if (trashItems.Count < trashedPaths.Count)
+					failed = true;
 				foreach (var result in await RunCancellableAsync(() => _trash.DeletePermanentlyAsync(trashItems, cancellationToken)))
 				{
 					var src = distinct.FirstOrDefault(s => s.Path == result.Source || s.Path == result.Item?.TrashedPath);

@@ -1,12 +1,7 @@
 mousemove 95 383 click 1
 sleep 3
 shot 01-trash
-key ctrl+shift+p
-sleep 1.5
-type --delay 60 Empty Trash
-sleep 1.5
-shot 02-command
-key Return
+mousemove 693 115 click 1
 sleep 2
 shot 03-confirm
 key Return

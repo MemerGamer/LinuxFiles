@@ -1,4 +1,4 @@
-# "Rotate selected image to the right" from the command palette turns the picture on the disk. $1 is the sandbox home.
+# "Rotate right" in the right-click menu turns the picture on the disk. $1 is the sandbox home.
 home="$1"; cd "$home/Downloads" || exit 0
 echo "--- listing"; ls -la
 size="$(od -An -tu1 -j16 -N8 "Holiday Picture.png" | tr -s ' ')"

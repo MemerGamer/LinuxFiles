@@ -3,21 +3,9 @@ sleep 3
 mousemove 375 315 click 1
 sleep 1
 shot 01-selected
-key ctrl+shift+p
-sleep 1.5
-type --delay 60 Rotate
-key space
-type --delay 60 selected
-key space
-type --delay 60 image
-key space
-type --delay 60 to
-key space
-type --delay 60 the
-key space
-type --delay 60 right
-sleep 1.5
-shot 02-command
-key Return
+mousemove 375 315 click 3
+sleep 2
+shot 02-menu
+mousemove 455 508 click 1
 sleep 4
 shot 03-rotated

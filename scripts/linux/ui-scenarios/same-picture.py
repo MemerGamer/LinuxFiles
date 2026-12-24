@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-# Compares the file list area of two screenshots. Usage: same-picture.py a.png b.png  Prints "same" or "different: <n> of <total> pixels".
+# Compares the file list area of two screenshots, or another part of them, which must then be the same in (almost) every pixel.
+# Usage: same-picture.py a.png b.png [left top width height]  Prints "same" or "different: <n> of <total> pixels".
 import subprocess
 import sys
 
-LEFT, TOP, WIDTH, HEIGHT = 280, 130, 960, 620
+LEFT, TOP, WIDTH, HEIGHT = [int(value) for value in sys.argv[3:7]] or (280, 130, 960, 620)
+TOLERANCE = 0.0005 if len(sys.argv) > 3 else 0.005
 
 
 def pixels(path):
@@ -16,4 +18,4 @@ total = WIDTH * HEIGHT
 assert len(first) == len(second) == total, "unexpected picture size"
 different = sum(abs(a - b) > 16 for a, b in zip(first, second))
 # A scroll bar that fades in or out may differ
-print("same" if different < total * 0.005 else f"different: {different} of {total} pixels")
+print("same" if different < total * TOLERANCE else f"different: {different} of {total} pixels")

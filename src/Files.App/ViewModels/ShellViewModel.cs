@@ -197,6 +197,11 @@ namespace Files.App.ViewModels
 		public event EventHandler<IReadOnlyList<ListedItem>>? DateDisplayItemsUpdated;
 
 		/// <summary>
+		/// Raised on the UI thread when listed files got another size while the list itself stayed the same.
+		/// </summary>
+		public event EventHandler? ItemSizesUpdated;
+
+		/// <summary>
 		/// Raised on the UI thread after desktop icon hydration has decoded the folder's distinct icons, so
 		/// already-realized rows can apply their cached <see cref="Microsoft.UI.Xaml.Media.Imaging.BitmapImage"/>
 		/// without iterating unrealized items on the UI thread.
@@ -2747,6 +2752,19 @@ namespace Files.App.ViewModels
 			}
 
 			return null;
+		}
+
+		/// <summary>
+		/// Takes items that a file operation moved or deleted out of the listing and out of the view.
+		/// </summary>
+		public async Task RemoveFilesOrFoldersAsync(IReadOnlyCollection<string> paths)
+		{
+			var removedAny = false;
+			foreach (var path in paths)
+				removedAny |= await RemoveFileOrFolderAsync(path) is not null;
+
+			if (removedAny)
+				await ApplyFilesAndFoldersChangesAsync();
 		}
 
 		public async Task AddSearchResultsToCollectionAsync(ObservableCollection<ListedItem> searchItems, string currentSearchPath)

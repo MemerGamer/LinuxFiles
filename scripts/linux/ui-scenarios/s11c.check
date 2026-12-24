@@ -1,0 +1,8 @@
+# A selected picture is turned while two panes show its folder: the status bar has the new size at once, the same as after selecting it again
+# or refreshing. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"; source "$dir/lib-refresh.sh"
+echo "--- size on the disk: $(stat -c %s "$home/Downloads/Holiday Picture.png")"
+differs 01-selected 04-selected-again "the size" "${first[@]}"
+same 03-rotated 04-selected-again "the size in the first pane" "${first[@]}"
+same 05-second-pane 06-second-pane-refreshed "the size in the second pane" "${second[@]}"
+exit 0

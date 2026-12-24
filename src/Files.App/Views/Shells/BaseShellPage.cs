@@ -89,12 +89,18 @@ namespace Files.App.Views.Shells
 					return;
 
 				if (_ShellViewModel is not null)
+				{
 					_ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
+					_ShellViewModel.ItemSizesUpdated -= ShellViewModel_ItemSizesUpdated;
+				}
 
 				_ShellViewModel = value;
 
 				if (_ShellViewModel is not null)
+				{
 					_ShellViewModel.DateDisplayItemsUpdated += ShellViewModel_DateDisplayItemsUpdated;
+					_ShellViewModel.ItemSizesUpdated += ShellViewModel_ItemSizesUpdated;
+				}
 			}
 		}
 
@@ -321,6 +327,10 @@ namespace Files.App.Views.Shells
 			if (earliest is DateTimeOffset nextAt)
 				EnsureDateDisplayTick(nextAt);
 		}
+
+		// The status bar shows the size of the selected files, or of all files
+		private void ShellViewModel_ItemSizesUpdated(object? sender, EventArgs e)
+			=> ContentPage?.UpdateSelectionSize();
 
 		private void EnsureDateDisplayTick(DateTimeOffset at)
 		{
@@ -1080,6 +1090,7 @@ namespace Files.App.Views.Shells
 				ShellViewModel.OnSelectionRequestedEvent -= FilesystemViewModel_OnSelectionRequestedEvent;
 				ShellViewModel.GitDirectoryUpdated -= FilesystemViewModel_GitDirectoryUpdated;
 				ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
+				ShellViewModel.ItemSizesUpdated -= ShellViewModel_ItemSizesUpdated;
 				ShellViewModel.Dispose();
 			}
 

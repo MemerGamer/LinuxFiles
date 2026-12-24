@@ -1,0 +1,56 @@
+key ctrl+l
+sleep 1
+key ctrl+a
+type --delay 15 /tmp/lf-ui/s11b/home/Downloads/new
+sleep 1
+key Return
+sleep 3
+mousemove 700 600 click 1
+key ctrl+a
+sleep 1
+key ctrl+c
+sleep 1
+key ctrl+l
+sleep 1
+key ctrl+a
+type --delay 15 /tmp/lf-ui/s11b/home/Downloads/to
+sleep 1
+key Return
+sleep 3
+shot 00-before
+key ctrl+shift+k
+sleep 4
+key ctrl+shift+Tab
+sleep 2
+key alt+shift+v
+sleep 5
+shot 01-panes
+key ctrl+v
+sleep 3
+mousemove 863 310 click 1
+sleep 1
+key Down
+sleep 0.5
+key Return
+sleep 1
+shot 02-dialog
+mousemove 475 528 click 1
+sleep 4
+mousemove 500 600 click 1
+sleep 2
+shot 03-first-pane
+key F5
+sleep 3
+shot 04-first-pane-refreshed
+mousemove 1000 600 click 1
+sleep 2
+shot 05-second-pane
+key F5
+sleep 3
+shot 06-second-pane-refreshed
+key ctrl+Tab
+sleep 3
+shot 07-other-tab
+key F5
+sleep 3
+shot 08-other-tab-refreshed

@@ -50,8 +50,6 @@ namespace Files.App.Actions
 			}));
 
 			await shellPage.FilesystemHelpers.DeleteItemsAsync(itemsToDelete, foldersSettingsService.DeleteConfirmationPolicy, false, true);
-			var shellViewModel = shellPage.GetRequiredShellViewModel();
-			await shellViewModel.ApplyFilesAndFoldersChangesAsync();
 		}
 
 		private void ShelfContext_PropertyChanged(object? sender, PropertyChangedEventArgs e)

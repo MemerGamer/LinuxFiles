@@ -7,4 +7,5 @@ using System.Runtime.CompilerServices;
 // shared assembly, but the Linux and macOS platform assemblies (and the elevation helper / tests)
 // consume them directly.
 [assembly: InternalsVisibleTo("Files.Platform.Linux")]
+[assembly: InternalsVisibleTo("Files.Platform.MacOS")]
 [assembly: InternalsVisibleTo("Files.Platform.Tests")]

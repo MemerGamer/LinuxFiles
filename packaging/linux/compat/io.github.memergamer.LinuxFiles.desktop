@@ -1,0 +1,13 @@
+# Creel was called LinuxFiles. This hidden entry keeps file associations and pinned launchers of the earlier name working.
+# Creel moves the associations to its own entry when it starts and recognises this file by X-Creel-Alias.
+[Desktop Entry]
+Type=Application
+Name=Creel
+Exec=creel %U
+Icon=io.github.memergamer.Creel
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+StartupWMClass=io.github.memergamer.Creel
+MimeType=inode/directory;
+X-Creel-Alias=true

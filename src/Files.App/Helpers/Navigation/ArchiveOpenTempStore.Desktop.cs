@@ -21,8 +21,8 @@ namespace Files.App.Helpers
 			{
 				var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
 				var baseDir = !string.IsNullOrEmpty(runtime) && Path.IsPathRooted(runtime) && Directory.Exists(runtime)
-					? Path.Combine(runtime, "linuxfiles")
-					: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "linuxfiles");
+					? Path.Combine(runtime, "creel")
+					: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "creel");
 				return Path.Combine(baseDir, "archive-open");
 			}
 		}

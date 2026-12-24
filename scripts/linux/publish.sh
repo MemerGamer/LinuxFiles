@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish Files for Linux (Uno Skia desktop) into artifacts/linux-<rid>/.
+# Publish Creel for Linux (Uno Skia desktop) into artifacts/linux-<rid>/.
 # Usage: scripts/linux/publish.sh [--rid linux-x64|linux-arm64] [--framework-dependent] [--tarball] [--x11]
 set -euo pipefail
 
@@ -45,6 +45,6 @@ MSBUILDDISABLENODEREUSE=1 nice -n 19 dotnet publish \
 echo "Published to $out ($(du -sh "$out" | cut -f1))"
 
 if [[ "$tarball" == "true" ]]; then
-  tar -C "$root/artifacts" -czf "$root/artifacts/files-$rid.tar.gz" "$rid"
-  echo "Tarball: $root/artifacts/files-$rid.tar.gz"
+  tar -C "$root/artifacts" -czf "$root/artifacts/creel-$rid.tar.gz" "$rid"
+  echo "Tarball: $root/artifacts/creel-$rid.tar.gz"
 fi

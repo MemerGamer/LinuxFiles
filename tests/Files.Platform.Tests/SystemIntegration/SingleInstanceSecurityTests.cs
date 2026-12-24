@@ -120,12 +120,12 @@ namespace Files.Platform.Tests.SystemIntegration
 			var dir = NewPrivateDir();
 			var victim = Path.Combine(dir, "victim");
 			File.WriteAllText(victim, "keep");
-			File.CreateSymbolicLink(Path.Combine(dir, "io.github.memergamer.LinuxFiles.lock"), victim);
+			File.CreateSymbolicLink(Path.Combine(dir, "io.github.memergamer.Creel.lock"), victim);
 			try
 			{
 				await using var service = new LinuxSingleInstanceService(new SingleInstanceOptions { DisableDBus = true, RuntimeDirectory = dir });
 				Assert.IsTrue(await service.TryBecomePrimaryAsync(new InstanceRequest(InstanceRequestKind.CommandLine, "/", [])));
-				Assert.IsFalse(File.Exists(Path.Combine(dir, "io.github.memergamer.LinuxFiles.sock")), "no listener was started");
+				Assert.IsFalse(File.Exists(Path.Combine(dir, "io.github.memergamer.Creel.sock")), "no listener was started");
 				Assert.AreEqual("keep", File.ReadAllText(victim));
 			}
 			finally
@@ -162,14 +162,14 @@ namespace Files.Platform.Tests.SystemIntegration
 		public async Task HashedSocketNameFitsWithinLimitAndIsSeparatedByRuntimeDirectory()
 		{
 			using var scratch = ShortTempDirectory.Create("fs-");
-			// 70 bytes total: "<scratch>/<pad>" + "/io.github.memergamer.LinuxFiles.sock" (>100),
+			// 70 bytes total: "<scratch>/<pad>" + "/io.github.memergamer.Creel.sock" (>100),
 			// while "<scratch>/<pad>" + "/f-<16hex>.sock" fits within 100 bytes.
 			var padLen = Math.Max(10, 70 - scratch.Path.Length - 1);
 			var dirA = Path.Combine(scratch.Path, "a" + new string('x', padLen - 1));
 			var dirB = Path.Combine(scratch.Path, "b" + new string('x', padLen - 1));
 			Directory.CreateDirectory(dirA, Private);
 			Directory.CreateDirectory(dirB, Private);
-			const string BusName = "io.github.memergamer.LinuxFiles";
+			const string BusName = "io.github.memergamer.Creel";
 
 			var (lockA, sockA) = LinuxSingleInstanceService.ResolveSocketPaths(dirA, BusName);
 			var (_, sockB) = LinuxSingleInstanceService.ResolveSocketPaths(dirB, BusName);
@@ -304,7 +304,7 @@ namespace Files.Platform.Tests.SystemIntegration
 		}
 
 		private static string FallbackDirectoryIn(string temp)
-			=> Path.Combine(temp, "files-" + ProcessIdentityNative.CurrentUserId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+			=> Path.Combine(temp, "creel-" + ProcessIdentityNative.CurrentUserId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
 		/// <summary>Runs <paramref name="body"/> with no <c>$XDG_RUNTIME_DIR</c> and <c>$TMPDIR</c> set to <paramref name="temp"/>.</summary>
 		private static async Task WithoutRuntimeDirectoryAsync(string temp, Func<Task> body)
@@ -879,8 +879,8 @@ namespace Files.Platform.Tests.SystemIntegration
 			try
 			{
 				var ours = ProcessIdentityNative.CurrentUserId;
-				var lockPath = Path.Combine(dir, "io.github.memergamer.LinuxFiles.lock");
-				var socketPath = Path.Combine(dir, "io.github.memergamer.LinuxFiles.sock");
+				var lockPath = Path.Combine(dir, "io.github.memergamer.Creel.lock");
+				var socketPath = Path.Combine(dir, "io.github.memergamer.Creel.sock");
 
 				using var lockStream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 				using var server = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
@@ -946,7 +946,7 @@ namespace Files.Platform.Tests.SystemIntegration
 				first.RequestReceived += (_, r) => received.Enqueue(r);
 				Assert.IsTrue(await first.TryBecomePrimaryAsync(new InstanceRequest(InstanceRequestKind.CommandLine, "/", [])));
 
-				var socketPath = Path.Combine(dir, "io.github.memergamer.LinuxFiles.sock");
+				var socketPath = Path.Combine(dir, "io.github.memergamer.Creel.sock");
 
 				// An argument bigger than the cap, then a NUL inside an argument
 				foreach (var bad in new[] { new string('a', 20000), "ok\0evil" })

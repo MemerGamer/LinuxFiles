@@ -23,6 +23,8 @@ on:
       - 'scripts/linux/ui-scenarios/**'
       - 'scripts/linux/headless-run.sh'
       - 'src/Files.Platform.Linux/Clipboard/**'
+      - 'src/Files.Platform.Linux/AppData/**'
+      - 'src/Files.Platform.Posix/AppData/**'
       - 'src/Files.Platform.Abstractions/Clipboard/**'
       - 'src/Files.App/Platforms/Desktop/Services/DesktopFileDragHelper.cs'
       - 'src/Files.App/Utils/Storage/Operations/FilesystemHelpers*.cs'

@@ -35,10 +35,10 @@ def seed(home):
         entries.append({"FilePath": str(folder), "Preferences": {
             "LayoutMode": mode, "IsAdaptiveLayoutOverridden": True,
             "DirectoryGroupOption": 5}})
-    data = home / ".local/share/files"
+    data = home / ".local/share/creel"
     data.mkdir(parents=True, exist_ok=True)
     (data / "layoutpreferences.json").write_text(json.dumps(entries))
-    settings = home / ".config/files/settings"
+    settings = home / ".config/creel/settings"
     settings.mkdir(parents=True, exist_ok=True)
     (settings / "user_settings.json").write_text(json.dumps({"GridViewSize": 1}))
 

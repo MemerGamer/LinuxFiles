@@ -9,10 +9,10 @@ import struct
 import subprocess
 import tempfile
 
-POLICY = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">\n<policyconfig>\n  <vendor>LinuxFiles</vendor>\n  <vendor_url>https://github.com/MemerGamer/LinuxFiles</vendor_url>\n  <action id="io.github.memergamer.LinuxFiles.root-actions">\n    <description>Perform the confirmed Files root operation</description>\n    <message>Authentication grants root file access to the listed source and target paths (including their contents). Review the operation and request SHA-256: $(command_line). Program: $(program)</message>\n    <defaults>\n      <allow_any>no</allow_any>\n      <allow_inactive>no</allow_inactive>\n      <allow_active>auth_admin</allow_active>\n    </defaults>\n    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/linuxfiles/files-elevation-helper</annotate>\n  </action>\n</policyconfig>\n'
+POLICY = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">\n<policyconfig>\n  <vendor>Creel</vendor>\n  <vendor_url>https://github.com/MemerGamer/Creel</vendor_url>\n  <action id="io.github.memergamer.Creel.root-actions">\n    <description>Perform the confirmed Creel root operation</description>\n    <message>Authentication grants root file access to the listed source and target paths (including their contents). Review the operation and request SHA-256: $(command_line). Program: $(program)</message>\n    <defaults>\n      <allow_any>no</allow_any>\n      <allow_inactive>no</allow_inactive>\n      <allow_active>auth_admin</allow_active>\n    </defaults>\n    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/creel/files-elevation-helper</annotate>\n  </action>\n</policyconfig>\n'
 MAX_HELPER_BYTES = 256 * 1024 * 1024
-HELPER_PATH = "/usr/lib/linuxfiles/files-elevation-helper"
-POLICY_PATH = "/usr/share/polkit-1/actions/io.github.memergamer.LinuxFiles.root-actions.policy"
+HELPER_PATH = "/usr/lib/creel/files-elevation-helper"
+POLICY_PATH = "/usr/share/polkit-1/actions/io.github.memergamer.Creel.root-actions.policy"
 
 
 def refuse_package_owned_paths():
@@ -20,7 +20,7 @@ def refuse_package_owned_paths():
     for tool, option in (("/usr/bin/pacman", "-Qo"), ("/usr/bin/dpkg-query", "-S"), ("/usr/bin/rpm", "-qf")):
         if not os.access(tool, os.X_OK):
             continue
-        for path in ("/usr/lib/linuxfiles", HELPER_PATH, POLICY_PATH):
+        for path in ("/usr/lib/creel", HELPER_PATH, POLICY_PATH):
             result = subprocess.run([tool, option, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             if result.returncode == 0:
                 raise ValueError(f"refusing root-helper installation: {path} is owned by a distro package; "
@@ -72,7 +72,7 @@ def main(argv=None):
         except (OSError, ValueError) as error:
             parser.error(str(error))
     # Fixed /tmp, ignoring caller-controlled TMPDIR; mkdtemp is private and owned by the invoking installer.
-    with tempfile.TemporaryDirectory(prefix="linuxfiles-helper-install-", dir="/tmp") as temporary:
+    with tempfile.TemporaryDirectory(prefix="creel-helper-install-", dir="/tmp") as temporary:
         private = Path(temporary)
         info = private.lstat()
         if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:

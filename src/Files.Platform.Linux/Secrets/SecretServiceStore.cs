@@ -197,6 +197,7 @@ namespace Files.Platform.Linux.Secrets
 
 		private static void WriteAttributes(ref MessageWriter writer, string resource, string account)
 		{
+			// These attributes find a saved secret again, so "Files" stays although the app is called Creel now.
 			var start = writer.WriteDictionaryStart();
 			foreach (var (key, value) in new[] { ("application", "Files"), ("resource", resource), ("account", account) })
 			{
@@ -294,7 +295,7 @@ namespace Files.Platform.Linux.Secrets
 					var props = writer.WriteDictionaryStart();
 					writer.WriteDictionaryEntryStart();
 					writer.WriteString(LabelProperty);
-					writer.WriteVariantString($"Files: {resource} ({account})");
+					writer.WriteVariantString($"Creel: {resource} ({account})");
 					writer.WriteDictionaryEntryStart();
 					writer.WriteString(AttributesProperty);
 					writer.WriteSignature("a{ss}");

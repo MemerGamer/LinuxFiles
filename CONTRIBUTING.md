@@ -1,12 +1,12 @@
-# Contributing to LinuxFiles
+# Contributing to Creel
 
-LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files-community/Files), built with C#/.NET 10 and Uno Platform (Skia, Wayland/X11). It has no Windows support or upstream sync. Read [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [Linux agent rules](docs/linux-port/AGENT-RULES.md) and the [upstream policy](docs/linux-port/upstream-policy.md) before changing code. Historical porting plans are archived context.
+Creel is an independent Linux-only fork of [Files](https://github.com/files-community/Files), built with C#/.NET 10 and Uno Platform (Skia, Wayland/X11). It has no Windows support or upstream sync. Read [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [Linux agent rules](docs/linux-port/AGENT-RULES.md) and the [upstream policy](docs/linux-port/upstream-policy.md) before changing code. Historical porting plans are archived context.
 
 ## Issues and pull requests
 
-Report Linux bugs and feature requests in [this fork](https://github.com/MemerGamer/LinuxFiles/issues). Discuss larger changes before implementing them. Follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md); report security issues privately as described in [SECURITY.md](.github/SECURITY.md).
+Report Linux bugs and feature requests in [this fork](https://github.com/MemerGamer/Creel/issues). Discuss larger changes before implementing them. Follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md); report security issues privately as described in [SECURITY.md](.github/SECURITY.md).
 
-Create a focused branch and submit PRs to `main` in **MemerGamer/LinuxFiles**, never upstream. Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md), link related issues, and prefix the title with `Fix:`, `Feature:` or `Code Quality:`. Explain the resulting behavior, checks performed and remaining limitations.
+Create a focused branch and submit PRs to `main` in **MemerGamer/Creel**, never upstream. Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md), link related issues, and prefix the title with `Fix:`, `Feature:` or `Code Quality:`. Explain the resulting behavior, checks performed and remaining limitations.
 
 ## Development
 

@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using Files.Platform.Abstractions;
+using Files.Platform.Posix.AppData;
 
 namespace Files.Platform.MacOS
 {
@@ -16,7 +17,10 @@ namespace Files.Platform.MacOS
 		/// <summary>
 		/// The folder name used under each Library directory.
 		/// </summary>
-		public const string AppFolderName = "Files";
+		public const string AppFolderName = "Creel";
+
+		// The app used this folder while it was called LinuxFiles.
+		private const string LegacyAppFolderName = "Files";
 
 		private const string SettingsFolderName = "Settings";
 
@@ -34,7 +38,7 @@ namespace Files.Platform.MacOS
 		public MacOSAppDataPaths(string home, string tempDirectory)
 		{
 			var library = Path.Combine(home, "Library");
-			var appSupport = Path.Combine(library, "Application Support", AppFolderName);
+			var appSupport = LegacyAppDataMigration.Resolve(GetAppSupport(home, AppFolderName), GetAppSupport(home, LegacyAppFolderName));
 
 			ConfigDirectory = appSupport;
 			DataDirectory = appSupport;
@@ -48,6 +52,22 @@ namespace Files.Platform.MacOS
 			FileTagsSettingsFilePath = Path.Combine(SettingsDirectory, "filetags.json");
 			LocalSettingsFilePath = Path.Combine(appSupport, "local_settings.json");
 		}
+
+		/// <summary>
+		/// Copies the settings and data the app kept under its earlier name to the current folder. Call it before anything reads them.
+		/// The older folder stays as a backup, and stays in use when the copy fails.
+		/// </summary>
+		public static bool MigrateLegacyFolders()
+			=> MigrateLegacyFolders(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+		/// <summary>
+		/// Does the work of <see cref="MigrateLegacyFolders()"/> below <paramref name="home"/>.
+		/// </summary>
+		public static bool MigrateLegacyFolders(string home)
+			=> LegacyAppDataMigration.Migrate(GetAppSupport(home, AppFolderName), GetAppSupport(home, LegacyAppFolderName)) is LegacyAppDataMigrationResult.Migrated;
+
+		private static string GetAppSupport(string home, string folderName)
+			=> Path.Combine(home, "Library", "Application Support", folderName);
 
 		/// <inheritdoc/>
 		public string ConfigDirectory { get; }

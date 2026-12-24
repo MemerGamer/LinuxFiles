@@ -408,7 +408,7 @@ namespace Files.App.Helpers
 					: navigationArg == MainPageViewModel.SelectedTabItem?.NavigationParameter?.NavigationParameter;
 				if (isCurrent)
 				{
-					var title = $"{windowTitle} - {(OperatingSystem.IsLinux() ? Strings.DesktopAppDisplayName.GetLocalizedResource() : "Files")}";
+					var title = $"{windowTitle} - {Strings.DesktopAppDisplayName.GetLocalizedResource()}";
 					title = Files.Platform.Posix.WindowTitle.Sanitize(MainWindow.FormatRootModeTitle(title));
 					MainWindow.Instance.UpdateWindowTitle(title);
 					MainWindow.Instance.AppWindow.Title = title;

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Embedded so that Uno gives the windows the app id of the desktop entry (Wayland app_id, X11 WM_CLASS). Nothing else is read from it. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+	<Identity Name="io.github.memergamer.Creel" />
+	<Properties>
+		<DisplayName>Creel</DisplayName>
+	</Properties>
+</Package>

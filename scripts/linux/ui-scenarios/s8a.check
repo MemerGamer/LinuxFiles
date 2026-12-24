@@ -9,5 +9,5 @@ echo "--- message, then closed: $shown"
 # A message dims the whole window; a card that is still in progress only changes a few pixels
 read -r _ changed _ all _ <<<"$shown"
 [[ "$shown" == different:* && $((changed * 2)) -gt $all ]] || echo "FAIL: no message was shown (04-error.png)"
-grep -q "Could not delete an item from the trash" "$out/app.log" "$home"/.local/share/files/*.log 2>/dev/null || echo "--- (no log line about the item)"
+grep -rqs "Could not delete an item from the trash" "$out/app.log" "$home/.local/share/creel" || echo "--- (no log line about the item)"
 exit 0

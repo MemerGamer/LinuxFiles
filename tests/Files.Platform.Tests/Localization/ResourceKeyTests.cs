@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Helpers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -110,6 +111,43 @@ namespace Files.Platform.Tests.Localization
 			}
 
 			Assert.AreEqual(0, offenders.Count, "Empty translations hide the en-US fallback: " + string.Join(", ", offenders.Take(20)));
+		}
+
+		// Upstream's string files say "Files" where they mean the app; AppBranding replaces it when the string is shown.
+		private static readonly HashSet<string> keysAboutFiles = ["BitmapFiles", "Files", "FilesAndFolders", "ImageFiles", "RecentItemDescription.Text"];
+
+		private static IEnumerable<(string Locale, string Key, string Value)> AllStrings() =>
+			from directory in Directory.EnumerateDirectories(Path.Combine(AppDir, "Strings"))
+			from data in XDocument.Load(Path.Combine(directory, "Resources.resw")).Descendants("data")
+			select (Path.GetFileName(directory), (string)data.Attribute("name")!, (string?)data.Element("value") ?? string.Empty);
+
+		[TestMethod]
+		public void NoLanguageCallsTheAppFiles()
+		{
+			var offenders = AllStrings()
+				.Where(s => !keysAboutFiles.Contains(s.Key) && AppBranding.Apply(s.Key, s.Value).Contains(AppBranding.UpstreamName, StringComparison.Ordinal))
+				.Select(s => $"{s.Locale}: {s.Key}")
+				.ToList();
+
+			Assert.AreEqual(0, offenders.Count, "Add the key to AppBranding, or to this test when it is about files: " + string.Join(", ", offenders.Take(20)));
+		}
+
+		[TestMethod]
+		public void TranslatedAppNames_AreReplaced()
+		{
+			var strings = AllStrings().Where(s => !s.Value.Contains(AppBranding.UpstreamName, StringComparison.Ordinal)).ToLookup(s => s.Key);
+			var stale = new List<string>();
+			foreach (var (key, names) in AppBranding.TranslatedNames)
+			{
+				foreach (var (text, replacement) in names)
+				{
+					// The first name found is replaced, so an entry that is never used is hidden by another one or out of date
+					if (!strings[key].Any(s => s.Value.Contains(text, StringComparison.Ordinal) && AppBranding.Apply(key, s.Value) == s.Value.Replace(text, replacement, StringComparison.Ordinal)))
+						stale.Add($"{key}: {text}");
+				}
+			}
+
+			Assert.AreEqual(0, stale.Count, "Entries of AppBranding.TranslatedNames that no string file uses: " + string.Join(", ", stale));
 		}
 	}
 }

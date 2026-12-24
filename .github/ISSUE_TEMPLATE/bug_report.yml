@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in LinuxFiles, the independent Linux fork of Files.
+description: Report a bug in Creel, the independent Linux fork of Files.
 type: 'Bug'
 title: 'Bug: '
 body:
@@ -9,7 +9,7 @@ body:
     attributes:
       value: |
         > [!NOTE]
-        > This tracker is for LinuxFiles, an independent Linux-only fork.
+        > This tracker is for Creel, an independent Linux-only fork.
 
         > [!TIP]
         > Have you checked for similar issues? There's a possibility the bug you are experiencing has already been reported. Please do a thorough search before creating a new issue.

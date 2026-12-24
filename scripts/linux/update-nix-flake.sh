@@ -3,7 +3,7 @@
 # Usage: scripts/linux/update-nix-flake.sh <version> <SHA256SUMS>
 #   <version>   release tag without the linux-v prefix, e.g. 0.1.0 or 0.1.0-alpha1
 #   <SHA256SUMS> the release's checksum file (download it with
-#               `gh release download linux-v<version> -R MemerGamer/LinuxFiles -p SHA256SUMS`)
+#               `gh release download linux-v<version> -R MemerGamer/Creel -p SHA256SUMS`)
 # Rewrites `version` and the two SRI hashes in flake.nix; commit the result in a PR.
 set -euo pipefail
 
@@ -33,8 +33,9 @@ def sri(name):
 text, n = re.subn(r'(?m)^(\s*version = ")[^"]*(";)', lambda m: m.group(1) + ver + m.group(2), text)
 if n != 1:
     sys.exit("version line not found in flake.nix")
-for name in ("files-linux-x64.tar.gz", "files-packaging.tar.gz"):
-    pat = r'(url = "\$\{base\}/%s";\s*hash = ")[^"]*(";)' % re.escape(name)
+for part in ("linux-x64.tar.gz", "packaging.tar.gz"):
+    name = "creel-" + part
+    pat = r'(url = "\$\{base\}/\$\{asset\}-%s";\s*hash = ")[^"]*(";)' % re.escape(part)
     text, n = re.subn(pat, lambda m: m.group(1) + sri(name) + m.group(2), text)
     if n != 1:
         sys.exit("hash for %s not found in flake.nix" % name)

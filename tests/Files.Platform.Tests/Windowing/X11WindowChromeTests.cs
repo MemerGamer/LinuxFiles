@@ -12,7 +12,7 @@ namespace Files.Platform.Tests.Windowing
 		[TestMethod]
 		public void SanitizeTitle_KeepsPrintableText()
 		{
-			const string title = "Documents ü 日本 - LinuxFiles";
+			const string title = "Documents ü 日本 - Creel";
 
 			Assert.AreSame(title, X11WindowChrome.SanitizeTitle(title));
 		}
@@ -20,7 +20,7 @@ namespace Files.Platform.Tests.Windowing
 		[TestMethod]
 		public void SanitizeTitle_ReplacesControlCharacters()
 		{
-			Assert.AreEqual("a b c d e f - LinuxFiles", X11WindowChrome.SanitizeTitle("a\nb\0c\u001bd\u0085e\u007ff - LinuxFiles"));
+			Assert.AreEqual("a b c d e f - Creel", X11WindowChrome.SanitizeTitle("a\nb\0c\u001bd\u0085e\u007ff - Creel"));
 		}
 
 		[TestMethod]

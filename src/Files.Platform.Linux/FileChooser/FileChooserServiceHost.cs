@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace Files.Platform.Linux.FileChooser
 {
 	/// <summary>
-	/// Runs <c>files --file-chooser-service</c>: the portal backend process. It is handled at the very start of Main, before any
+	/// Runs <c>creel --file-chooser-service</c>: the portal backend process. It is handled at the very start of Main, before any
 	/// UI, font or settings work, and ends after a few idle minutes without an open request.
 	/// </summary>
 	public static class FileChooserServiceHost
@@ -29,6 +29,9 @@ namespace Files.Platform.Linux.FileChooser
 				exitCode = 2;
 				return true;
 			}
+
+			// This process can be the first one that starts after an update, and the picker reads the settings.
+			LinuxAppDataPaths.MigrateLegacyFolders();
 
 			exitCode = RunAsync(new FileChooserServiceOptions { Runner = ProcessPortalPickerRunner.ForCurrentProcess() }).GetAwaiter().GetResult();
 			return true;

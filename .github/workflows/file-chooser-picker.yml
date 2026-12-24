@@ -64,7 +64,7 @@ jobs:
       run: |
         mkdir -p /tmp/lf-picker/tools
         cat > /tmp/lf-picker/tools/actions.txt <<'ACTIONS'
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-1a-open-filtered-home
@@ -76,7 +76,7 @@ jobs:
         shot picker-1c-open-file-selected
         mousemove 1040 701 click 1
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-2a-multiple-home
@@ -88,7 +88,7 @@ jobs:
         shot picker-2b-multiple-selected
         mousemove 1040 701 click 1
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-3a-folder-home
@@ -97,19 +97,19 @@ jobs:
         shot picker-3b-folder-selected
         mousemove 1040 701 click 1
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-4-save
         mousemove 1040 701 click 1
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-5-save-files
         mousemove 1040 701 click 1
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-6-escape
@@ -118,7 +118,7 @@ jobs:
         shot picker-6b-still-open
         key Escape
         sleep 8
-        search --sync --onlyvisible --class Files
+        search --sync --onlyvisible --class Creel
         sleep 10
         focus
         shot picker-7a-overwrite-save-bar

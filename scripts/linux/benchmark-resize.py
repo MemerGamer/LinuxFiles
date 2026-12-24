@@ -83,7 +83,7 @@ def frame_md5():
 def wait_for_window():
 	deadline = time.monotonic() + WINDOW_DEADLINE
 	while time.monotonic() < deadline:
-		result = xdotool("search", "--class", "Files", check=False)
+		result = xdotool("search", "--class", "Creel", check=False)
 		window_ids = result.stdout.decode().split()
 		if window_ids:
 			return window_ids[-1]
@@ -369,7 +369,7 @@ def seed(home, count):
 	entries = [
 		{"FilePath": str(target), "Preferences": {"LayoutMode": 0, "IsAdaptiveLayoutOverridden": True}},
 	]
-	data = home / ".local/share/files"
+	data = home / ".local/share/creel"
 	data.mkdir(parents=True, exist_ok=True)
 	(data / "layoutpreferences.json").write_text(json.dumps(entries))
 

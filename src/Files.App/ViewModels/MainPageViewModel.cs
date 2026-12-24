@@ -451,7 +451,7 @@ namespace Files.App.ViewModels
 		{
 			UserSettingsService.ApplicationSettingsService.HasClickedSponsorPrompt = true;
 			OnPropertyChanged(nameof(ShowSponsorPrompt));
-			await Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.ActiveSupportUsUrl)).AsTask();
+			await Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.SupportUsUrl)).AsTask();
 		}
 
 		private async Task ExecuteOpenNetworkSharingSettingsCommand()

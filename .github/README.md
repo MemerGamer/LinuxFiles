@@ -1,14 +1,16 @@
 <p align="center">
-  <img alt="LinuxFiles on Linux: Home page" src="../docs/linux-port/showcase/home.png" width="820" />
+  <img alt="Creel on Linux: Home page" src="../docs/linux-port/showcase/home.png" width="820" />
 </p>
 
-# LinuxFiles
+# Creel
 
-LinuxFiles is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. Alpha17 prefers native Wayland through the official Uno 7.2.0-dev.4 packages and falls back to X11/XWayland, without Windows or Wine.
+Creel was called LinuxFiles until 0.1.0-alpha17. [What the new name changes for you](../docs/linux-port/rename-to-creel.md).
 
-Based on [Files](https://github.com/files-community/Files) by the [Files Community](https://github.com/files-community) and its [contributors](https://github.com/files-community/Files/graphs/contributors), this fork is not affiliated with or endorsed by the Files Community. LinuxFiles has no Windows support or upstream sync. Individual upstream fixes may be brought over selectively with attribution; see the [upstream policy](../docs/linux-port/upstream-policy.md).
+Creel is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. It prefers native Wayland through the official Uno 7.2.0-dev.4 packages and falls back to X11/XWayland, without Windows or Wine.
 
-**Status: alpha.** Expect missing features and rough edges. Keep backups and report problems in [this fork's issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
+Based on [Files](https://github.com/files-community/Files) by the [Files Community](https://github.com/files-community) and its [contributors](https://github.com/files-community/Files/graphs/contributors), this fork is not affiliated with or endorsed by the Files Community. Creel has no Windows support or upstream sync. Individual upstream fixes may be brought over selectively with attribution; see the [upstream policy](../docs/linux-port/upstream-policy.md).
+
+**Status: alpha.** Expect missing features and rough edges. Keep backups and report problems in [this fork's issue tracker](https://github.com/MemerGamer/Creel/issues).
 
 ## Features
 
@@ -23,7 +25,7 @@ See the [showcase](../docs/linux-port/SHOWCASE.md) for screenshots and [packagin
 
 ## Known limits
 
-- The native Wayland host is new; please report compositor, scaling, input or packaging issues. Audio/video previews on Wayland and X11 need optional `mpv` (libmpv), with play/pause, seek and volume; nothing is decoded until Play, and network, scripts and playlists are disabled. HTML previews need optional `webkit2gtk-4.1` for scrollable snapshots in WebKit's bubblewrap sandbox, with JavaScript off and no network; without the sandbox they fall back to text ([#198](https://github.com/MemerGamer/LinuxFiles/pull/198)). The Nix flake includes the libraries and sandbox tools for these previews. Touch-started drags are untested; Wayland has no "link" drag action. On X11, LinuxFiles starts its own drag source for drags to other apps, and drops from other apps arrive as copies, never moves; the X11 fallback was not tested by hand for alpha17. Force X11/XWayland with `UNO_SKIA_HOST=x11`; see [Troubleshooting](#troubleshooting).
+- The native Wayland host is new; please report compositor, scaling, input or packaging issues. Audio/video previews on Wayland and X11 need optional `mpv` (libmpv), with play/pause, seek and volume; nothing is decoded until Play, and network, scripts and playlists are disabled. HTML previews need optional `webkit2gtk-4.1` for scrollable snapshots in WebKit's bubblewrap sandbox, with JavaScript off and no network; without the sandbox they fall back to text ([#198](https://github.com/MemerGamer/Creel/pull/198)). The Nix flake includes the libraries and sandbox tools for these previews. Touch-started drags are untested; Wayland has no "link" drag action. On X11, Creel starts its own drag source for drags to other apps, and drops from other apps arrive as copies, never moves; the X11 fallback was not tested by hand for alpha17. Force X11/XWayland with `UNO_SKIA_HOST=x11`; see [Troubleshooting](#troubleshooting).
 - AT-SPI accessibility is not implemented. X11/XWayland fallback can show soft text under fractional compositor scaling. Since alpha13 (official Uno 7.2), text uses Uno's default grayscale antialiasing and does not follow desktop font settings; the forked Uno's LCD text and its `UNO_SKIA_TEXT_*` settings are gone.
 - Tags use Linux extended attributes and a local database. Extended-attribute writes can fail on read-only files or unsupported filesystems; alpha4 preserves edits in the database across reloads and restarts, but those edits cannot be written back to the file when xattrs fail.
 - Release packages target x86_64. arm64 publishing is wired but untested. Network/MTP browsing requires a working GVfs session.
@@ -31,17 +33,17 @@ See the [showcase](../docs/linux-port/SHOWCASE.md) for screenshots and [packagin
 
 ## Install
 
-[![Latest release](https://img.shields.io/github/v/release/MemerGamer/LinuxFiles?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha17)
+[![Latest release](https://img.shields.io/github/v/release/MemerGamer/Creel?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/Creel/releases/tag/linux-v0.1.0-alpha18)
 
 > [!NOTE]
-> **0.1.0-alpha17 is the seventeenth public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
+> **0.1.0-alpha18 is the eighteenth public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/Creel/issues).
 
-Grab the assets from the [0.1.0-alpha17 release page](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha17). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
+Grab the assets from the [0.1.0-alpha18 release page](https://github.com/MemerGamer/Creel/releases/tag/linux-v0.1.0-alpha18). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
 
 ### Arch Linux (AUR)
 
 ```sh
-yay -S linuxfiles-bin    # or: paru -S linuxfiles-bin
+yay -S creel-bin    # or: paru -S creel-bin
 ```
 
 This installs the polkit helper for optional [root actions](#root-actions); polkit and a session authentication agent are required.
@@ -49,15 +51,15 @@ This installs the polkit helper for optional [root actions](#root-actions); polk
 ### Nix / NixOS
 
 ```sh
-nix run github:MemerGamer/LinuxFiles          # try it
-nix profile install github:MemerGamer/LinuxFiles
+nix run github:MemerGamer/Creel          # try it
+nix profile install github:MemerGamer/Creel
 ```
 
-The flake exports `overlays.default` (adds `pkgs.linuxfiles`) and `nixosModules.default`. Plain `nix run`/profile installs keep all [root actions](#root-actions) disabled. NixOS administrators can import the module and opt in:
+The flake exports `overlays.default` (adds `pkgs.creel`) and `nixosModules.default`. Plain `nix run`/profile installs keep all [root actions](#root-actions) disabled. NixOS administrators can import the module and opt in:
 
 ```nix
-# Add inputs.linuxfiles.nixosModules.default to your NixOS modules.
-programs.linuxfiles = {
+# Add inputs.creel.nixosModules.default to your NixOS modules.
+programs.creel = {
   enable = true;
   rootActions = true; # default: false
 };
@@ -68,9 +70,9 @@ This installs a patched helper, a matching polkit action and trusted deployment 
 ### AppImage
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha17/Files-x86_64.AppImage
-chmod +x Files-x86_64.AppImage
-./Files-x86_64.AppImage
+curl -LO https://github.com/MemerGamer/Creel/releases/download/linux-v0.1.0-alpha18/Creel-x86_64.AppImage
+chmod +x Creel-x86_64.AppImage
+./Creel-x86_64.AppImage
 ```
 
 Root actions remain disabled in the AppImage. Administrators can separately [provision a matching native host helper](../docs/linux-port/packaging.md#companion-host-helper-opt-in-appimage--flatpak), but this alone does not enable AppImage elevation.
@@ -78,9 +80,9 @@ Root actions remain disabled in the AppImage. Administrators can separately [pro
 ### Flatpak bundle
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha17/Files-x86_64.flatpak
-flatpak install --user ./Files-x86_64.flatpak
-flatpak run io.github.memergamer.LinuxFiles
+curl -LO https://github.com/MemerGamer/Creel/releases/download/linux-v0.1.0-alpha18/Creel-x86_64.flatpak
+flatpak install --user ./Creel-x86_64.flatpak
+flatpak run io.github.memergamer.Creel
 ```
 
 The bundle needs the `org.freedesktop.Platform//25.08` runtime and a configured Flathub remote to obtain it. It is a downloadable bundle, not a Flathub app listing. Root actions remain disabled. An optional [companion host-helper installer](../docs/linux-port/packaging.md#companion-host-helper-opt-in-appimage--flatpak) provisions the native host only; this bundle has no host-spawn bridge and keeps its sandbox permissions unchanged.
@@ -88,27 +90,27 @@ The bundle needs the `org.freedesktop.Platform//25.08` runtime and a configured 
 ### Tarball
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha17/files-linux-x64.tar.gz
-tar xzf files-linux-x64.tar.gz
+curl -LO https://github.com/MemerGamer/Creel/releases/download/linux-v0.1.0-alpha18/creel-linux-x64.tar.gz
+tar xzf creel-linux-x64.tar.gz
 ./linux-x64/Files                      # run it in place
 ```
 
-To install it for your user (menu entry, icons, `files` launcher in `~/.local`), use the script from a clone of this repository, which also supplies the desktop entry and icons:
+To install it for your user (menu entry, icons, `creel` launcher in `~/.local`), use the script from a clone of this repository, which also supplies the desktop entry and icons:
 
 ```sh
-git clone https://github.com/MemerGamer/LinuxFiles.git
-cd LinuxFiles
+git clone https://github.com/MemerGamer/Creel.git
+cd Creel
 scripts/linux/install-local.sh --from /path/to/linux-x64
 ```
 
-`files-packaging.tar.gz` holds only the desktop entry, metainfo, icons, launcher and licence, for packagers (the AUR package consumes it together with the tarball above). `scripts/linux/uninstall-local.sh` reverses a local install.
+`creel-packaging.tar.gz` holds only the desktop entry, metainfo, icons, launcher and licence, for packagers (the AUR package consumes it together with the tarball above). `scripts/linux/uninstall-local.sh` reverses a local install.
 
 ### Root actions
 
 Optional. **Open in terminal as root** uses a trusted run0, sudo or pkexec in native packages that allow elevation. Polkit-authenticated Delete/Rename/Paste-as-root requires the installed trusted helper: AUR, an opted-in local tarball install, or the NixOS module with a release containing its runtime support. AppImage, Flatpak and plain `nix run` keep all root actions disabled. In a supported native installation, start a root-mode window with:
 
 ```sh
-files --root
+creel --root
 ```
 
 or pick **Open in Root Mode** from the launcher's desktop actions. Each action asks for authentication for that exact operation, and the GUI itself stays unprivileged. See the [elevation threat model](../docs/linux-port/threat-model-elevation.md).
@@ -123,10 +125,10 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ### Nightly builds
 
-Every merge to `main` publishes a tarball and AppImage to the rolling [nightly pre-release](https://github.com/MemerGamer/LinuxFiles/releases/tag/nightly). It is untested bleeding edge. Run it with:
+Every merge to `main` publishes a tarball and AppImage to the rolling [nightly pre-release](https://github.com/MemerGamer/Creel/releases/tag/nightly). It is untested bleeding edge. Run it with:
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/nightly/LinuxFiles-nightly-x86_64.AppImage && chmod +x LinuxFiles-nightly-x86_64.AppImage && ./LinuxFiles-nightly-x86_64.AppImage
+curl -LO https://github.com/MemerGamer/Creel/releases/download/nightly/Creel-nightly-x86_64.AppImage && chmod +x Creel-nightly-x86_64.AppImage && ./Creel-nightly-x86_64.AppImage
 ```
 
 ### More
@@ -137,17 +139,17 @@ curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/nightly/Linu
 
 ## Troubleshooting
 
-**Choose a host:** Use `UNO_SKIA_HOST=x11 files` to force X11/XWayland or `UNO_SKIA_HOST=wayland files` to require native Wayland. The default chooses Wayland when available and falls back to X11 when Wayland host probing fails or `WAYLAND_DISPLAY` is unset. Restart Files when switching. See [host and package details](../docs/linux-port/wayland-packages.md).
+**Choose a host:** Use `UNO_SKIA_HOST=x11 creel` to force X11/XWayland or `UNO_SKIA_HOST=wayland creel` to require native Wayland. The default chooses Wayland when available and falls back to X11 when Wayland host probing fails or `WAYLAND_DISPLAY` is unset. Restart Creel when switching. See [host and package details](../docs/linux-port/wayland-packages.md).
 
-**Soft text or icons with X11/XWayland fallback on niri / xwayland-satellite:** Enable **Detect display scale from the compositor (experimental)** in Settings > Appearance and restart Files to use niri's focused output scale when no Uno, Xft, GDK or Qt scale hint is present and both `NIRI_SOCKET` and `WAYLAND_DISPLAY` are set. Check stderr for `[display-scale]` to see whether IPC or CLI detection succeeded. Detection defaults off and may double-scale on some setups. `FILES_NIRI_SCALE=1` forces it on and `FILES_NIRI_SCALE=0` forces it off, overriding the saved preference. Launch with `UNO_DISPLAY_SCALE_OVERRIDE=1.25 files` to select a scale manually (replace `1.25` with your output scale). The scale is chosen at startup. See [display scale details](../docs/linux-port/appearance-transparency.md#display-scale-on-niri).
+**Soft text or icons with X11/XWayland fallback on niri / xwayland-satellite:** Enable **Detect display scale from the compositor (experimental)** in Settings > Appearance and restart Creel to use niri's focused output scale when no Uno, Xft, GDK or Qt scale hint is present and both `NIRI_SOCKET` and `WAYLAND_DISPLAY` are set. Check stderr for `[display-scale]` to see whether IPC or CLI detection succeeded. Detection defaults off and may double-scale on some setups. `FILES_NIRI_SCALE=1` forces it on and `FILES_NIRI_SCALE=0` forces it off, overriding the saved preference. Launch with `UNO_DISPLAY_SCALE_OVERRIDE=1.25 creel` to select a scale manually (replace `1.25` with your output scale). The scale is chosen at startup. See [display scale details](../docs/linux-port/appearance-transparency.md#display-scale-on-niri).
 
 ## Building from source
 
-Install the .NET 10 SDK and the native Linux dependencies: fontconfig, FreeType, Wayland client/cursor/EGL libraries, xkbcommon, X11 libraries (Xcursor, Xrandr, Xi and Xext), Mesa/OpenGL/EGL and GLib. Run with a Wayland compositor or X11/XWayland. Uno packages restore from nuget.org; the `CommunityToolkit.Uno.*` builds come from the CommunityToolkit MainLatest feed set in `nuget.config`. See the [AUR recipe](../packaging/linux/aur/linuxfiles-bin/PKGBUILD) for Arch package names.
+Install the .NET 10 SDK and the native Linux dependencies: fontconfig, FreeType, Wayland client/cursor/EGL libraries, xkbcommon, X11 libraries (Xcursor, Xrandr, Xi and Xext), Mesa/OpenGL/EGL and GLib. Run with a Wayland compositor or X11/XWayland. Uno packages restore from nuget.org; the `CommunityToolkit.Uno.*` builds come from the CommunityToolkit MainLatest feed set in `nuget.config`. See the [AUR recipe](../packaging/linux/aur/creel-bin/PKGBUILD) for Arch package names.
 
 ```sh
-git clone https://github.com/MemerGamer/LinuxFiles.git
-cd LinuxFiles
+git clone https://github.com/MemerGamer/Creel.git
+cd Creel
 dotnet build src/Files.App -f net10.0-desktop
 ```
 
@@ -164,12 +166,12 @@ Publishing the Native AOT elevation helper also requires clang and zlib developm
 
 ## Reporting bugs
 
-- **Linux bugs and Linux feature requests:** open an issue in [this fork](https://github.com/MemerGamer/LinuxFiles/issues).
-- **Security issues:** use this fork's private [Security Advisories](https://github.com/MemerGamer/LinuxFiles/security/advisories/new). See [SECURITY.md](./SECURITY.md).
+- **Linux bugs and Linux feature requests:** open an issue in [this fork](https://github.com/MemerGamer/Creel/issues).
+- **Security issues:** use this fork's private [Security Advisories](https://github.com/MemerGamer/Creel/security/advisories/new). See [SECURITY.md](./SECURITY.md).
 
 ## Contributing
 
-Submit focused pull requests to `main` in [MemerGamer/LinuxFiles](https://github.com/MemerGamer/LinuxFiles), using the PR template. Disclose AI-assisted work and include `Co-Authored-By` trailers for co-authors. See [CONTRIBUTING.md](../CONTRIBUTING.md) for development, validation and attribution requirements.
+Submit focused pull requests to `main` in [MemerGamer/Creel](https://github.com/MemerGamer/Creel), using the PR template. Disclose AI-assisted work and include `Co-Authored-By` trailers for co-authors. See [CONTRIBUTING.md](../CONTRIBUTING.md) for development, validation and attribution requirements.
 
 ## Credits
 
@@ -182,4 +184,4 @@ The full list of third-party components and licenses is in [NOTICE.md](../NOTICE
 
 ## License
 
-LinuxFiles is licensed under the MIT License and the Mozilla Public License 2.0, like Files. Files that carry a Mozilla Public License header are covered by [LICENSE-MPL](../LICENSE-MPL), and changes to those files stay under MPL-2.0. All other code, including the LinuxFiles additions, is covered by [LICENSE-MIT](../LICENSE-MIT): Copyright (c) 2018 - present Files Community; Copyright (c) 2026 LinuxFiles contributors (Linux modifications). Preserve both licenses, applicable file headers, contributor attribution and [NOTICE.md](../NOTICE.md), including the inherited [third-party notices](./NOTICE.md).
+Creel is licensed under the MIT License and the Mozilla Public License 2.0, like Files. Files that carry a Mozilla Public License header are covered by [LICENSE-MPL](../LICENSE-MPL), and changes to those files stay under MPL-2.0. All other code, including the Creel additions, is covered by [LICENSE-MIT](../LICENSE-MIT): Copyright (c) 2018 - present Files Community; Copyright (c) 2026 LinuxFiles contributors (Linux modifications). Preserve both licenses, applicable file headers, contributor attribution and [NOTICE.md](../NOTICE.md), including the inherited [third-party notices](./NOTICE.md).

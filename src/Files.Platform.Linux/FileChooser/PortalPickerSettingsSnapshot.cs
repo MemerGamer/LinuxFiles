@@ -18,7 +18,7 @@ namespace Files.Platform.Linux.FileChooser
 		private const long MaxBytes = 64L * 1024 * 1024;
 		private const int MaxDepth = 4;
 		private const int MaxFiles = 2000;
-		private const string DirectoryPrefix = "linuxfiles-picker-";
+		private const string DirectoryPrefix = "creel-picker-";
 
 		private PortalPickerSettingsSnapshot(string path)
 		{

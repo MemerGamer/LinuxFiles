@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[3]
-APP_ID = "io.github.memergamer.LinuxFiles"
+APP_ID = "io.github.memergamer.Creel"
 
 
 class DesktopActionTests(unittest.TestCase):

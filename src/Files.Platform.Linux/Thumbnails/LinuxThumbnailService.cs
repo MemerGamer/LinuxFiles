@@ -489,8 +489,8 @@ namespace Files.Platform.Linux.Thumbnails
 
 			var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
 			return !string.IsNullOrEmpty(runtime) && Path.IsPathRooted(runtime) && Directory.Exists(runtime)
-				? Path.Combine(runtime, "files-thumbnailer")
-				: Path.Combine(_options.CacheHome, "files", "thumbnailer-tmp");
+				? Path.Combine(runtime, "creel-thumbnailer")
+				: Path.Combine(_options.CacheHome, "creel", "thumbnailer-tmp");
 		}
 
 		/// <summary>

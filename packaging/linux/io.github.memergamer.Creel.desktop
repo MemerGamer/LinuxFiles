@@ -1,0 +1,28 @@
+# DBusActivatable is deliberately not set. Creel claims io.github.memergamer.Creel itself at startup and a second
+# launch forwards its command line to the running instance (org.freedesktop.Application is implemented for other
+# callers such as `gio open`/`gdbus call`, but the bus does not start Creel). Making it activatable needs a D-Bus
+# .service file per package format and gains nothing over `Exec=creel %U` today.
+# org.freedesktop.FileManager1 is also not activatable: it is only offered while Creel runs and the user enabled
+# "Use Creel as the default file manager"; other file managers keep working otherwise.
+[Desktop Entry]
+Type=Application
+Name=Creel
+GenericName=File Manager
+Comment=Browse and manage files and folders
+Exec=creel %U
+Icon=io.github.memergamer.Creel
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.memergamer.Creel
+Categories=System;FileTools;FileManager;Utility;
+MimeType=inode/directory;
+Keywords=files;folders;directory;explorer;browse;manager;
+Actions=new-window;root-mode;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=creel --new-window
+
+[Desktop Action root-mode]
+Name=Open in Root Mode
+Exec=creel --root

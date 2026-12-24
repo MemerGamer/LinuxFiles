@@ -27,7 +27,7 @@ namespace Files.App.ViewModels.Settings
 			=> $"{Strings.SettingsAboutVersionTitle.GetLocalizedResource()} {GetAppVersion()}";
 
 		public string AppName
-			=> OperatingSystem.IsLinux() ? Strings.DesktopAppDisplayName.GetLocalizedResource() : Package.Current.DisplayName;
+			=> Strings.DesktopAppDisplayName.GetLocalizedResource();
 
 		public Microsoft.UI.Xaml.Visibility WindowsOnlyVisibility => OperatingSystem.IsWindows()
 			? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
@@ -192,7 +192,7 @@ namespace Files.App.ViewModels.Settings
 
 		public Task SupportUs()
 		{
-			return Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.ActiveSupportUsUrl)).AsTask();
+			return Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.SupportUsUrl)).AsTask();
 		}
 
 		public string GetAppVersion()

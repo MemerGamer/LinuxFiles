@@ -1,6 +1,6 @@
 # Upstream policy
 
-LinuxFiles is now an independent Linux fork of [Files](https://github.com/files-community/Files). `main` is the integration branch. There is no upstream sync: we do not merge upstream branches or run an automatic sync workflow. Windows is no longer supported.
+Creel is now an independent Linux fork of [Files](https://github.com/files-community/Files). `main` is the integration branch. There is no upstream sync: we do not merge upstream branches or run an automatic sync workflow. Windows is no longer supported.
 
 The `upstream` remote for `files-community/Files` stays read-only: fetch and inspect its history, but never push to it, target it with pull requests, or post comments there as part of work on this fork.
 

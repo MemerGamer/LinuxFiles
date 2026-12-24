@@ -10,8 +10,8 @@ namespace Files.Platform.Linux.FileChooser
 {
 	/// <summary>
 	/// The contract between the chooser service and the picker window process: the request is one JSON document on the
-	/// child's standard input, the answer is exactly one line <c>LINUXFILES-PICKER-RESULT {json}</c> on its standard output.
-	/// Before that, the line <c>LINUXFILES-PICKER-READY</c> says that the window is there.
+	/// child's standard input, the answer is exactly one line <c>CREEL-PICKER-RESULT {json}</c> on its standard output.
+	/// Before that, the line <c>CREEL-PICKER-READY</c> says that the window is there.
 	/// The prefix keeps stray output of native libraries from being read as an answer; other lines are ignored.
 	/// </summary>
 	public static class PortalPickerProtocol
@@ -23,10 +23,10 @@ namespace Files.Platform.Linux.FileChooser
 		public const string ServiceSwitch = "--file-chooser-service";
 
 		/// <summary>The prefix of the answer line.</summary>
-		public const string ResultPrefix = "LINUXFILES-PICKER-RESULT ";
+		public const string ResultPrefix = "CREEL-PICKER-RESULT ";
 
 		/// <summary>The line that says the picker has read its request and shows its window.</summary>
-		public const string ReadyLine = "LINUXFILES-PICKER-READY";
+		public const string ReadyLine = "CREEL-PICKER-READY";
 
 		/// <summary>The most bytes read from the picker's output or the service's request.</summary>
 		public const int MaxMessageBytes = 4 * 1024 * 1024;

@@ -2,17 +2,17 @@
 
 ## Fork relationship
 
-LinuxFiles, "Files for Linux" (this repository, `MemerGamer/LinuxFiles`) is an unofficial, community-maintained Linux port of [Files](https://github.com/files-community/Files) by the Files Community. It is **not affiliated with or endorsed by** the Files Community.
+Creel (this repository, `MemerGamer/Creel`; the project was called LinuxFiles until 0.1.0-alpha17) is an unofficial, community-maintained Linux port of [Files](https://github.com/files-community/Files) by the Files Community. It is **not affiliated with or endorsed by** the Files Community.
 
-The majority of the application (UI, view models, services, storage layer, localization) originates from upstream Files and remains the work of the Files Community and its contributors. The LinuxFiles contributors added the Linux platform layer, packaging and related changes on top of it.
+The majority of the application (UI, view models, services, storage layer, localization) originates from upstream Files and remains the work of the Files Community and its contributors. The Creel contributors added the Linux platform layer, packaging and related changes on top of it.
 
 Files is licensed under the MIT License, with some files under the Mozilla Public License 2.0:
 
 > Copyright (c) 2018 - present Files Community
 
-The LinuxFiles modifications are released under the same licenses, Copyright (c) 2026 LinuxFiles contributors: changes to files that carry a Mozilla Public License header stay under MPL-2.0 ([LICENSE-MPL](./LICENSE-MPL)), and everything else is under the MIT License. The upstream copyright notice is retained unchanged in [LICENSE-MIT](./LICENSE-MIT).
+The Linux modifications are released under the same licenses, Copyright (c) 2026 LinuxFiles contributors: changes to files that carry a Mozilla Public License header stay under MPL-2.0 ([LICENSE-MPL](./LICENSE-MPL)), and everything else is under the MIT License. The upstream copyright notice is retained unchanged in [LICENSE-MIT](./LICENSE-MIT).
 
-"Files" and the Files logo belong to the Files Community. This port is named LinuxFiles and uses a badged icon variant; the Files name and logo appear only to identify the upstream project this port is based on.
+"Files" and the Files logo belong to the Files Community. This port is named Creel and uses a badged icon variant; the Files name and logo appear only to identify the upstream project this port is based on.
 
 ## Third-party components
 
@@ -47,4 +47,4 @@ Upstream's third-party notices (7-Zip, LiteDB, ByteSize, .NET Community Toolkit,
 
 Details and known limitations: [docs/linux-port/third-party-fonts.md](./docs/linux-port/third-party-fonts.md).
 
-If a required notice is missing or wrong, please open an issue at <https://github.com/MemerGamer/LinuxFiles/issues>.
+If a required notice is missing or wrong, please open an issue at <https://github.com/MemerGamer/Creel/issues>.

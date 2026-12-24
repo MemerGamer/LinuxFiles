@@ -1,0 +1,14 @@
+# First start of Creel over the data of LinuxFiles. $1 is the sandbox home.
+home="$1"; cd "$home" || exit 0
+echo "--- folders"; find .config .local .cache -maxdepth 3 | sort
+has() { grep -qs -- "$2" "$1" || echo "FAIL: '$2' is not in $1"; }
+has .config/creel/settings/user_settings.json '"AppThemeMode": *"Dark"'
+has .config/creel/settings/user_settings.json '"ShowHiddenItems": *true'
+has .local/share/creel/seed.txt 'from LinuxFiles'
+has .local/share/creel/Settings/seed.txt 'from LinuxFiles'
+for d in .config/creel .local/share/creel .local/state/creel; do [[ -f "$d/.creel-migrated" ]] || echo "FAIL: $d is not settled"; done
+has .config/mimeapps.list 'inode/directory=io.github.memergamer.Creel.desktop;io.github.memergamer.LinuxFiles.desktop'
+echo "--- files of the older folders that changed"
+(find .config/files .local/share/files .local/share/Files -type f -exec sha256sum {} + | sort -k2) | diff ../before.txt - || echo "FAIL: the backup changed"
+for d in .cache/Files .cache/files .local/state/files; do [[ -e "$d" ]] && echo "FAIL: $d is still used"; done
+exit 0

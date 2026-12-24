@@ -1,6 +1,6 @@
 # Linux developer rules
 
-Read [AGENTS.md](../../AGENTS.md) and the [independent-fork policy](upstream-policy.md). Porting plans are archived context. LinuxFiles supports Linux only and has no upstream sync.
+Read [AGENTS.md](../../AGENTS.md) and the [independent-fork policy](upstream-policy.md). Porting plans are archived context. Creel supports Linux only and has no upstream sync.
 
 ## Machine and privacy
 

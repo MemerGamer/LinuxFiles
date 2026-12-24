@@ -21,7 +21,7 @@ namespace Files.App.Utils.FileChooser
 {
 #if !DESKTOP_MACOS
 	/// <summary>
-	/// State of this process when it runs as a file chooser window (<c>files --file-chooser-picker</c>): the request, the chosen filter and
+	/// State of this process when it runs as a file chooser window (<c>creel --file-chooser-picker</c>): the request, the chosen filter and
 	/// choices, and the single answer that is written to standard output before the process exits. Everything about the request is
 	/// untrusted text; it is only ever shown as plain text and never launched.
 	/// </summary>

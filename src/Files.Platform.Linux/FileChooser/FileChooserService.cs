@@ -39,8 +39,8 @@ namespace Files.Platform.Linux.FileChooser
 	/// </summary>
 	public sealed class FileChooserService : IAsyncDisposable
 	{
-		/// <summary>The bus name of the backend; it is named in <c>linuxfiles.portal</c>.</summary>
-		public const string DefaultBusName = "org.freedesktop.impl.portal.desktop.linuxfiles";
+		/// <summary>The bus name of the backend; it is named in <c>creel.portal</c>.</summary>
+		public const string DefaultBusName = "org.freedesktop.impl.portal.desktop.creel";
 
 		/// <summary>The object path every portal backend exports its interfaces on.</summary>
 		public const string ObjectPath = "/org/freedesktop/portal/desktop";

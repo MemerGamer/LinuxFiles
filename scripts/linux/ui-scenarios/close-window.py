@@ -17,7 +17,7 @@ class ClientMessage(ctypes.Structure):
                 ("padding", ctypes.c_long * 24)]
 
 
-window = int(subprocess.run(["xdotool", "search", "--class", "Files"], check=True, capture_output=True, text=True).stdout.split()[-1])
+window = int(subprocess.run(["xdotool", "search", "--class", "Creel"], check=True, capture_output=True, text=True).stdout.split()[-1])
 display = x11.XOpenDisplay(None)
 event = ClientMessage(type=33, display=display, window=window, message_type=x11.XInternAtom(display, b"WM_PROTOCOLS", 0), format=32)
 event.data[0] = x11.XInternAtom(display, b"WM_DELETE_WINDOW", 0)

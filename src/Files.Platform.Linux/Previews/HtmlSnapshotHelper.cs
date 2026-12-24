@@ -15,13 +15,13 @@ namespace Files.Platform.Linux.Previews
 	/// <summary>Runs only in a disposable process, before any Uno or single-instance initialization.</summary>
 	public static unsafe class HtmlSnapshotHelper
 	{
-		internal const string Switch = "--linuxfiles-html-snapshot";
+		internal const string Switch = "--creel-html-snapshot";
 		internal const int MaxDocumentBytes = 8 * 1024 * 1024;
 		internal const int MaxHeight = 8192;
 		internal const int MaxWidth = 2048;
 		private const int MinTrimmedHeight = 100;
 		private static readonly string[] SandboxBypassVariables = ["SNAP", "SNAP_NAME", "SNAP_REVISION", "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"];
-		internal const string ScaleVariable = "LINUXFILES_HTML_SNAPSHOT_SCALE";
+		internal const string ScaleVariable = "CREEL_HTML_SNAPSHOT_SCALE";
 
 		// Resource hints that connect before (or regardless of) the Content-Security-Policy check.
 		private static readonly string[] DisabledFeatures = ["LinkPreconnect", "LinkPreconnectEarlyHints", "LinkPrefetch", "SpeculationRulesPrefetch"];

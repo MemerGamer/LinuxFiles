@@ -25,7 +25,7 @@ namespace Files.Platform.Linux.FileChooser
 		Task<PortalPickerOutcome> RunAsync(PortalChooserRequest request, CancellationToken cancellationToken);
 	}
 
-	/// <summary>Runs each request in its own child process (<c>files --file-chooser-picker</c>), so a crash can never hang the service.</summary>
+	/// <summary>Runs each request in its own child process (<c>creel --file-chooser-picker</c>), so a crash can never hang the service.</summary>
 	public sealed class ProcessPortalPickerRunner : IPortalPickerRunner
 	{
 		/// <summary>How long a picker that closed its output may take to exit before it is ended.</summary>
@@ -60,7 +60,7 @@ namespace Files.Platform.Linux.FileChooser
 		/// <summary>Creates a runner that starts this application again in picker mode.</summary>
 		public static ProcessPortalPickerRunner ForCurrentProcess()
 		{
-			var path = Environment.ProcessPath ?? "files";
+			var path = Environment.ProcessPath ?? "creel";
 			var arguments = new List<string>();
 
 			// "dotnet Files.dll" has to start the same way.

@@ -18,7 +18,7 @@ namespace Files.Platform.Linux.Notifications
 	{
 		private const string Service = "org.freedesktop.Notifications";
 		private const string Path = "/org/freedesktop/Notifications";
-		private const string AppName = "Files";
+		private const string AppName = "Creel";
 		private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
 
 		private readonly string? busAddress;
@@ -61,7 +61,7 @@ namespace Files.Platform.Linux.Notifications
 			writer.WriteMethodCallHeader(Service, Path, Service, "Notify", "susssasa{sv}i");
 			writer.WriteString(AppName);
 			writer.WriteUInt32(0);
-			writer.WriteString("io.github.memergamer.LinuxFiles");
+			writer.WriteString("io.github.memergamer.Creel");
 			writer.WriteString(title);
 			writer.WriteString(body);
 			writer.WriteArray(Array.Empty<string>());

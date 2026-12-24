@@ -54,7 +54,7 @@ namespace Files.App.Services.Git
 
 				foreach (var source in Candidates())
 				{
-					var directory = TrustedNativeDirectory.Prepare(cache, ["Files", "native"], $"git2-{match.Groups[1].Value}.so", source);
+					var directory = TrustedNativeDirectory.Prepare(cache, ["creel", "native"], $"git2-{match.Groups[1].Value}.so", source);
 					if (directory is null)
 						continue;
 

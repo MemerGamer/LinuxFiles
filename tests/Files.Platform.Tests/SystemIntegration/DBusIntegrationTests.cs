@@ -104,7 +104,7 @@ namespace Files.Platform.Tests.SystemIntegration
 			Assert.IsTrue(await primary.TryBecomePrimaryAsync(new InstanceRequest(InstanceRequestKind.CommandLine, "/", [])));
 
 			using var client = await DBusSession.TryConnectAsync(bus.Address, Wait) ?? throw new AssertFailedException("no bus");
-			const string Path = "/io/github/memergamer/LinuxFiles";
+			const string Path = "/io/github/memergamer/Creel";
 
 			await client.CallMethodAsync(BuildCall(client, options.BusName, Path, "org.freedesktop.Application", "Open", "asa{sv}", (ref MessageWriter w) =>
 			{
@@ -248,7 +248,7 @@ namespace Files.Platform.Tests.SystemIntegration
 			Assert.IsTrue(await service.NotifyAsync("Title ünï", "Body text"));
 			Assert.IsTrue(await server.Signal.WaitAsync(Wait));
 			Assert.IsTrue(server.Seen.TryDequeue(out var seen));
-			Assert.AreEqual(("Title ünï", "Body text", "Files"), seen);
+			Assert.AreEqual(("Title ünï", "Body text", "Creel"), seen);
 		}
 
 		[TestMethod]

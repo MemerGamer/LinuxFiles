@@ -5068,7 +5068,7 @@
     <comment>Shown when installing a font on Linux.</comment>
   </data>
   <data name="DesktopAppDisplayName" xml:space="preserve">
-    <value>LinuxFiles</value>
+    <value>Creel</value>
     <comment>Display name of the Linux port, shown in the window title and About page on Linux.</comment>
   </data>
   <data name="DesktopClientSideDecorations" xml:space="preserve">

@@ -14,6 +14,6 @@ namespace Files.App.Helpers
 		// Not called "Name": Uno's XAML generator treats a markup-extension member named Name as an x:Name inside x:Load subtrees
 		public string Key { get; set; } = string.Empty;
 
-		protected override object ProvideValue() => resourceLoader.GetString(Key);
+		protected override object ProvideValue() => AppBranding.Apply(Key, resourceLoader.GetString(Key));
 	}
 }

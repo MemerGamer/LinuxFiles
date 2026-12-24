@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Publish Files for macOS (Uno Skia desktop, AppKit backend) into artifacts/osx-<rid>/ and
-# assemble an unsigned LinuxFiles.app bundle. No codesigning or notarization is done; the
+# Publish Creel for macOS (Uno Skia desktop, AppKit backend) into artifacts/osx-<rid>/ and
+# assemble an unsigned Creel.app bundle. No codesigning or notarization is done; the
 # apphost only carries the ad-hoc signature the arm64 linker adds automatically.
 # Usage: scripts/macos/publish.sh [--rid osx-arm64|osx-x64] [--zip]
 set -euo pipefail
@@ -41,7 +41,7 @@ MSBUILDDISABLENODEREUSE=1 nice -n 19 dotnet publish "$root/src/Files.App/Files.A
 # goes into Contents/MacOS; the Uno AppKit host resolves everything relative to the
 # executable, exactly like running the publish folder directly.
 version="$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo "0.0.0-dev")"
-app="$root/artifacts/LinuxFiles.app"
+app="$root/artifacts/Creel.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp -R "$out/." "$app/Contents/MacOS/"
@@ -52,7 +52,7 @@ test -x "$app/Contents/MacOS/Files"
 echo "Bundle: $app ($(du -sh "$app" | cut -f1)); unsigned, not notarized"
 
 if [[ "$zip" == "true" ]]; then
-  rm -f "$root/artifacts/files-$rid.zip"
-  (cd "$root/artifacts" && ditto -c -k --keepParent --sequesterRsrc LinuxFiles.app "files-$rid.zip")
-  echo "Zip: $root/artifacts/files-$rid.zip"
+  rm -f "$root/artifacts/creel-$rid.zip"
+  (cd "$root/artifacts" && ditto -c -k --keepParent --sequesterRsrc Creel.app "creel-$rid.zip")
+  echo "Zip: $root/artifacts/creel-$rid.zip"
 fi

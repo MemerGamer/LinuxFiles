@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the UI scenarios one after the other (CI): drops of other programs (s2*) and the jump in a long Details list (s3a). Usage: run-all.sh [scenario...]
+# Runs the UI scenarios one after the other (CI): drops of other programs (s2*) the jump in a long Details list (s3a) and the first start over the data of LinuxFiles (s4a). Usage: run-all.sh [scenario...]
 # Each scenario starts the app on a private Xvfb display with a throwaway home (headless-run.sh), drops files on the window from a second
 # program, and checks the files on disk afterwards (<scenario>.check). Sources: xdnd-source.py (GTK, pointer drag with xdotool) and
 # xdnd-src (plain XDND through xlib; its log shows every XDND message and selection request).
@@ -31,10 +31,11 @@ declare -A about=(
 	[s2l]="plain source that keeps the data after the drop"
 	[s2m]="GTK source, drop right after an own drag"
 	[s3a]="type the name of j200 of 300 grouped files in Details (16 group headers above): it must be in view"
+	[s4a]="first start with the settings of LinuxFiles, the earlier name: all taken over, backup untouched"
 )
 # Scenarios that need another fixture than the foreign-drop one: name=seed script
-declare -A seed=([s3a]="$dir/seed-jump.sh")
-declare -A drives=([s3a]="")
+declare -A seed=([s3a]="$dir/seed-jump.sh" [s4a]="$dir/seed-linuxfiles.sh")
+declare -A drives=([s3a]="" [s4a]="")
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 { echo "| Scenario | What | Result |"; echo "|---|---|---|"; } >>"$summary"
 
@@ -124,4 +125,16 @@ for name in s11a s11b s11c; do
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
+if [[ $# -eq 0 || " $* " == *" s4a "* ]]; then scenario s4a; fi
+# The update path with the real alpha17 release; it starts the apps itself, one after the other on the same home.
+if [[ $# -eq 0 || " $* " == *" s4b "* ]]; then
+	echo "::group::scenario s4b: update from LinuxFiles alpha17 and back"
+	mkdir -p "$out/s4b"
+	result=PASS
+	bash "$dir/update-from-alpha17.sh" "$base/s4b" 2>&1 | tee "$out/s4b/check.txt"
+	if [[ "${PIPESTATUS[0]}" != 0 ]] || grep -q '^FAIL' "$out/s4b/check.txt"; then echo "::error::scenario s4b (update from alpha17) failed"; failed=1; result=FAIL; fi
+	cp "$base/s4b"/*.png "$base/s4b"/*.log "$out/s4b/" 2>/dev/null
+	echo "| s4b | LinuxFiles alpha17, two starts of Creel, a killed first start, alpha17 again | $result |" >>"$summary"
+	echo "::endgroup::"
+fi
 exit "$failed"

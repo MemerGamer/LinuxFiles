@@ -11,15 +11,18 @@ namespace Files.App.ViewModels
 		public string BlogPostUrl =>
 			Constants.ExternalUrl.ReleaseNotesUrl;
 
-		public string SupportUsUrl =>
-			Constants.ExternalUrl.SupportUsUrl;
+		public bool IsSupportUsVisible =>
+			Constants.ExternalUrl.IsSupportUsAvailable;
+
+		public Uri? SupportUsUri =>
+			IsSupportUsVisible ? new Uri(Constants.ExternalUrl.SupportUsUrl) : null;
 
 		public ReleaseNotesViewModel()
 		{
 		}
 
 		/// <summary>
-		/// Fetches and parses the LinuxFiles release notes for the running version; null means the fallback should be shown.
+		/// Fetches and parses the Creel release notes for the running version; null means the fallback should be shown.
 		/// </summary>
 		public async Task<PreviewTextRenderer.Model?> LoadLinuxReleaseNotesAsync(CancellationToken cancellationToken)
 		{

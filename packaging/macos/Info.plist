@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleDisplayName</key>
-	<string>LinuxFiles</string>
+	<string>Creel</string>
 	<key>CFBundleExecutable</key>
 	<string>Files</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.memergamer.LinuxFiles</string>
+	<string>io.github.memergamer.Creel</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Files</string>
+	<string>Creel</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

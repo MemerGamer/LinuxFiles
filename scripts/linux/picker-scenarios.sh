@@ -14,7 +14,7 @@ dotnet Files.dll --file-chooser-service >"$FILES_HEADLESS_ROOT/service.log" 2>&1
 service_pid=$!
 trap 'kill "$service_pid" 2>/dev/null || true' EXIT
 
-dest=org.freedesktop.impl.portal.desktop.linuxfiles
+dest=org.freedesktop.impl.portal.desktop.creel
 path=/org/freedesktop/portal/desktop
 for _ in $(seq 1 60); do
 	gdbus introspect --session --dest "$dest" --object-path "$path" >/dev/null 2>&1 && break

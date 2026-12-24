@@ -56,7 +56,7 @@ namespace Files.Platform.Tests.Previews
 		[TestMethod]
 		public async Task RejectsNonRegularFilesBeforeLoadingNativeCode()
 		{
-			var root = Directory.CreateTempSubdirectory("linuxfiles-mpv-fifo-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-mpv-fifo-").FullName;
 			try
 			{
 				var fifo = Path.Combine(root, "pipe.mp4");
@@ -76,7 +76,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task RendersOpaqueOwnedFramesAndResizesWhilePaused()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-mpv-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-mpv-").FullName;
 			using var player = new MpvMediaPlayer();
 			try
 			{
@@ -123,7 +123,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task DisposeDuringPlaybackAndDoubleDisposeComplete()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-mpv-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-mpv-").FullName;
 			using var player = new MpvMediaPlayer();
 			try
 			{
@@ -150,7 +150,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task DisposeFromFrameCallbackCompletes()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-mpv-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-mpv-").FullName;
 			using var player = new MpvMediaPlayer();
 			try
 			{
@@ -183,7 +183,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task DisguisedPlaylistFailsWithoutPublishingFrames(string content)
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-mpv-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-mpv-").FullName;
 			using var player = new MpvMediaPlayer();
 			try
 			{

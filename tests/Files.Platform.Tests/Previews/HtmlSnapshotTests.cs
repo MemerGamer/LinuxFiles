@@ -111,7 +111,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task RendersRequestedWidthAndDisablesJavaScript(int scale)
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-").FullName;
 			try
 			{
 				var path = Path.Combine(root, "script test.html");
@@ -132,7 +132,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task BlocksNetworkImagesAndStylesIncludingLocalCssImports()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-network-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-network-").FullName;
 			using var listener = new TcpListener(IPAddress.Loopback, 0);
 			listener.Start();
 			using var stop = new CancellationTokenSource();
@@ -178,7 +178,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task CancellationTerminatesTheHelperProcess()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-cancel-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-cancel-").FullName;
 			try
 			{
 				var path = Path.Combine(root, "cancel.html");
@@ -205,7 +205,7 @@ namespace Files.Platform.Tests.Previews
 		public async Task CropsFullDocumentToMaximumPixelHeight()
 		{
 			RequireIntegration();
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-crop-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-crop-").FullName;
 			try
 			{
 				var path = Path.Combine(root, "tall.html");
@@ -225,7 +225,7 @@ namespace Files.Platform.Tests.Previews
 		[TestMethod]
 		public async Task RefusesToRenderWithoutTheWebKitSandboxTools()
 		{
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-nosandbox-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-nosandbox-").FullName;
 			try
 			{
 				var path = Path.Combine(root, "page.html");
@@ -241,7 +241,7 @@ namespace Files.Platform.Tests.Previews
 		[TestMethod]
 		public async Task RejectsOversizedDocumentsInHelper()
 		{
-			var root = Directory.CreateTempSubdirectory("linuxfiles-html-limit-").FullName;
+			var root = Directory.CreateTempSubdirectory("creel-html-limit-").FullName;
 			try
 			{
 				var path = Path.Combine(root, "large.html");

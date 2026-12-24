@@ -2,8 +2,8 @@
 # Licensed under the MIT License.
 
 # Abstract:
-#   Publishes a self-contained linux-x64 build of Files and packages it as a tarball, AppImage, Flatpak
-#   bundle and AUR (linuxfiles-bin) recipe. Triggered manually or by pushing a linux-v* tag, which also
+#   Publishes a self-contained linux-x64 build of Creel and packages it as a tarball, AppImage, Flatpak
+#   bundle and AUR (creel-bin) recipe. Triggered manually or by pushing a linux-v* tag, which also
 #   creates a GitHub release with the artifacts. Uses no secrets beyond the workflow token.
 
 name: Package Linux
@@ -51,7 +51,7 @@ jobs:
     - name: Bundle packaging files
       run: |
         cp LICENSE-MIT packaging/LICENSE-MIT
-        tar -C packaging -czf artifacts/files-packaging.tar.gz linux LICENSE-MIT
+        tar -C packaging -czf artifacts/creel-packaging.tar.gz linux LICENSE-MIT
 
     - name: Build AppImage
       run: packaging/linux/appimage/build-appimage.sh
@@ -73,12 +73,12 @@ jobs:
     - name: Upload packages
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: files-linux-x64
+        name: creel-linux-x64
         path: |
-          artifacts/files-linux-x64.tar.gz
-          artifacts/files-packaging.tar.gz
-          artifacts/Files-x86_64.AppImage
-          artifacts/Files-x86_64.flatpak
+          artifacts/creel-linux-x64.tar.gz
+          artifacts/creel-packaging.tar.gz
+          artifacts/Creel-x86_64.AppImage
+          artifacts/Creel-x86_64.flatpak
           artifacts/aur/PKGBUILD
           artifacts/aur/.SRCINFO
         include-hidden-files: true
@@ -97,13 +97,13 @@ jobs:
     - name: Download packages
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
       with:
-        name: files-linux-x64
+        name: creel-linux-x64
         path: dist
 
     - name: Checksums and AUR recipe assets
       run: |
         cd dist
-        sha256sum files-linux-x64.tar.gz files-packaging.tar.gz Files-x86_64.AppImage Files-x86_64.flatpak > SHA256SUMS
+        sha256sum creel-linux-x64.tar.gz creel-packaging.tar.gz Creel-x86_64.AppImage Creel-x86_64.flatpak > SHA256SUMS
         # Release asset names may not start with a dot, so .SRCINFO is attached as SRCINFO.
         cp aur/PKGBUILD PKGBUILD
         cp aur/.SRCINFO SRCINFO
@@ -115,7 +115,7 @@ jobs:
         TAG: ${{ github.ref_name }}
       run: |
         cd dist
-        assets=(files-linux-x64.tar.gz files-packaging.tar.gz Files-x86_64.AppImage Files-x86_64.flatpak SHA256SUMS PKGBUILD SRCINFO)
+        assets=(creel-linux-x64.tar.gz creel-packaging.tar.gz Creel-x86_64.AppImage Creel-x86_64.flatpak SHA256SUMS PKGBUILD SRCINFO)
         # A direct lookup also finds drafts for a token with write access.
         if gh release view "$TAG" >/dev/null 2>&1; then
           # Draft or already published: keep its notes and state, replace the assets with the fresh build.

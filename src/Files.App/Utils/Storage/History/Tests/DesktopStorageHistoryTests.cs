@@ -174,6 +174,22 @@ namespace Files.App.Utils.Storage
 			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
 		}
 
+		[TestMethod]
+		public async Task MovingAFolderWithAMountedDriveSaysWhyNot()
+		{
+			var folder = Path.Combine(root, "source", "work");
+			Directory.CreateDirectory(Path.Combine(folder, "drive"));
+			var hooks = new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") };
+			DialogDisplayHelper.Messages.Clear();
+
+			var history = await new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash)
+				.MoveAsync(new StorableWithPath(folder, FilesystemItemType.Directory), Path.Combine(root, "destination", "work"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			Assert.IsNull(history);
+			Assert.IsTrue(Directory.Exists(Path.Combine(folder, "drive")));
+			CollectionAssert.AreEqual(new[] { "ErrorDialogMountInside" }, DialogDisplayHelper.Messages);
+		}
+
 		private sealed class MountIn(string mountPoint) : Files.Platform.Linux.Trash.IMountResolver
 		{
 			public string GetMountPoint(string path) => "/";

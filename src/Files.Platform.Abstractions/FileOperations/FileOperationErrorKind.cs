@@ -29,7 +29,7 @@ namespace Files.Platform.Abstractions.FileOperations
 		/// <summary>The item is busy.</summary>
 		InUse,
 
-		/// <summary>The folder is or holds a mounted drive or share, which deleting must not reach into.</summary>
+		/// <summary>The folder is or holds a mounted drive or share, which deleting or moving the folder must not reach into.</summary>
 		MountInside,
 
 		/// <summary>The destination exists and no conflict resolver consented to replace it.</summary>

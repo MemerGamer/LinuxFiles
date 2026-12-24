@@ -15,7 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Files.Platform.Tests.FileOperations
 {
 	/// <summary>
-	/// Deleting a folder stops at a drive that is mounted in it. CI prepares the mounts (see ci-linux.yml) and passes the folders in
+	/// Deleting a folder, or moving it to another drive, stops at a drive that is mounted in it. CI prepares the mounts (see ci-linux.yml) and passes the folders in
 	/// environment variables; without them those tests are inconclusive.
 	/// </summary>
 	[TestClass]
@@ -81,6 +81,66 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual(FileOperationErrorKind.MountInside, result.ErrorKind, result.ErrorMessage);
 			if (known)
 				Assert.IsTrue(File.Exists(neighbour));
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task Move_FolderWithAMountedDrive_IsRefusedOnlyForAnotherDrive(bool sameDrive)
+		{
+			var file = Write(Path.Combine(Src, "folder", "a.txt"), "content");
+			var service = new PosixFileOperationsService((_, _) => sameDrive, new PosixFileOperationsHooks { MountInside = path => Path.Combine(path, "drive") });
+
+			var result = (await service.MoveAsync([Path.GetDirectoryName(file)!], Dst))[0];
+
+			// On the same drive the folder is only renamed, and the mounted drive goes along untouched
+			Assert.AreEqual(sameDrive, result.Succeeded, result.ErrorMessage);
+			Assert.AreEqual(sameDrive ? null : FileOperationErrorKind.MountInside, result.ErrorKind);
+			Assert.AreEqual(!sameDrive, File.Exists(file));
+			Assert.AreEqual(sameDrive, Directory.Exists(Path.Combine(Dst, "folder")));
+		}
+
+		[TestMethod]
+		[DataRow("sub", true)]
+		[DataRow("sub", false)]
+		[DataRow("sub/drive", true)]
+		[DataRow("sub/drive", false)]
+		public async Task Move_RealMount_KeepsWhatIsOnTheDrive(string item, bool known)
+		{
+			var root = RequireFolder(MountedVariable);
+			var precious = Write(Path.Combine(root, "drive", "folder", "precious.txt"), "the only copy");
+			var neighbour = Write(Path.Combine(root, "moved", "sub", "a.txt"), "content");
+			var service = new PosixFileOperationsService((_, _) => false, known ? null : new PosixFileOperationsHooks { MountInside = _ => null });
+
+			var result = (await service.MoveAsync([Path.Combine(root, "moved", item)], Dst))[0];
+
+			Assert.AreEqual("the only copy", File.ReadAllText(precious));
+			Assert.AreEqual(FileOperationErrorKind.MountInside, result.ErrorKind, result.ErrorMessage);
+			Assert.IsFalse(Directory.Exists(Path.Combine(Dst, item == "sub" ? "sub/drive" : "drive")));
+			if (known)
+			{
+				Assert.IsTrue(File.Exists(neighbour));
+				Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+			}
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task Move_RealMount_MergeOnTheSameDriveKeepsWhatIsOnTheDrive(bool known)
+		{
+			var root = RequireFolder(MountedVariable);
+			var precious = Write(Path.Combine(root, "drive", "folder", "precious.txt"), "the only copy");
+			var target = Directory.CreateDirectory(Path.Combine(root, "target-" + Guid.NewGuid().ToString("N"))).FullName;
+			Directory.CreateDirectory(Path.Combine(target, "sub"));
+			var service = new PosixFileOperationsService(null, known ? null : new PosixFileOperationsHooks { MountInside = _ => null });
+			var options = new FileOperationOptions { ConflictResolver = _ => ValueTask.FromResult(new ConflictResolution(ConflictAction.Overwrite, true)) };
+
+			var result = (await service.MoveAsync([Path.Combine(root, "moved", "sub")], target, options))[0];
+
+			Assert.AreEqual("the only copy", File.ReadAllText(precious));
+			Assert.AreEqual(FileOperationErrorKind.MountInside, result.ErrorKind, result.ErrorMessage);
+			Assert.IsFalse(Directory.Exists(Path.Combine(target, "sub", "drive")));
 		}
 
 		[TestMethod]

@@ -433,7 +433,7 @@ namespace Files.Platform.Posix.Native
 	}
 
 #if !ELEVATION_HELPER
-	/// <summary>A folder that is to be deleted is or holds a mounted drive. Nothing on that drive was touched.</summary>
+	/// <summary>A folder that is to be deleted or moved is or holds a mounted drive. Nothing on that drive was touched.</summary>
 	internal sealed class MountInsideException(string path)
 		: IOException($"'{path}' is on another drive that is mounted there. Unmount it first.");
 
@@ -539,7 +539,7 @@ namespace Files.Platform.Posix.Native
 			}
 		}
 
-		/// <summary>Stops deletion at a drive that is mounted in the folder: what is on it does not belong to the folder.</summary>
+		/// <summary>Stops deleting or moving at a drive that is mounted in the folder: what is on it does not belong to the folder.</summary>
 		public void ThrowIfOtherMount(DirectoryHandle child)
 		{
 			if (!PosixNative.IsSameMount(_fd, child.Descriptor))

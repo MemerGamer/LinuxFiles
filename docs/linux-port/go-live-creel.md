@@ -4,16 +4,19 @@ The commands to publish the rename, in order. The rename pull request is [#344](
 
 **Never create a new repository called `MemerGamer/LinuxFiles`.** GitHub sends the old address to the new one only as long as nothing else has that name. Installed LinuxFiles versions load their release notes from the old address, and the AUR recipe and the Nix flake of alpha17 download from it.
 
+The release is more than the new name. The most important news for users is that it fixes several ways to lose or damage files (#347 and #348), in alpha17 and earlier versions. That comes first in the notes, and the announcements below say it too.
+
 ## 0. Before
 
 - [ ] #344 is green and reviewed.
-- [ ] Try the packages of the pull request by hand (artifacts of its "Nightly" and "Package Linux" runs): start with real LinuxFiles settings, check settings, tags, a saved FTP password, and that folders still open in the app.
-- [ ] If the release is not on 2026-12-24, change the date in `CHANGELOG.md` and in the first `<release>` of `packaging/linux/io.github.memergamer.Creel.metainfo.xml`.
+- [ ] Nothing was merged to `main` after #348. Otherwise merge `main` into #344, wait for CI, and add what users notice to `CHANGELOG.md` and to `docs/linux-port/release-notes/0.1.0-alpha18.md`.
+- [ ] Try the packages of the pull request by hand (artifacts of its "Nightly" and "Package Linux" runs): start with real LinuxFiles settings, check settings, tags, a saved FTP password, and that folders still open in the app. Then copy, move, extract with "Replace", delete and restore a few files you do not need.
+- [ ] Set the release date. It is in one place only: `date="..."` of the first `<release>` in `packaging/linux/io.github.memergamer.Creel.metainfo.xml` (software centers show it). The changelog has no date for this release.
 
 ## 1. Announce it on #244
 
 ```sh
-gh issue comment 244 -R MemerGamer/LinuxFiles --body "LinuxFiles is called Creel from today, with the app id io.github.memergamer.Creel. The repository moves to MemerGamer/Creel; old links keep working. The first release with the new name takes over your settings: https://github.com/MemerGamer/Creel/blob/main/docs/linux-port/rename-to-creel.md"
+gh issue comment 244 -R MemerGamer/LinuxFiles --body "LinuxFiles is called Creel from today, with the app id io.github.memergamer.Creel. The repository moves to MemerGamer/Creel; old links keep working. The first release with the new name takes over your settings and fixes several ways to lose or damage files, so please update: https://github.com/MemerGamer/Creel/blob/main/docs/linux-port/rename-to-creel.md"
 ```
 
 ## 2. Rename the repository
@@ -99,8 +102,8 @@ gh pr create -R MemerGamer/Creel --base main --title "Code Quality: Pin the Nix 
 
 ## 7. Old links
 
-- [ ] Edit the posts that announce LinuxFiles: Reddit (r/linuxapps, r/unoplatform) and the pinned text of the GitHub Discussions, if any. Old GitHub links work without a change.
-- [ ] Add a line on top of the alpha17 release: `gh release edit linux-v0.1.0-alpha17 -R MemerGamer/Creel --notes-file <file>`, with the text "LinuxFiles is called Creel now. The newest release is on https://github.com/MemerGamer/Creel/releases" above the old notes (`gh release view linux-v0.1.0-alpha17 -R MemerGamer/Creel --json body -q .body`).
+- [ ] Edit the posts that announce LinuxFiles, with the new name and the file fixes: Reddit (r/linuxapps, r/unoplatform) and the pinned text of the GitHub Discussions, if any. Old GitHub links work without a change.
+- [ ] Add a line on top of the alpha17 release: `gh release edit linux-v0.1.0-alpha17 -R MemerGamer/Creel --notes-file <file>`, with the text "LinuxFiles is called Creel now. Please update: alpha18 fixes several ways to lose or damage files. The newest release is on https://github.com/MemerGamer/Creel/releases" above the old notes (`gh release view linux-v0.1.0-alpha17 -R MemerGamer/Creel --json body -q .body`).
 - [ ] Leave #161 open.
 - [ ] After about a month, ask on the AUR page of `linuxfiles-bin` (*Submit Request*, type *Merge*) to merge it into `creel-bin`.
 

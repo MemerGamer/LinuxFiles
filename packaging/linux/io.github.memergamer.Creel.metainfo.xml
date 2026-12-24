@@ -36,7 +36,7 @@
     <release version="0.1.0-alpha18" date="2026-12-24" type="development">
       <url type="details">https://github.com/MemerGamer/Creel/releases/tag/linux-v0.1.0-alpha18</url>
       <description>
-        <p>LinuxFiles is called Creel now. Settings, tags and saved passwords are taken over at the first start, the older folders stay as a backup, and Creel stays the default file manager. Creel can be the file chooser of other apps (off by default). Dragging inside the window and from other programs works better on X11. Includes fixes from upstream Files up to 17 December.</p>
+        <p>Fixes several ways to lose or damage files when copying, moving, extracting, deleting and emptying the trash, so please update. LinuxFiles is called Creel now: settings, tags and saved passwords are taken over at the first start, the older folders stay as a backup, and Creel stays the default file manager. Creel can be the file chooser of other apps (off by default). Resizing in the Grid layout is smooth, a second pane opened with the keyboard is the active one, and dragging works better on X11. Includes fixes from upstream Files up to 23 December.</p>
       </description>
     </release>
     <release version="0.1.0-alpha17" date="2026-12-17" type="development">

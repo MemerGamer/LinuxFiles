@@ -4,9 +4,26 @@ Creel is an independent Linux-only fork of [Files](https://github.com/files-comm
 
 ## Unreleased
 
-## 0.1.0-alpha18 - 2026-12-24
+## 0.1.0-alpha18
 
-Eighteenth public alpha, and the first one called Creel. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/Creel/issues).
+Eighteenth public alpha. It fixes several ways to lose or damage files, and it is the first one called Creel. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/Creel/issues).
+
+### Your files are safer
+
+We went through copy, move, rename, paste, extract and the trash and looked for ways to lose or damage files. The bugs below are in alpha17 and earlier versions, so please update ([#347](https://github.com/MemerGamer/Creel/pull/347), [#348](https://github.com/MemerGamer/Creel/pull/348)).
+
+- **Extracting with "Replace"** could remove the old file without putting the new one in its place when the extraction failed at the wrong moment. The file is now replaced in one step.
+- **"Replace" could overwrite a file that the same copy or move had just put there**, for example two selected files with the same name from different folders, or `Photo.jpg` and `photo.jpg` on a drive that ignores letter case. Both files are kept now, one of them under a free name.
+- **Deleting without a question:** with "never ask to confirm" turned on, a file was deleted for good when the trash could not be used. Creel now asks first.
+- **A copy could look complete when it was not:** a folder that stopped being readable halfway, for example on a network share, and errors that a network drive reports only at the end. Both are now shown as failed, and a move keeps the original.
+- **Emptying the trash:** an item that could not be deleted disappeared from the list and could not be restored. It stays in the list now.
+- **Moving a link to the trash** could replace it with a copy of the file it points to, when the trash is on another file system. Links stay links.
+- **Names with a backslash** were pasted, dropped or moved to a wrong place, or failed.
+- **Changing only the letter case of a name** could leave the file under a hidden name when it failed.
+- **Moving files to another drive** lost tags, comments, access lists and the group. They are kept when the other drive can store them.
+- **Cancelling while several items go to the trash or are restored:** what was already done can now be undone.
+- A full disk no longer leaves thousands of empty information files in the trash, and long names can be moved to the trash.
+- Copying to a FAT drive that belongs to another user works, and large files with empty parts, such as disk images, no longer grow when they are copied.
 
 ### Highlights
 
@@ -15,9 +32,21 @@ Eighteenth public alpha, and the first one called Creel. Expect rough edges and 
 
 ### Fixes
 
+- A second pane opened with the keyboard is the active one. Before, typing, pasting and deleting still went to the first pane when a file was selected there ([#346](https://github.com/MemerGamer/Creel/pull/346)).
+- Items no longer go missing from an open folder after many changes at once ([#345](https://github.com/MemerGamer/Creel/pull/345)).
+- The Grid layout keeps its place and no longer stutters when you resize the window. Columns reads each folder once instead of twice, and icons, tags and file details load without holding up the window ([#346](https://github.com/MemerGamer/Creel/pull/346)).
+- The address bar opens a subfolder by its name and accepts a path in quotes. A folder whose name starts with "Home" or "Settings" opens as a folder ([#345](https://github.com/MemerGamer/Creel/pull/345)).
 - X11: a file dragged in from another program onto the window is accepted again ([#342](https://github.com/MemerGamer/Creel/pull/342)).
 - X11: a drag inside the window uses its own files, and Ctrl and Shift choose copy or move ([#341](https://github.com/MemerGamer/Creel/pull/341)).
-- Fixes from upstream Files up to 17 December ([#343](https://github.com/MemerGamer/Creel/pull/343)): folders open faster in the Details layout, a cancelled clone of a repository no longer leaves a partial folder, two tags can no longer have the same name when one ends with a space, and changing only the case of a file extension shows no warning.
+- Fixes from upstream Files up to 23 December ([#343](https://github.com/MemerGamer/Creel/pull/343), [#345](https://github.com/MemerGamer/Creel/pull/345)): a cancelled clone of a repository no longer leaves a partial folder, two tags can no longer have the same name when one ends with a space, changing only the case of a file extension shows no warning, "Extract to" shows the full folder name when file extensions are hidden, and the Details pane shows more Git repositories.
+
+### Known limitations
+
+- The file fixes and the move of the settings were checked by automated tests and in CI, not yet by hand. No real network share or unplugged drive was used; those errors were simulated.
+- A folder on another file system than its trash is still not moved to the trash. It stays where it is.
+- The Nix flake pins alpha17 until its update for this release is merged. The limits listed under alpha15 to alpha17 still apply.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha18.md).
 
 ## 0.1.0-alpha17 - 2026-12-17
 

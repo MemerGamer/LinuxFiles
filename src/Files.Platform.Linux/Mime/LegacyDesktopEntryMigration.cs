@@ -7,6 +7,8 @@ using System.IO;
 using System.Linq;
 using Files.Platform.Posix.Mime;
 
+#pragma warning disable CA1416 // This assembly only runs on Linux; the Unix file mode APIs are fine.
+
 namespace Files.Platform.Linux.Mime
 {
 	/// <summary>

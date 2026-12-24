@@ -2,10 +2,10 @@ blank_issues_enabled: false
 contact_links:
   - name: Windows bug in upstream Files
     url: https://github.com/files-community/Files/issues
-    about: LinuxFiles is an unofficial Linux fork. Report Windows bugs upstream, and only if reproducible in the official Windows app.
+    about: Creel is an unofficial Linux fork. Report Windows bugs upstream, and only if reproducible in the official Windows app.
   - name: Security vulnerability
-    url: https://github.com/MemerGamer/LinuxFiles/security/advisories/new
+    url: https://github.com/MemerGamer/Creel/security/advisories/new
     about: Report security issues privately. Do not open a public issue.
   - name: Question & Discussion
-    url: https://github.com/MemerGamer/LinuxFiles/discussions
+    url: https://github.com/MemerGamer/Creel/discussions
     about: Ask questions about the Linux port.

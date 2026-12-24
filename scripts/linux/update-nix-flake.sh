@@ -33,8 +33,9 @@ def sri(name):
 text, n = re.subn(r'(?m)^(\s*version = ")[^"]*(";)', lambda m: m.group(1) + ver + m.group(2), text)
 if n != 1:
     sys.exit("version line not found in flake.nix")
-for name in ("files-linux-x64.tar.gz", "files-packaging.tar.gz"):
-    pat = r'(url = "\$\{base\}/%s";\s*hash = ")[^"]*(";)' % re.escape(name)
+for part in ("linux-x64.tar.gz", "packaging.tar.gz"):
+    name = "creel-" + part
+    pat = r'(url = "\$\{base\}/\$\{asset\}-%s";\s*hash = ")[^"]*(";)' % re.escape(part)
     text, n = re.subn(pat, lambda m: m.group(1) + sri(name) + m.group(2), text)
     if n != 1:
         sys.exit("hash for %s not found in flake.nix" % name)

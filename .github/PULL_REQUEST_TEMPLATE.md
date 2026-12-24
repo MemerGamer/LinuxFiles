@@ -8,7 +8,7 @@ I ACKNOWLEDGE THE FOLLOWING BEFORE PROCEEDING:
 
 **Resolved / Related Issues**
 
-To prevent extra work, changes to LinuxFiles (the unofficial Linux port of Files) should link to an issue in this repository where one exists. Please insert the issue number following the hashtag with the issue number that this Pull Request resolves.
+To prevent extra work, changes to Creel (the unofficial Linux port of Files) should link to an issue in this repository where one exists. Please insert the issue number following the hashtag with the issue number that this Pull Request resolves.
 - Closes #
 
 **Steps used to test these changes**

@@ -22,7 +22,7 @@ finish-args:
   # A file manager must see the whole filesystem (including other users' mount points under /run/media).
   - --filesystem=host
   # The settings of the Flatpak of LinuxFiles, the earlier name: read once and copied at the first start. host does not include ~/.var/app.
-  - --filesystem=~/.var/app/io.github.memergamer.LinuxFiles:ro
+  - --filesystem=~/.var/app/io.github.memergamer.LinuxFiles
   # Network/MTP/removable locations mounted through gvfs (FUSE view and the session daemon).
   - --filesystem=xdg-run/gvfs
   - --filesystem=xdg-run/gvfs-fuse

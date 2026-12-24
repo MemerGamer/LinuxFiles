@@ -1,6 +1,6 @@
-# LinuxFiles as the system file chooser (xdg-desktop-portal)
+# Creel as the system file chooser (xdg-desktop-portal)
 
-LinuxFiles can answer the `org.freedesktop.impl.portal.FileChooser` portal interface, so apps that use the file chooser portal (Flatpak apps, Firefox, Chromium, GTK 4 and Qt apps with portals enabled, and others) show a LinuxFiles window to open and save files.
+Creel can answer the `org.freedesktop.impl.portal.FileChooser` portal interface, so apps that use the file chooser portal (Flatpak apps, Firefox, Chromium, GTK 4 and Qt apps with portals enabled, and others) show a Creel window to open and save files.
 
 **It is off by default.** Packages install the backend, but `xdg-desktop-portal` only uses it when you choose it.
 
@@ -10,10 +10,12 @@ Create or edit `~/.config/xdg-desktop-portal/portals.conf`:
 
 ```ini
 [preferred]
-org.freedesktop.impl.portal.FileChooser=linuxfiles
+org.freedesktop.impl.portal.FileChooser=creel
 ```
 
 Then restart the portal (`systemctl --user restart xdg-desktop-portal`) or log in again. To go back, remove the line (or the file) and restart the portal. Uninstalling the package also removes it; the portal then falls back to the next backend.
+
+The name `linuxfiles` from before the rename still works.
 
 If you already have a `[preferred]` section (for example `default=gnome;gtk`), add the single `FileChooser` line to it. See `man portals.conf`.
 
@@ -21,15 +23,15 @@ What the packages install (none of it changes which chooser is used):
 
 | File | Purpose |
 | --- | --- |
-| `/usr/share/xdg-desktop-portal/portals/linuxfiles.portal` | Declares the backend. It has no `UseIn=`, so no desktop selects it on its own. |
-| `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.linuxfiles.service` | D-Bus activation: `files --file-chooser-service`. |
+| `/usr/share/xdg-desktop-portal/portals/creel.portal` | Declares the backend. It has no `UseIn=`, so no desktop selects it on its own. |
+| `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.creel.service` | D-Bus activation: `creel --file-chooser-service`. |
 
 `scripts/linux/install-local.sh` installs the same two files under `~/.local/share`. Whether the portal reads backends from there depends on its version and `XDG_DATA_DIRS`; a system package is the supported way.
 
 ## How it works
 
-* **Service** (`files --file-chooser-service`): a small headless process started by D-Bus activation. It owns `org.freedesktop.impl.portal.desktop.linuxfiles` at `/org/freedesktop/portal/desktop`, handles `OpenFile`, `SaveFile` and `SaveFiles`, and exports `org.freedesktop.impl.portal.Request` (`Close`) for every open request. It exits after three idle minutes with no open request. It runs before any UI, font or settings work and does not touch the normal single instance or the `FileManager1` service. Code: `src/Files.Platform.Linux/FileChooser/`.
-* **Picker** (`files --file-chooser-picker`): one child process per request. The request is JSON on its standard input; it answers with exactly one `LINUXFILES-PICKER-RESULT {json}` line on standard output. Before that, it writes `LINUXFILES-PICKER-READY` once its window is there; a picker that says nothing for 90 seconds is ended and the request gets response `2`. It is the normal browsing page (sidebar, path bar, layouts) in one window with one tab, plus a bottom bar with the file name (save), the file type filter, the caller's extra choices, and Cancel and Open/Save buttons.
+* **Service** (`creel --file-chooser-service`): a small headless process started by D-Bus activation. It owns `org.freedesktop.impl.portal.desktop.creel` at `/org/freedesktop/portal/desktop`, handles `OpenFile`, `SaveFile` and `SaveFiles`, and exports `org.freedesktop.impl.portal.Request` (`Close`) for every open request. It exits after three idle minutes with no open request. It runs before any UI, font or settings work and does not touch the normal single instance or the `FileManager1` service. Code: `src/Files.Platform.Linux/FileChooser/`.
+* **Picker** (`creel --file-chooser-picker`): one child process per request. The request is JSON on its standard input; it answers with exactly one `LINUXFILES-PICKER-RESULT {json}` line on standard output. Before that, it writes `LINUXFILES-PICKER-READY` once its window is there; a picker that says nothing for 90 seconds is ended and the request gets response `2`. It is the normal browsing page (sidebar, path bar, layouts) in one window with one tab, plus a bottom bar with the file name (save), the file type filter, the caller's extra choices, and Cancel and Open/Save buttons.
 * **Responses**: exactly one reply per request. `0` the user chose, `1` the user cancelled (Cancel, Escape, window closed), `2` anything else (the portal called `Close`, the caller left the bus, the picker crashed, could not start or showed no window in time, bad arguments, invalid picker output).
 
 ## Supported request options
@@ -46,12 +48,12 @@ What the packages install (none of it changes which chooser is used):
 
 ## Limits
 
-* Flatpak: the sandboxed LinuxFiles cannot offer a portal backend usefully (it cannot own host bus names or be activated by the host portal), so the Flatpak package does not ship it. AppImage cannot install system files either.
+* Flatpak: the sandboxed Creel cannot offer a portal backend usefully (it cannot own host bus names or be activated by the host portal), so the Flatpak package does not ship it. AppImage cannot install system files either.
 * Filters match file *names*: globs, and MIME rules through the shared-mime-info glob database. Files are not sniffed. Search results are not filtered.
 * `parent_window` is only used as a transient-for hint when it is an `x11:` handle (X11 and XWayland). Wayland handles are ignored, so the window is not attached to its parent there.
-* The window is a normal LinuxFiles window: the tab bar and tabs, rename, delete and paste are still present for the user. The calling app cannot trigger them.
+* The window is a normal Creel window: the tab bar and tabs, rename, delete and paste are still present for the user. The calling app cannot trigger them.
 * `SaveFiles` makes names unique (`name (2).ext`) instead of asking per file.
-* `writable` is echoed from the caller's own option; LinuxFiles does not mount anything read-only.
+* `writable` is echoed from the caller's own option; Creel does not mount anything read-only.
 * One picker window per request; at most eight requests are open at once.
 
 ## Testing

@@ -1,8 +1,23 @@
 # Changelog
 
-LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files-community/Files) by the Files Community. This changelog covers the fork only; older entries describe the policy and limitations at their release dates.
+Creel is an independent Linux-only fork of [Files](https://github.com/files-community/Files) by the Files Community. It was called LinuxFiles up to 0.1.0-alpha17. This changelog covers the fork only; older entries describe the policy and limitations at their release dates.
 
 ## Unreleased
+
+## 0.1.0-alpha18 - 2026-12-24
+
+Eighteenth public alpha, and the first one called Creel. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/Creel/issues).
+
+### Highlights
+
+- **LinuxFiles is called Creel now** ([#344](https://github.com/MemerGamer/Creel/pull/344), [#244](https://github.com/MemerGamer/Creel/issues/244)). The new app id is `io.github.memergamer.Creel` and the new command is `creel`; `files` still works. Settings, tags, pinned folders and tabs are copied at the first start, saved passwords stay in your keyring, and the default file manager stays the same. The old folders are kept as a backup. **Quit LinuxFiles before you start Creel for the first time.** See [what the new name changes for you](https://github.com/MemerGamer/Creel/blob/main/docs/linux-port/rename-to-creel.md).
+- **File chooser for other apps** ([#334](https://github.com/MemerGamer/Creel/pull/334)): Creel can show the open and save windows of apps that use the desktop portal. It is **off by default**; see [how to turn it on](https://github.com/MemerGamer/Creel/blob/main/docs/linux-port/file-chooser-portal.md).
+
+### Fixes
+
+- X11: a file dragged in from another program onto the window is accepted again ([#342](https://github.com/MemerGamer/Creel/pull/342)).
+- X11: a drag inside the window uses its own files, and Ctrl and Shift choose copy or move ([#341](https://github.com/MemerGamer/Creel/pull/341)).
+- Fixes from upstream Files up to 17 December ([#343](https://github.com/MemerGamer/Creel/pull/343)): folders open faster in the Details layout, a cancelled clone of a repository no longer leaves a partial folder, two tags can no longer have the same name when one ends with a space, and changing only the case of a file extension shows no warning.
 
 ## 0.1.0-alpha17 - 2026-12-17
 

@@ -4,7 +4,7 @@
   <vendor>Creel</vendor>
   <vendor_url>https://github.com/MemerGamer/Creel</vendor_url>
   <action id="io.github.memergamer.Creel.root-actions">
-    <description>Perform the confirmed Files root operation</description>
+    <description>Perform the confirmed Creel root operation</description>
     <message>Authentication grants root file access to the listed source and target paths (including their contents). Review the operation and request SHA-256: $(command_line). Program: $(program)</message>
     <defaults>
       <allow_any>no</allow_any>

@@ -9,6 +9,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 
+#pragma warning disable CA1416 // The assembly only runs on Linux and macOS; the Unix file mode APIs are fine.
+
 namespace Files.Platform.Posix.AppData
 {
 	/// <summary>

@@ -1,6 +1,6 @@
 # Linux port showcase
 
-LinuxFiles (the Files app running natively on Linux) (Uno Platform, Skia, X11). The screenshots are taken headlessly from a sandboxed
+Creel (the Files app running natively on Linux) (Uno Platform, Skia, X11). The screenshots are taken headlessly from a sandboxed
 home directory with synthetic drives (random labels, made-up sizes), so they never show the real machine's files, drives or user name.
 
 The shots use the public "Win11" icon theme, selected the way the app does on a real desktop (kdeglobals `[Icons] Theme=`, GTK settings) inside the sandbox. The theme is copied into the sandbox only and is not part of this repository. Folder icons in the file lists render blank with this theme; the Home and sidebar icons come from it.
@@ -25,7 +25,7 @@ Taken from the merged state of `main` and [PLAN.md](PLAN.md).
 - [x] Phase 4 complete
 - [x] Archive browsing (open a zip like a folder, with the Extract actions in the context menu)
 - [x] Grid layout virtualization (wrapping Cards grid instead of a single sideways row)
-- [x] Renamed to LinuxFiles
+- [x] Own name (Creel, before that LinuxFiles)
 - [x] Virtualized grouped views in the Grid, List and Cards layouts (Downloads grouping restored)
 - [x] KDE service menus under "Show more options"
 - [x] Root actions through a polkit-gated elevation helper

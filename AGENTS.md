@@ -1,6 +1,6 @@
-# LinuxFiles development
+# Creel development
 
-LinuxFiles is an independent Linux-only file manager built with C#/.NET and Uno Platform (Skia desktop, X11/XWayland). There is no upstream sync or Windows support. Preserve inherited licenses, notices and contributor attribution; see [upstream policy](docs/linux-port/upstream-policy.md).
+Creel is an independent Linux-only file manager built with C#/.NET and Uno Platform (Skia desktop, X11/XWayland). There is no upstream sync or Windows support. Preserve inherited licenses, notices and contributor attribution; see [upstream policy](docs/linux-port/upstream-policy.md).
 
 ## Scope and style
 

@@ -147,6 +147,11 @@ namespace Files.App.Utils.Storage
 				{
 					// Virtual or root locations keep their fixed titles
 				}
+				else if (Path.IsPathRooted(item.Path))
+				{
+					// Not looked up: the address must not wait for a share that does not answer
+					item.Title = Path.GetFileName(Path.TrimEndingDirectorySeparator(item.Path));
+				}
 				else
 				{
 					var path = item.Path!;

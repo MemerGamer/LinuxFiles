@@ -445,6 +445,33 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task DriveThatDoesNotAnswer_DoesNotBlockTheTrashOfOtherDrives()
+		{
+			var atHome = Single(await _service.TrashAsync([WriteFile(_home, "home.txt")])).Item!;
+			Single(await _service.TrashAsync([WriteFile(_usb, "usb.txt")]));
+			var folder = Directory.CreateDirectory(Path.Combine(_home, "docs")).FullName;
+			using var answer = new ManualResetEventSlim();
+			var patience = TimeSpan.FromSeconds(20);
+			_inspector.AfterInspect = path =>
+			{
+				if (path.StartsWith(_usb, StringComparison.Ordinal))
+					answer.Wait();
+			};
+
+			try
+			{
+				Assert.IsFalse(await Task.Run(() => _service.IsUnderTrash(folder)).WaitAsync(patience));
+				Assert.IsTrue(await Task.Run(() => _service.IsUnderTrash(atHome.TrashedPath)).WaitAsync(patience));
+				Assert.IsTrue(await _service.HasItemsAsync().WaitAsync(patience));
+				Assert.AreEqual(atHome.TrashedPath, Assert.ContainsSingle(await _service.ListAsync().WaitAsync(patience)).TrashedPath);
+			}
+			finally
+			{
+				answer.Set();
+			}
+		}
+
+		[TestMethod]
 		public async Task IsSupported_AndIsUnderTrash()
 		{
 			var file = WriteFile(_home, "a.txt");

@@ -20,6 +20,7 @@ We went through copy, move, rename, paste, extract, undo and the trash and looke
 - **A move that worked only in part** was shown as done. It is now shown as failed ([#355](https://github.com/MemerGamer/Creel/pull/355)).
 - **Undo after "Replace"** undid the operation before it. Creel now says that a replace cannot be undone and changes nothing ([#357](https://github.com/MemerGamer/Creel/pull/357)).
 - **Undo of a copy, a new file or a new link** deleted files for good. They now go to the trash, or Creel asks ([#349](https://github.com/MemerGamer/Creel/pull/349)).
+- **Undo and redo after something failed** could act on an unrelated file with the same name and even put it into the trash. They now only touch what they changed themselves. When a folder was moved to another drive only in part, undo brings that part back ([#359](https://github.com/MemerGamer/Creel/pull/359)).
 - **Deleting a folder stops at other drives:** if a drive is mounted inside it, nothing on that drive is deleted ([#355](https://github.com/MemerGamer/Creel/pull/355), [#356](https://github.com/MemerGamer/Creel/pull/356)).
 - **Extracting with "Replace"** could remove the old file without putting the new one in its place. It is now replaced in one step ([#347](https://github.com/MemerGamer/Creel/pull/347)).
 - **"Replace" could overwrite a file that the same copy had just written**, for example two files with the same name from different folders. Both are kept ([#347](https://github.com/MemerGamer/Creel/pull/347), [#351](https://github.com/MemerGamer/Creel/pull/351)).
@@ -61,6 +62,7 @@ We went through copy, move, rename, paste, extract, undo and the trash and looke
 - The file fixes ran in automated tests with real FAT, exFAT, NTFS, SMB, NFS, SFTP and FTP drives. Few of them were tried by hand, and no stick was physically pulled out.
 - A plain copy is written in the background, as with other file managers: eject a USB stick before you unplug it.
 - A replace, a permanent delete and an extraction cannot be undone.
+- After undoing a move to another drive that was done only in part, an empty folder stays on that drive.
 - Animated PNG, compressed BMP and very large pictures are not rotated.
 - The new messages are in English until they are translated.
 - The Nix flake pins alpha17 until its update for this release is merged. The limits listed under alpha15 to alpha17 still apply.

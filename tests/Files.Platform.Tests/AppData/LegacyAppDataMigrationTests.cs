@@ -11,6 +11,7 @@ using Files.App.Helpers;
 using Files.Platform.Linux;
 using Files.Platform.MacOS;
 using Files.Platform.Posix.AppData;
+using Files.Platform.Posix.FileOperations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Files.Platform.Tests.AppData
@@ -199,8 +200,43 @@ namespace Files.Platform.Tests.AppData
 
 			Assert.IsNull(new FileInfo(Path.Combine(New, "user_settings.json")).LinkTarget);
 			Assert.AreEqual("mine", Read(New, "user_settings.json"));
-			Assert.AreEqual(Path.Combine(_root, "dotfiles", "themes"), new FileInfo(Path.Combine(New, "themes")).LinkTarget);
+			Assert.AreEqual(Path.Combine(FileSystemEntry.Canonicalize(_root), "dotfiles", "themes"), new FileInfo(Path.Combine(New, "themes")).LinkTarget);
 			Assert.AreEqual("x", Read(New, "themes/x.xaml"));
+		}
+
+		[TestMethod]
+		public void AFolderLinkedInsideTheOldFolderLeadsToTheCopy()
+		{
+			Write(Old, "real/user_settings.json", "old");
+			Directory.CreateDirectory(Path.Combine(Old, "sub"));
+			File.CreateSymbolicLink(Path.Combine(Old, "settings"), "real");
+			File.CreateSymbolicLink(Path.Combine(Old, "absolute"), Path.Combine(Old, "real"));
+			File.CreateSymbolicLink(Path.Combine(Old, "sub", "up"), "../real");
+
+			Assert.AreEqual(LegacyAppDataMigrationResult.Migrated, LegacyAppDataMigration.Migrate(New, Old));
+			foreach (var folder in new[] { "settings", "absolute", "sub/up" })
+			{
+				Assert.AreEqual("old", Read(New, folder + "/user_settings.json"));
+				Write(New, folder + "/user_settings.json", "changed in Creel");
+				Assert.AreEqual("old", Read(Old, "real/user_settings.json"), "the old folder is the backup");
+				Write(New, folder + "/user_settings.json", "old");
+			}
+
+			Directory.Delete(Old, true);
+			Assert.AreEqual("old", Read(New, "settings/user_settings.json"));
+		}
+
+		[TestMethod]
+		public void RelativeLinksStillLeadToTheirFolderWhenTheOldFolderIsALink()
+		{
+			Write(_root, "dotfiles/creel-settings/user_settings.json", "mine");
+			Directory.CreateDirectory(Path.Combine(_root, "dotfiles/config/files"));
+			File.CreateSymbolicLink(Old, "dotfiles/config/files");
+			File.CreateSymbolicLink(Path.Combine(_root, "dotfiles/config/files/settings"), "../../creel-settings");
+
+			Assert.AreEqual(LegacyAppDataMigrationResult.Migrated, LegacyAppDataMigration.Migrate(New, Old));
+
+			Assert.AreEqual("mine", Read(New, "settings/user_settings.json"));
 		}
 
 		[TestMethod]

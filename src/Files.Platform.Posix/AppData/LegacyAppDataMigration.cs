@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Posix.FileOperations;
 using Files.Platform.Posix.Native;
 using System;
 using System.Collections.Generic;
@@ -100,7 +101,7 @@ namespace Files.Platform.Posix.AppData
 				staging = Path.Combine(parent, StagingPrefix + Guid.NewGuid().ToString("N"));
 				Directory.CreateDirectory(staging, PrivateMode);
 				foreach (var source in sources)
-					CopyDirectory(source, staging, 0, beforeStep);
+					CopyDirectory(FileSystemEntry.Canonicalize(source), staging, 0, beforeStep);
 
 				WriteMarker(staging, sources);
 				Publish(staging, target, beforeStep);
@@ -144,8 +145,10 @@ namespace Files.Platform.Posix.AppData
 				TryDelete(directory);
 		}
 
-		private static void CopyDirectory(string source, string destination, int depth, Action<string>? beforeStep)
+		// "source" is free of symbolic links: a relative link counts from the real folder it is in, not from the path that led there.
+		private static void CopyDirectory(string source, string destination, int depth, Action<string>? beforeStep, string? root = null)
 		{
+			root ??= source;
 			if (depth > MaxDepth)
 				throw new IOException($"'{source}' is nested too deeply.");
 
@@ -162,7 +165,7 @@ namespace Files.Platform.Posix.AppData
 						continue;
 
 					Directory.CreateDirectory(path, File.GetUnixFileMode(entry.FullName) | PrivateMode);
-					CopyDirectory(entry.FullName, path, depth + 1, beforeStep);
+					CopyDirectory(entry.FullName, path, depth + 1, beforeStep, root);
 				}
 				else if (Path.Exists(path) || new FileInfo(path).LinkTarget is not null)
 				{
@@ -170,7 +173,9 @@ namespace Files.Platform.Posix.AppData
 				}
 				else if (entry.LinkTarget is { } link && !IsRegularFile(entry.FullName))
 				{
-					File.CreateSymbolicLink(path, Path.GetFullPath(link, source));
+					// A link inside the old folder points to the copy, so nothing is written to the backup and the backup can be deleted.
+					var linked = FileSystemEntry.Canonicalize(Path.GetFullPath(link, source));
+					File.CreateSymbolicLink(path, FileSystemEntry.IsSameOrInside(linked, root) ? Path.GetRelativePath(source, linked) : linked);
 				}
 				else if (IsRegularFile(entry.FullName))
 				{

@@ -28,7 +28,7 @@ Check that the old address answers with the new one, then update each local clon
 ```sh
 curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\n' https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha17/SHA256SUMS
 curl -sSL https://api.github.com/repos/MemerGamer/LinuxFiles/releases/tags/linux-v0.1.0-alpha17 | grep -m1 '"tag_name"'
-git remote set-url origin https://github.com/MemerGamer/Creel.git
+git remote set-url origin https://MemerGamer@github.com/MemerGamer/Creel.git
 ```
 
 The first command prints `200`, the second `linux-v0.1.0-alpha17`.
@@ -49,7 +49,7 @@ git fetch origin && git switch --detach origin/main
 gh release create linux-v0.1.0-alpha18 -R MemerGamer/Creel --draft --prerelease --target main \
   --title "Creel 0.1.0-alpha18" --notes-file docs/linux-port/release-notes/0.1.0-alpha18.md
 gh release edit linux-v0.1.0-alpha18 -R MemerGamer/Creel --draft=false
-gh run list -R MemerGamer/Creel -w "Package Linux" -L 1      # shows the run id
+gh run list -R MemerGamer/Creel -w "Package Linux" -b linux-v0.1.0-alpha18      # shows the run id; empty for a few seconds
 gh run watch -R MemerGamer/Creel --exit-status <run id>
 gh release view linux-v0.1.0-alpha18 -R MemerGamer/Creel --json assets -q '.assets[].name'
 ```
@@ -65,21 +65,22 @@ cd ~/Documents/aur
 git clone ssh://aur@aur.archlinux.org/creel-bin.git && cd creel-bin
 gh release download linux-v0.1.0-alpha18 -R MemerGamer/Creel -p PKGBUILD -p SRCINFO
 mv SRCINFO .SRCINFO
-makepkg --printsrcinfo | diff - .SRCINFO && makepkg -s        # builds, does not install
-git add PKGBUILD .SRCINFO && git commit -m "Creel 0.1.0-alpha18, replaces linuxfiles-bin"
-git push origin HEAD:master
+makepkg --printsrcinfo | diff - .SRCINFO && makepkg -s \
+  && git add PKGBUILD .SRCINFO && git commit -m "Creel 0.1.0-alpha18, replaces linuxfiles-bin" \
+  && git push origin HEAD:master                              # builds, does not install, pushes only when that worked
 ```
 
-Then the last `linuxfiles-bin`, which only pulls in `creel-bin`. Do not push it before `creel-bin` is online.
+Then the last `linuxfiles-bin`, which only pulls in `creel-bin`. Do not push it before `creel-bin` is online: an update of `linuxfiles-bin` would stop with "unable to satisfy dependency".
 
 ```sh
-cd ~/Documents/aur/linuxfiles-bin
+curl -s 'https://aur.archlinux.org/rpc/v5/info?arg[]=creel-bin' | grep -o '"Version":"[^"]*"'      # must print 0.1.0alpha18-1
+cd ~/Documents/aur/linuxfiles-bin && git pull --ff-only aur master
 for f in PKGBUILD .SRCINFO linuxfiles-bin.install; do
   gh api "repos/MemerGamer/Creel/contents/packaging/linux/aur/linuxfiles-bin/$f?ref=linux-v0.1.0-alpha18" -H "Accept: application/vnd.github.raw" > "$f"
 done
-makepkg --printsrcinfo | diff - .SRCINFO
-git add PKGBUILD .SRCINFO linuxfiles-bin.install && git commit -m "Moved to creel-bin"
-git push aur HEAD:master
+makepkg --printsrcinfo | diff - .SRCINFO \
+  && git add PKGBUILD .SRCINFO linuxfiles-bin.install && git commit -m "Moved to creel-bin" \
+  && git push aur HEAD:master
 ```
 
 Update one machine that has `linuxfiles-bin` with `yay -Syu` and agree to replace it.
@@ -105,5 +106,18 @@ gh pr create -R MemerGamer/Creel --base main --title "Code Quality: Pin the Nix 
 
 ## If something goes wrong
 
-- Before step 4 everything can go back: `gh repo rename LinuxFiles -R MemerGamer/Creel --yes` and revert the merge.
-- After step 4 stay on the new name and fix forward with a new alpha. Users can go back to alpha17 at any time, because its settings folders are untouched.
+Stop at the step that failed. Every step can be repeated, and nothing later depends on a half-finished one.
+
+| Failed or regretted | What users see | Go on | Go back |
+|---|---|---|---|
+| 1, comment | Its link opens after step 3 | | Edit or delete the comment on #244 |
+| 2, repository name | Old links work | Repeat the command | `gh repo rename LinuxFiles -R MemerGamer/Creel --yes`, then set the remote of each clone back |
+| 3, merge | Only the nightly changes | `gh run rerun <run id> --failed` for a failed nightly | Revert the merge with a pull request, merge that, then go back in step 2 |
+| 4, release without files | A release page without downloads; AUR and Nix still give alpha17 | `gh run rerun <run id> --failed`; it adds the files to the same release | `gh release delete linux-v0.1.0-alpha18 -R MemerGamer/Creel --cleanup-tag --yes`, then as in step 3 |
+| 5, `creel-bin` | `linuxfiles-bin` stays at alpha17 and works | Fix the recipe, raise `pkgrel`, push again | Leave `linuxfiles-bin` alone and ask for the deletion of `creel-bin` on its AUR page |
+| 5, last `linuxfiles-bin` | Updates move to `creel-bin` | Fix it, raise `pkgrel`, push again | In its clone: `git revert HEAD`, add `epoch=1` to the PKGBUILD, `makepkg --printsrcinfo > .SRCINFO`, commit, push |
+| 6, Nix | The flake still gives alpha17, which works under the new name | Repeat the step | Close the pull request |
+
+Once `creel-bin` is online, stay on the new name and fix forward with a new alpha.
+
+One user can go back to alpha17 at any time: quit Creel and install alpha17 again (its release files; on Arch the alpha17 commit of the `linuxfiles-bin` AUR repository with `makepkg -si`, and agree to remove `creel-bin`). LinuxFiles then uses its old folders, which Creel did not change. What was changed in Creel stays in the folders of Creel.

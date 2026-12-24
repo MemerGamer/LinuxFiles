@@ -39,6 +39,6 @@ The old folders are never changed or deleted. They are your backup, and LinuxFil
 
 ## Limits
 
-- Settings files that are symbolic links (dotfile managers) are copied as normal files. Link the new paths yourself.
+- Settings files that are symbolic links (dotfile managers) are copied as normal files. Link the new paths yourself. A linked folder stays a link to the same place, so Creel and LinuxFiles share what is in it.
 - macOS treats Creel as a new app: grant Full Disk Access again if you use it.
 - Bookmarks to the old nightly downloads (`LinuxFiles-nightly-*`) stop working. The files are called `Creel-nightly-*` now.

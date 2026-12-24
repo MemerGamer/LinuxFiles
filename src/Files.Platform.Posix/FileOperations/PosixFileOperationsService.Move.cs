@@ -123,10 +123,19 @@ namespace Files.Platform.Posix.FileOperations
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
 
 			var result = Outcome.Success(destination);
-			foreach (var name in sourceDirectory.ListNames())
+			try
 			{
-				var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
-				result = result.Combine(childOutcome, destination);
+				foreach (var name in sourceDirectory.ListNames())
+				{
+					var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
+					result = result.Combine(childOutcome, destination);
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				// The outermost folder is the last one to get here
+				context.IncompleteFolder = destination;
+				throw;
 			}
 
 			if (created)

@@ -38,6 +38,9 @@ namespace Files.Platform.Posix.FileOperations
 
 		public bool IsCancelled => UserCancelled || CancellationToken.IsCancellationRequested;
 
+		/// <summary>The destination folder that was being filled when the current item was cancelled.</summary>
+		public string? IncompleteFolder { get; set; }
+
 		public long ItemsDone { get; private set; }
 
 		public long BytesDone { get; private set; }

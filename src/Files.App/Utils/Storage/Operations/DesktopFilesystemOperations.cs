@@ -105,6 +105,16 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
+		private static async Task ShowIncompleteFoldersAsync(IReadOnlyList<string> folders)
+		{
+			// While the app closes, they are named together when all operations have stopped
+			var operations = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations;
+			if (operations.IsStopping)
+				operations.AddIncompleteFolders(folders);
+			else
+				await DynamicDialogFactory.ShowFor_IncompleteFolders(folders);
+		}
+
 		// The trash does not take these items, usually folders on another file system. Keeping them is the default.
 		private static async Task<bool> ConfirmPermanentDeletionAsync(IReadOnlyList<string> paths)
 		{
@@ -277,6 +287,7 @@ namespace Files.App.Utils.Storage
 			var overwritten = false;
 			FileOperationItemResult? firstFailure = null;
 			var cancelled = false;
+			var incomplete = new List<string>();
 			long baseItems = 0, baseBytes = 0;
 
 			// Items leaving the trash also lose their .trashinfo, which a plain move would leave behind
@@ -385,6 +396,8 @@ namespace Files.App.Utils.Storage
 					if (result.Status == FileOperationStatus.Cancelled)
 					{
 						cancelled = true;
+						if (result.ResultPath is not null)
+							incomplete.Add(result.ResultPath);
 						continue;
 					}
 
@@ -411,6 +424,8 @@ namespace Files.App.Utils.Storage
 			if (cancelled || cancellationToken.IsCancellationRequested)
 			{
 				fsProgress.ReportStatus(FileSystemStatusCode.Generic);
+				if (incomplete.Count > 0)
+					await ShowIncompleteFoldersAsync(incomplete);
 			}
 			else if (firstFailure is not null)
 			{

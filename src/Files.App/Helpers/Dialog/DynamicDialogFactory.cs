@@ -529,6 +529,26 @@ namespace Files.App.Helpers
 			return dialog.DynamicResult is DynamicDialogResult.Secondary;
 		}
 
+		/// <summary>Names the folders that a stopped copy or move left incomplete.</summary>
+		public static Task ShowFor_IncompleteFolders(IReadOnlyList<string> folders)
+			=> GetFor_IncompleteFolders(folders).TryShowAsync();
+
+		/// <summary>The same while the app is closing, when other dialogs are held back.</summary>
+		public static Task ShowFor_IncompleteFoldersOnClose(IReadOnlyList<string> folders)
+			=> UIHelpers.ShowCloseQuestionAsync(GetFor_IncompleteFolders(folders), CancellationToken.None);
+
+		private static DynamicDialog GetFor_IncompleteFolders(IReadOnlyList<string> folders)
+		{
+			var names = ItemNameList.Format(folders, count => Strings.AndMoreItems.GetLocalizedFormatResource(count));
+			return new DynamicDialog(new DynamicDialogViewModel()
+			{
+				TitleText = Strings.IncompleteFoldersTitle.GetLocalizedResource(),
+				SubtitleText = $"{Strings.IncompleteFoldersText.GetLocalizedResource()}\n\n{names}",
+				PrimaryButtonText = Strings.OK.GetLocalizedResource(),
+				DynamicButtons = DynamicDialogButtons.Primary
+			});
+		}
+
 		public static async Task ShowFor_CannotCloneRepo(string exception)
 		{
 			var dialog = new DynamicDialog(new DynamicDialogViewModel()

@@ -2393,6 +2393,12 @@
   <data name="ErrorDialogMountInside" xml:space="preserve">
     <value>There is another drive or network location inside this folder, so the folder cannot be moved or deleted. Disconnect it first, then try again.</value>
   </data>
+  <data name="ErrorDialogReadOnlyDrive" xml:space="preserve">
+    <value>The drive is read-only, so nothing on it can be changed. It may be write-protected, or the system may have locked it after an error.</value>
+  </data>
+  <data name="ErrorDialogLinksNotSupported" xml:space="preserve">
+    <value>Links to other files or folders cannot be stored on this drive or network location, so they were left out. Copy the files that they point to instead.</value>
+  </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>
   </data>
@@ -4050,6 +4056,17 @@
   </data>
   <data name="OpenOnStartupDisabled" xml:space="preserve">
     <value>The option to open Files on Windows Startup is not available due to your system settings or group policy. To re-enable, open the startup page in Task Manager.</value>
+  </data>
+  <data name="FailedToRestoreText" xml:space="preserve">
+    <value>These items could not be restored:</value>
+    <comment>Followed by a list of items of the Trash, and by the reasons if they are known.</comment>
+  </data>
+  <data name="CannotUndoTitle" xml:space="preserve">
+    <value>This cannot be undone</value>
+    <comment>Title of a message after the user chose to undo an operation that replaced items.</comment>
+  </data>
+  <data name="CannotUndoText" xml:space="preserve">
+    <value>The last operation cannot be undone, for example because it replaced existing items. Earlier operations were left as they are.</value>
   </data>
   <data name="FailedToRestore" xml:space="preserve">
     <value>Failed to restore items from the Trash</value>

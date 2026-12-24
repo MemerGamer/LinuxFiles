@@ -14,8 +14,11 @@ namespace Files.Platform.Abstractions.FileOperations
 		/// <summary>The source or a required directory does not exist.</summary>
 		NotFound,
 
-		/// <summary>The caller lacks permission, or the file system is read-only.</summary>
+		/// <summary>The caller lacks permission.</summary>
 		AccessDenied,
+
+		/// <summary>The drive is mounted read-only, or the system made it read-only after an error.</summary>
+		ReadOnlyDrive,
 
 		/// <summary>The destination has no space left (or the quota is exhausted).</summary>
 		NoSpace,
@@ -46,6 +49,9 @@ namespace Files.Platform.Abstractions.FileOperations
 
 		/// <summary>FIFOs, sockets and device files are never copied.</summary>
 		UnsupportedFileType,
+
+		/// <summary>The drive or server cannot store symbolic links.</summary>
+		LinksNotSupported,
 
 		/// <summary>The file system of the destination cannot hold a file of this size, such as 4 GB on FAT32.</summary>
 		FileTooLarge,

@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -128,6 +129,7 @@ namespace Files.Platform.Tests.Trash
 				Assert.AreEqual("keep", File.ReadAllText(original));
 			else
 				Assert.IsFalse(File.Exists(original));
+			Assert.AreEqual(lateConflict ? FileOperationErrorKind.AlreadyExists : FileOperationErrorKind.AccessDenied, result.ErrorKind);
 			Assert.IsEmpty(Directory.GetFiles(_home, ".files-*"));
 		}
 
@@ -145,7 +147,7 @@ namespace Files.Platform.Tests.Trash
 
 			var result = Single(await _service.RestoreAsync([item]));
 
-			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual(FileOperationErrorKind.DriveUnavailable, result.ErrorKind);
 			Assert.AreEqual("data", File.ReadAllText(item.TrashedPath));
 			Assert.IsTrue(File.Exists(item.TrashId));
 		}

@@ -13,6 +13,9 @@ namespace Files.App.Utils.Storage
 		public bool? LastDeletePermanently { get; private set; }
 		public bool RegisteredHistory { get; private set; }
 
+		/// <summary>What the user answers when a copied or moved item meets an existing one.</summary>
+		public FileNameConflictResolveOptionType Conflicts { get; set; } = FileNameConflictResolveOptionType.GenerateNewName;
+
 		private sealed class Progress : IProgress<StatusCenterItemProgressModel>
 		{
 			private StatusCenterItemProgressModel? model;
@@ -35,7 +38,7 @@ namespace Files.App.Utils.Storage
 		{
 			RegisteredHistory |= registerHistory;
 			var progress = new Progress();
-			var history = await operations.CopyItemsAsync(source.ToList(), destination.ToList(), source.Select(_ => FileNameConflictResolveOptionType.GenerateNewName).ToList(), progress, CancellationToken.None);
+			var history = await operations.CopyItemsAsync(source.ToList(), destination.ToList(), source.Select(_ => Conflicts).ToList(), progress, CancellationToken.None);
 			historyCallback?.Invoke(history);
 			return progress.Status;
 		}
@@ -44,7 +47,7 @@ namespace Files.App.Utils.Storage
 		{
 			RegisteredHistory |= registerHistory;
 			var progress = new Progress();
-			var history = await operations.MoveItemsAsync(source.ToList(), destination.ToList(), source.Select(_ => FileNameConflictResolveOptionType.GenerateNewName).ToList(), progress, CancellationToken.None);
+			var history = await operations.MoveItemsAsync(source.ToList(), destination.ToList(), source.Select(_ => Conflicts).ToList(), progress, CancellationToken.None);
 			historyCallback?.Invoke(history);
 			return progress.Status;
 		}

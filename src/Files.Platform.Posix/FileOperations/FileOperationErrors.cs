@@ -26,6 +26,14 @@ namespace Files.Platform.Posix.FileOperations
 	}
 
 	/// <summary>
+	/// An operation on another item that this one needed has failed; carries its reason to the outer result.
+	/// </summary>
+	internal sealed class FailedOperationException(FileOperationErrorKind? kind, string message) : IOException(message)
+	{
+		public FileOperationErrorKind Kind { get; } = kind ?? FileOperationErrorKind.Unknown;
+	}
+
+	/// <summary>
 	/// The result of one internal step, merged into a <see cref="FileOperationItemResult"/> by the batch driver.
 	/// </summary>
 	internal readonly record struct Outcome(
@@ -81,6 +89,12 @@ namespace Files.Platform.Posix.FileOperations
 			{
 				case MountInsideException:
 					return FileOperationErrorKind.MountInside;
+				case LinksNotSupportedException:
+					return FileOperationErrorKind.LinksNotSupported;
+				case FailedOperationException failed:
+					return failed.Kind;
+				case UnauthorizedAccessException { HResult: EROFS }:
+					return FileOperationErrorKind.ReadOnlyDrive;
 				case UnauthorizedAccessException:
 					return FileOperationErrorKind.AccessDenied;
 				case FileNotFoundException:
@@ -99,7 +113,8 @@ namespace Files.Platform.Posix.FileOperations
 						ENAMETOOLONG => FileOperationErrorKind.NameTooLong,
 						// Windows drives and network shares refuse names like "a:b" with this
 						EINVAL => FileOperationErrorKind.InvalidName,
-						EACCES or EPERM or EROFS => FileOperationErrorKind.AccessDenied,
+						EACCES or EPERM => FileOperationErrorKind.AccessDenied,
+						EROFS => FileOperationErrorKind.ReadOnlyDrive,
 						EBUSY or ETXTBSY => FileOperationErrorKind.InUse,
 						ENOENT => FileOperationErrorKind.NotFound,
 						EEXIST => FileOperationErrorKind.AlreadyExists,

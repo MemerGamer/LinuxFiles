@@ -271,7 +271,7 @@ namespace Files.Platform.Tests.Trash
 
 			var result = Single(await _service.RestoreAsync(await _service.ListAsync(), TrashRestoreConflictBehavior.Fail));
 
-			Assert.IsFalse(result.Succeeded);
+			Assert.AreEqual(FileOperationErrorKind.AlreadyExists, result.ErrorKind);
 			Assert.AreEqual("new", File.ReadAllText(file));
 			Assert.HasCount(1, await _service.ListAsync());
 		}

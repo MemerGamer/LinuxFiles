@@ -133,6 +133,19 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		public async Task Copy_LinkToFat_IsReportedAsNotSupported()
+		{
+			var drive = OpenDrive(CaseInsensitiveVariable);
+			var link = Path.Combine(Src, "link");
+			File.CreateSymbolicLink(link, "target");
+
+			var result = (await new PosixFileOperationsService().CopyAsync([link], drive))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.LinksNotSupported, result.ErrorKind, result.ErrorMessage);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(drive));
+		}
+
+		[TestMethod]
 		public async Task Copy_FileOf4GigabytesToFat_IsReportedAsTooLarge()
 		{
 			var drive = OpenDrive(CaseInsensitiveVariable);

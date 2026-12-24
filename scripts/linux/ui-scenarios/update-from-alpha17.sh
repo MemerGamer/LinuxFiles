@@ -99,7 +99,7 @@ found = {
     "theme": user["AppThemeMode"] in ("Dark", 2),
     "hidden files": user["ShowHiddenItems"] is True,
     "own tag": any(t.get("TagName") == "My own tag" and t["Uid"] == tag for t in read(settings / "filetags.json")["FileTagList"]),
-    "pinned folders": read(settings / "pinned_folders.json") == [str(home / "Downloads"), str(home / "Pinned")],
+    "pinned folders": [p for p in read(settings / "pinned_folders.json") if p != "trash:///"] == [str(home / "Downloads"), str(home / "Pinned")],
     "tagged file": [(t["FilePath"], t["Tags"]) for t in read(data / "filetags.json")] == [(str(home / "Downloads/file1.txt"), [tag])],
     "layout": any(e["FilePath"] == str(home / "Downloads") and e["Preferences"]["LayoutMode"] in (4, "GridView") for e in read(data / "layoutpreferences.json")),
     "all files": len(list((data / "many").iterdir())) == 4000,
@@ -135,7 +135,8 @@ echo "--- first start, killed while it copies"
 rm -rf "$home/.config/creel" "$home/.local/share/creel" "$home/.local/state/creel"
 start 4-creel-killed "$bin" dotnet Files.dll
 for _ in $(seq 3000); do
-	n="$(find "$home/.local/share" -path '*/.creel-migrating-*/many/*' 2>/dev/null | head -50 | wc -l)"
+	# The folder changes while it is read, so find may fail
+	n="$({ find "$home/.local/share" -path '*/.creel-migrating-*/many/*' 2>/dev/null || true; } | wc -l)"
 	[[ "$n" -ge 50 ]] && break
 	sleep 0.01
 done

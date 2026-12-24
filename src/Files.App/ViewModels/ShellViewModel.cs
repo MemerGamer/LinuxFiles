@@ -2767,6 +2767,7 @@ namespace Files.App.ViewModels
 			var token = currentSearchCTS.Token;
 			filesAndFolders.Clear();
 			IsLoadingItems = true;
+			IsListingSkipped = false;
 			IsSearchResults = true;
 			HasNoWatcher = true;
 			await ApplyFilesAndFoldersChangesAsync();

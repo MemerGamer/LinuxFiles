@@ -55,8 +55,10 @@ namespace Files.App.Services.SizeProvider
 
 			if (result.Canceled)
 			{
-				// The partial total is neither kept nor shown
-				if (!sizes.ContainsKey(path))
+				// The partial total is neither kept nor shown; another pane can still show it
+				if (sizes.TryGetValue(path, out var known))
+					RaiseSizeChanged(path, known, SizeChangedValueState.Final);
+				else
 					RaiseSizeChanged(path, 0, SizeChangedValueState.Canceled);
 				return;
 			}

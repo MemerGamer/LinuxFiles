@@ -43,6 +43,18 @@ namespace Files.App.UnoVirtualization
 			set => SetValue(OrientationProperty, value);
 		}
 
+		private static readonly DependencyProperty CanRestoreFocusProperty = DependencyProperty.RegisterAttached(
+			"CanRestoreFocus",
+			typeof(Func<bool>),
+			typeof(VirtualizingWrapGrid),
+			null);
+
+		/// <summary>
+		/// Attaches the check that decides whether the list may take the focus back after a resize, e.g. not while another pane is active.
+		/// </summary>
+		public static void SetCanRestoreFocus(ItemsControl owner, Func<bool> check) =>
+			owner.SetValue(CanRestoreFocusProperty, check);
+
 		private Orientation ScrollOrientation =>
 			Orientation == Orientation.Horizontal ? Orientation.Vertical : Orientation.Horizontal;
 
@@ -245,7 +257,7 @@ namespace Files.App.UnoVirtualization
 			private (int Item, double Shift, double Offset)? _anchor;
 
 			// The item that had the focus before its container was taken away by a resize
-			private (int Item, FocusState State)? _lostFocus;
+			private (object Item, FocusState State)? _lostFocus;
 			private Microsoft.UI.Dispatching.DispatcherQueueTimer? _restoreFocusTimer;
 
 			/// <summary>
@@ -316,8 +328,8 @@ namespace Files.App.UnoVirtualization
 			private void RememberFocus()
 			{
 				var focused = GetFocusedElement();
-				if (focused is Control container && container.Parent == OwnerPanel)
-					_lostFocus = (ItemsControl!.IndexFromContainer(container), container.FocusState is FocusState.Unfocused ? FocusState.Programmatic : container.FocusState);
+				if (focused is Control container && container.Parent == OwnerPanel && ItemsControl?.ItemFromContainer(container) is { } item)
+					_lostFocus = (item, container.FocusState is FocusState.Unfocused ? FocusState.Programmatic : container.FocusState);
 				else if (_restoreFocusTimer is not { IsRunning: true } && focused != ItemsControl)
 					_lostFocus = null;
 			}
@@ -355,11 +367,17 @@ namespace Files.App.UnoVirtualization
 			private void RestoreFocus()
 			{
 				var focused = GetFocusedElement();
-				// A shortcut can have opened a text box (search, address bar) in the meantime
-				if (_lostFocus is not { } lost || focused is TextBox)
+				if (_lostFocus is not { } lost || ItemsControl is not { } list)
 					return;
 
-				if (ItemsControl?.ContainerFromIndex(lost.Item) is Control container)
+				// A shortcut can have opened a text box (search, address bar), a menu or another pane in the meantime
+				if (focused is TextBox || list.GetValue(CanRestoreFocusProperty) is Func<bool> check && !check())
+				{
+					_lostFocus = null;
+					return;
+				}
+
+				if (list.ContainerFromItem(lost.Item) is Control container)
 				{
 					_lostFocus = null;
 					if (container == focused)
@@ -370,10 +388,14 @@ namespace Files.App.UnoVirtualization
 					container.Focus(lost.State);
 					OwnerPanel.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ScrollBackTo(offset));
 				}
-				else if (focused != ItemsControl)
+				else if (!list.Items.Contains(lost.Item))
+				{
+					_lostFocus = null;
+				}
+				else if (focused != list)
 				{
 					// The item is out of view in the smaller window: the list holds the focus until a later resize shows the item again
-					ItemsControl?.Focus(FocusState.Programmatic);
+					list.Focus(FocusState.Programmatic);
 				}
 			}
 

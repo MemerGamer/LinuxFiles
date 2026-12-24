@@ -1,0 +1,7 @@
+# A file is selected in a scrolled Grid, then a second pane is opened with the keyboard. The new pane is active and has no selection: the first Shift+Delete must delete nothing, the second one the file typed in the new pane. $1 is the sandbox home.
+home="$1"
+gone="$(for i in $(seq -f '%03g' 0 399); do [[ -e "$home/Downloads/g$i.txt" ]] || printf 'g%s ' "$i"; done)"
+echo "--- deleted: $gone"
+[[ "$gone" == *g052* ]] && echo "FAIL: g052.txt, the selected file of the first pane, was deleted: the first pane was still active"
+[[ "$gone" == "g010 " ]] || echo "FAIL: only g010.txt should be deleted"
+exit 0

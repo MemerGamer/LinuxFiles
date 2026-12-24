@@ -447,10 +447,17 @@ namespace Files.App.Views.Layouts
 			}
 			else
 			{
+				Files.App.UnoVirtualization.VirtualizingWrapGrid.SetCanRestoreFocus(FileList, CanRestoreListFocus);
 				FileList.ItemsPanel = CreateItemsPanelTemplate(
 					string.Create(CultureInfo.InvariantCulture, $"<v:VirtualizingWrapGrid Orientation=\"{wrapOrientation}\" ProvisionalCellSize=\"{cellSizeText}\" />"));
 			}
 		}
+
+		[DynamicWindowsRuntimeCast(typeof(ToolTip))]
+		private bool CanRestoreListFocus() =>
+			ParentShellPageInstance?.IsCurrentInstance is true &&
+			XamlRoot is { } root &&
+			!VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is not ToolTip);
 
 		/// <summary>
 		/// Builds an <see cref="ItemsPanelTemplate"/> from markup; the factory-delegate constructors were removed in Uno 7.

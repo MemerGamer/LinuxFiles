@@ -1,0 +1,17 @@
+mousemove 110 255 click 1
+sleep 3
+run scripts/linux/ui-scenarios/freeze-share.sh stop
+mousemove 700 600 click 1
+sleep 1
+type --delay 120 a
+sleep 1
+shot 01-selected
+key Delete
+sleep 6
+shot 02-asked
+key Return
+sleep 6
+shot 03-deleted
+run scripts/linux/ui-scenarios/record-state.sh /tmp/lf-ui/s9a
+run scripts/linux/ui-scenarios/freeze-share.sh go
+sleep 1

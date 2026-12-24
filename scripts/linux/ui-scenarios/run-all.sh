@@ -98,5 +98,14 @@ for name in s7a s7b s7c s8a; do
 	drives[$name]=""
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done
+# A share that stops answering while the app runs
+about+=(
+	[s9a]="delete a file while a share on another drive hangs: it goes to the trash at once"
+	[s9b]="open a share that hangs, then another folder: that folder can be used"
+)
+for name in s9a s9b; do
+	seed[$name]="$dir/seed-frozen.sh"; drives[$name]=""
+	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
+done
 if [[ $# -eq 0 || " $* " == *" s3a "* ]]; then scenario s3a; fi
 exit "$failed"

@@ -74,6 +74,12 @@ namespace Files.Platform.Posix.FileOperations
 				if (stat.IsSpecial)
 					throw new FileOperationException(FileOperationErrorKind.UnsupportedFileType, "FIFOs, sockets and device files cannot be moved across file systems.", source);
 
+				if (sourceKind == EntryKind.Symlink && resolved.Replace && IsSameFolder(sourceParent, destinationParent, Path.GetDirectoryName(destination)!))
+				{
+					context.ItemDone(source);
+					return AlreadyInPlace(source, destination);
+				}
+
 				using var moveSourceHandle = sourceKind == EntryKind.Symlink ? OpenMoveSource(sourceParent, name, source) : null;
 				VerifyMoveSource(sourceParent, name, stat, source);
 				var copy = sourceKind == EntryKind.Symlink
@@ -124,6 +130,11 @@ namespace Files.Platform.Posix.FileOperations
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
 			if (created)
 				SyncPublished(destinationParent, destination, context);
+			else if (IsSameFolder(sourceDirectory, destinationDirectory, destination))
+			{
+				context.ItemDone(source);
+				return AlreadyInPlace(source, destination);
+			}
 
 			var result = Outcome.Success(destination);
 			foreach (var name in sourceDirectory.ListNames())

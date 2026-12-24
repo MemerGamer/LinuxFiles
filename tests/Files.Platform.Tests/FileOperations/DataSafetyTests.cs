@@ -24,7 +24,7 @@ namespace Files.Platform.Tests.FileOperations
 	{
 		private static readonly PosixFileOperationsService CrossDevice = new((_, _) => false);
 
-		private static (int ExitCode, string Output) Run(string file, params string[] arguments)
+		internal static (int ExitCode, string Output) Run(string file, params string[] arguments)
 		{
 			var info = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
 			foreach (var argument in arguments)
@@ -147,6 +147,44 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual("new", File.ReadAllText(source));
 			Assert.AreEqual("old", File.ReadAllText(destination));
 			Assert.HasCount(1, Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
+		[DataRow("file")]
+		[DataRow("link")]
+		[DataRow("folder")]
+		public async Task Move_CrossDevice_DriveThatCannotStoreTheItem_KeepsTheSource(string kind)
+		{
+			// The drive was unplugged, turned read-only or lost its server after the copy got its name
+			var source = Path.Combine(Src, "item");
+			if (kind == "link")
+				File.CreateSymbolicLink(source, "target");
+			else
+				Write(kind == "folder" ? Path.Combine(source, "a.txt") : source, "content");
+			var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks
+			{
+				SyncError = path => kind == "folder" && Path.GetFileName(path) == "item" ? null : 5,
+			});
+
+			var result = (await service.MoveAsync([source], Dst))[0];
+
+			Assert.IsFalse(result.Succeeded);
+			if (kind == "link")
+				Assert.AreEqual("target", new FileInfo(source).LinkTarget);
+			else
+				Assert.AreEqual("content", File.ReadAllText(kind == "folder" ? Path.Combine(source, "a.txt") : source));
+		}
+
+		[TestMethod]
+		public async Task Copy_NameTheDriveRefuses_IsReportedAsInvalidName()
+		{
+			var source = Write(Path.Combine(Src, "a:b.txt"), "content");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { RenameError = (_, _, _) => 22, LinkError = (_, _) => 22 });
+
+			var result = (await service.CopyAsync([source], Dst))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.InvalidName, result.ErrorKind);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
 		}
 
 		[TestMethod]

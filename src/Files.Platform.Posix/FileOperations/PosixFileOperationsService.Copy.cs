@@ -327,6 +327,8 @@ namespace Files.Platform.Posix.FileOperations
 				await using (output.ConfigureAwait(false))
 				{
 					context.Hooks?.TemporaryFileCreated?.Invoke(temporary);
+					if (afterPublish is not null && replace && parent!.EntryExists(Path.GetFileName(temporary)))
+						return AlreadyInPlace(source, destination);
 					if (!TryKernelCopy(input, output, sourceStat, source, context, out copied))
 					{
 						var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
@@ -501,6 +503,43 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Must succeed before the original of a moved item is deleted.</summary>
 		private static void SyncPublished(DirectoryHandle parent, string destination, FileOperationContext context)
 			=> PosixNative.SyncEntryAt(parent.Descriptor, Path.GetFileName(destination), destination, context.Hooks?.SyncError?.Invoke(destination));
+
+		/// <summary>
+		/// The outcome for a move whose source and destination folder are one, although they belong to different drives as far as the
+		/// system knows: a share and the shared folder itself, or two mounts of one share. Replacing the item with itself and then
+		/// deleting the original would delete the only copy.
+		/// </summary>
+		private static Outcome AlreadyInPlace(string source, string destination)
+			=> Path.GetFileName(source) == Path.GetFileName(destination)
+				? Outcome.Success(destination)
+				: Outcome.Fail(FileOperationErrorKind.InvalidDestination, "The source and the destination are in the same folder.", source);
+
+		/// <summary>Whether both are one folder: a new entry in the second shows up in the first. False when the second cannot be written to.</summary>
+		private static bool IsSameFolder(DirectoryHandle first, DirectoryHandle second, string secondPath)
+		{
+			if (PosixNative.TryStat(first.Descriptor, out var firstStat) && PosixNative.TryStat(second.Descriptor, out var secondStat)
+				&& firstStat.DevMajor == secondStat.DevMajor && firstStat.DevMinor == secondStat.DevMinor)
+				return firstStat.Inode == secondStat.Inode;
+
+			var probe = Path.GetFileName(TemporaryPathNextTo(Path.Combine(secondPath, "x")));
+			try
+			{
+				PosixNative.OpenFileAt(second.Descriptor, probe, secondPath, true).Dispose();
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				return false;
+			}
+
+			try
+			{
+				return first.EntryExists(probe);
+			}
+			finally
+			{
+				TryUnlinkTemporary(second, probe, secondPath);
+			}
+		}
 
 		private static void TryUnlinkTemporary(DirectoryHandle parent, string name, string displayPath)
 		{

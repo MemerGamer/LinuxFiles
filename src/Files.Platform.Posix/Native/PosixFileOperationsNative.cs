@@ -337,6 +337,11 @@ namespace Files.Platform.Posix.Native
 			{
 				_ = SetModifiedTime(fd, stat);
 			}
+			catch (IOException ex) when (ex.HResult is EINVAL or ENOSYS or EOPNOTSUPP)
+			{
+				// Shares opened through GVfs keep no permissions
+				_ = SetModifiedTime(fd, stat);
+			}
 		}
 
 		// Fast-copy primitives (Linux). Failures only pick the next stage of the copy chain (reflink, copy_file_range,

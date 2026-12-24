@@ -1,14 +1,19 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using Files.Shared.Helpers;
-using Windows.Graphics.Imaging;
+using Files.Platform.Abstractions.Imaging;
+using Microsoft.Extensions.Logging;
+using System.IO;
 
 namespace Files.App.Actions
 {
 	internal abstract class BaseRotateAction : ObservableObject, IAction
 	{
 		protected readonly IContentPageContext context;
+
+		private const int MaxListedFailures = 10;
+
+		private readonly IImageRotationService _imageRotationService;
 
 		private readonly InfoPaneViewModel _infoPaneViewModel;
 
@@ -21,7 +26,7 @@ namespace Files.App.Actions
 
 		public abstract RichGlyph Glyph { get; }
 
-		protected abstract BitmapRotation Rotation { get; }
+		protected abstract bool IsClockwise { get; }
 
 		public bool IsExecutable =>
 			context.ShellPage is not null &&
@@ -31,11 +36,12 @@ namespace Files.App.Actions
 			context.PageType != ContentPageTypes.ReleaseNotes &&
 			context.PageType != ContentPageTypes.Settings &&
 			context.HasSelection &&
-			context.SelectedItems.All(x => FileExtensionHelpers.IsCompatibleToSetAsWindowsWallpaper(x.FileExtension));
+			context.SelectedItems.All(x => Path.IsPathRooted(x.ItemPath) && _imageRotationService.CanRotate(x.FileExtension));
 
 		public BaseRotateAction()
 		{
 			context = Ioc.Default.GetRequiredService<IContentPageContext>();
+			_imageRotationService = Ioc.Default.GetRequiredService<IImageRotationService>();
 			_infoPaneViewModel = Ioc.Default.GetRequiredService<InfoPaneViewModel>();
 
 			context.PropertyChanged += Context_PropertyChanged;
@@ -43,11 +49,31 @@ namespace Files.App.Actions
 
 		public async Task ExecuteAsync(object? parameter = null)
 		{
-			await Task.WhenAll(context.SelectedItems.Select(image => BitmapHelper.RotateAsync(PathNormalization.NormalizePath(image.ItemPath!), Rotation)));
+			var failures = new List<string>();
+			foreach (var image in context.SelectedItems.ToArray())
+			{
+				try
+				{
+					await _imageRotationService.RotateAsync(image.ItemPath!, IsClockwise);
+				}
+				catch (Exception ex) when (ex is ImageNotRotatableException or IOException or UnauthorizedAccessException)
+				{
+					App.Logger.LogWarning(ex, "Failed to rotate an image.");
+					failures.Add($"{image.Name}: {(ex is ImageNotRotatableException ? Strings.RotateImageUnsupported.GetLocalizedResource() : ex.Message)}");
+				}
+			}
 
 			context.ShellPage?.SlimContentPage?.ItemManipulationModel?.RefreshItemsThumbnail();
 
 			await _infoPaneViewModel.UpdateSelectedItemPreviewAsync();
+
+			if (failures.Count > 0)
+			{
+				var listed = string.Join(Environment.NewLine, failures.Take(MaxListedFailures));
+				await DialogDisplayHelper.ShowDialogAsync(
+					Strings.FailedToRotateImage.GetLocalizedResource(),
+					failures.Count > MaxListedFailures ? listed + Environment.NewLine + "…" : listed);
+			}
 		}
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)

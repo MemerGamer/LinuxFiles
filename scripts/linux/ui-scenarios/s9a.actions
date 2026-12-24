@@ -1,0 +1,13 @@
+mousemove 110 222 click 1
+sleep 3
+mousemove 700 244 click 1
+sleep 1
+shot 01-selected
+key ctrl+shift+p
+sleep 1.5
+type --delay 60 Rotate right
+sleep 1.5
+shot 02-command
+key Return
+sleep 4
+shot 03-rotated

@@ -1,0 +1,8 @@
+# "Rotate right" from the command palette turns the picture on the disk. $1 is the sandbox home.
+home="$1"; cd "$home/Downloads" || exit 0
+echo "--- listing"; ls -la
+size="$(od -An -tu1 -j16 -N8 "Holiday Picture.png" | tr -s ' ')"
+echo "width and height:$size"
+[[ "$size" == " 0 0 0 20 0 0 0 40" ]] || echo "FAIL: the picture was not turned"
+[[ "$(ls -A | wc -l)" == 1 ]] || echo "FAIL: something else was left in the folder"
+exit 0

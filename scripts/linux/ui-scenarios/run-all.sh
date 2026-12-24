@@ -74,6 +74,10 @@ for c in a b c d e; do
 	if [[ $# -eq 0 || " $* " == *" s6$c "* ]]; then scenario "s6$c"; fi
 done
 
+about[s9a]="rotate a picture in a folder: the file is turned"
+seed[s9a]="$dir/seed-image.sh"; drives[s9a]=""
+if [[ $# -eq 0 || " $* " == *" s9a "* ]]; then scenario s9a; fi
+
 for c in a b c d e f g h i j k l m; do
 	if [[ $# -eq 0 || " $* " == *" s2$c "* ]]; then scenario "s2$c"; fi
 done

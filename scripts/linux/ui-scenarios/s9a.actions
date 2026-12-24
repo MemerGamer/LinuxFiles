@@ -5,7 +5,9 @@ sleep 1
 shot 01-selected
 key ctrl+shift+p
 sleep 1.5
-type --delay 60 Rotate right
+type --delay 60 Rotate
+key space
+type --delay 60 right
 sleep 1.5
 shot 02-command
 key Return

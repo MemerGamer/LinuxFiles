@@ -3,6 +3,7 @@
 set -euo pipefail
 home="$1"
 mkdir -p "$home/Downloads"
+rm -f "$home/Downloads/archive.bin" "$home/Downloads/script.sh" # the default sample content
 python3 -I - "$home/Downloads/Holiday Picture.png" <<'PY'
 import struct, sys, zlib
 def chunk(kind, data):

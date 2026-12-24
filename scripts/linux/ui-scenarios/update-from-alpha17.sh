@@ -29,7 +29,7 @@ for i in 1 2 3; do echo "$i" >"$home/Downloads/file$i.txt"; done
 work_tag="c84a8131-c4de-47d9-9440-26e859d14b3d"
 own_tag="11111111-2222-4333-8444-555555555555"
 echo '{"AppThemeMode":"Dark","ShowHiddenItems":true}' >"$home/.config/files/settings/user_settings.json"
-printf '{"FileTagList":[{"Name":"Work","Color":"#D95319","Uid":"%s"},{"Name":"My own tag","Color":"#00AA88","Uid":"%s"}]}' "$work_tag" "$own_tag" >"$home/.config/files/settings/filetags.json"
+printf '{"FileTagList":[{"TagName":"Work","ColorString":"#D95319","Uid":"%s"},{"TagName":"My own tag","ColorString":"#00AA88","Uid":"%s"}]}' "$work_tag" "$own_tag" >"$home/.config/files/settings/filetags.json"
 printf '["%s","%s"]' "$home/Downloads" "$home/Pinned" >"$home/.config/files/settings/pinned_folders.json"
 printf '[{"Frn":null,"FilePath":"%s","Tags":["%s"],"XattrStale":false}]' "$home/Downloads/file1.txt" "$own_tag" >"$home/.local/share/files/filetags.json"
 printf '[{"FilePath":"%s","Preferences":{"LayoutMode":4,"IsAdaptiveLayoutOverridden":true}}]' "$home/Downloads" >"$home/.local/share/files/layoutpreferences.json"
@@ -98,7 +98,7 @@ user = read(settings / "user_settings.json")
 found = {
     "theme": user["AppThemeMode"] in ("Dark", 2),
     "hidden files": user["ShowHiddenItems"] is True,
-    "own tag": any(t["Name"] == "My own tag" and t["Uid"] == tag for t in read(settings / "filetags.json")["FileTagList"]),
+    "own tag": any(t.get("TagName") == "My own tag" and t["Uid"] == tag for t in read(settings / "filetags.json")["FileTagList"]),
     "pinned folders": read(settings / "pinned_folders.json") == [str(home / "Downloads"), str(home / "Pinned")],
     "tagged file": [(t["FilePath"], t["Tags"]) for t in read(data / "filetags.json")] == [(str(home / "Downloads/file1.txt"), [tag])],
     "layout": any(e["FilePath"] == str(home / "Downloads") and e["Preferences"]["LayoutMode"] in (4, "GridView") for e in read(data / "layoutpreferences.json")),
@@ -108,6 +108,8 @@ found = {
 print(f"    {app}:", ", ".join(k for k, ok in found.items() if ok))
 wrong = [k for k, ok in found.items() if not ok]
 if wrong:
+    for path in (settings / "user_settings.json", settings / "filetags.json", settings / "pinned_folders.json", data / "filetags.json", data / "layoutpreferences.json"):
+        print(f"    {path.name}: {path.read_text(encoding='utf-8-sig')[:600]}")
     sys.exit("wrong: " + ", ".join(wrong))
 PY
 }

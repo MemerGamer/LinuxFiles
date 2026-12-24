@@ -287,7 +287,10 @@ namespace Files.Platform.Linux.Trash
 								}
 								catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 								{
-									failures.Add(TrashOperationResult.Failure(Path.Combine(path, name), ex.Message));
+									failures.Add(TrashOperationResult.Failure(Path.Combine(path, name), ex.Message) with
+									{
+										ErrorKind = ex is MountInsideException ? FileOperationErrorKind.MountInside : null,
+									});
 								}
 							}
 						}
@@ -343,7 +346,11 @@ namespace Files.Platform.Linux.Trash
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 			{
-				return TrashOperationResult.Failure(source, ex.Message) with { TrashUnavailable = ex is TrashOnOtherFileSystemException };
+				return TrashOperationResult.Failure(source, ex.Message) with
+				{
+					TrashUnavailable = ex is TrashOnOtherFileSystemException,
+					ErrorKind = ex is MountInsideException ? FileOperationErrorKind.MountInside : null,
+				};
 			}
 		}
 
@@ -365,6 +372,11 @@ namespace Files.Platform.Linux.Trash
 				return TrashOperationResult.Failure(path, "The item is already in the trash.");
 
 			var realPath = Path.Combine(RealPath(Path.GetDirectoryName(full)!), Path.GetFileName(full));
+
+			// The drive would move into the trash with the folder, and could not be unmounted by its usual path any more
+			if (IsDirectoryEntry(full) && _options.MountResolver.GetMounts().FirstOrDefault(mount => MountInfoMountResolver.IsUnder(mount.MountPoint, realPath)) is { } inside)
+				throw new MountInsideException(inside.MountPoint);
+
 			var location = ResolveLocation(realPath, create: true, out var topDir);
 			if (location is null)
 				return TrashOperationResult.Failure(path, "No usable trash directory was found.") with { TrashUnavailable = true };

@@ -52,7 +52,7 @@ jobs:
     - name: Install platform test dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core bubblewrap ffmpeg poppler-utils dbus bindfs mtools
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core bubblewrap ffmpeg poppler-utils dbus bindfs mtools btrfs-progs
         # Ubuntu 24.04 runners block unprivileged user namespaces, which bubblewrap needs.
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
@@ -108,6 +108,7 @@ jobs:
           exit 1
         fi
 
+    # MountedDriveTests: folders with another folder mounted in them, one of them in a trash, and a Btrfs drive for subvolumes.
     # ForeignDriveTests: a FAT drive of the user, one that everyone may write to but that belongs to root, and a folder that is also mounted elsewhere.
     - name: Mount drives for the file operation tests
       run: |
@@ -120,6 +121,19 @@ jobs:
         sudo mount -o loop,umask=000 "$RUNNER_TEMP/shared.img" "$RUNNER_TEMP/shared"
         mkdir "$RUNNER_TEMP/folder" "$RUNNER_TEMP/share"
         bindfs --no-allow-other "$RUNNER_TEMP/folder" "$RUNNER_TEMP/share"
+        mounted="$RUNNER_TEMP/mounted"
+        mkdir -p "$mounted/drive"
+        for folder in deleted/sub trashed/sub data/Trash/files/folder; do
+          mkdir -p "$mounted/$folder/drive"
+          sudo mount --bind "$mounted/drive" "$mounted/$folder/drive"
+        done
+        truncate -s 200M "$RUNNER_TEMP/btrfs.img"
+        mkfs.btrfs -q "$RUNNER_TEMP/btrfs.img"
+        mkdir "$RUNNER_TEMP/btrfs"
+        sudo mount -o loop "$RUNNER_TEMP/btrfs.img" "$RUNNER_TEMP/btrfs"
+        sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/btrfs"
+        echo "FILES_TEST_MOUNTED_DIR=$mounted" >> "$GITHUB_ENV"
+        echo "FILES_TEST_BTRFS_DIR=$RUNNER_TEMP/btrfs" >> "$GITHUB_ENV"
         echo "FILES_TEST_SAME_FOLDER_DIRS=$RUNNER_TEMP/folder:$RUNNER_TEMP/share" >> "$GITHUB_ENV"
         echo "FILES_TEST_CASE_INSENSITIVE_IMAGE=$RUNNER_TEMP/own.img" >> "$GITHUB_ENV"
         echo "FILES_TEST_CASE_INSENSITIVE_DIR=$RUNNER_TEMP/own" >> "$GITHUB_ENV"

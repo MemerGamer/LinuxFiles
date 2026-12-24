@@ -255,7 +255,19 @@ namespace Files.Platform.Posix.FileOperations
 		}
 
 		private static Task<Outcome> DeleteEntryAsync(string path, FileOperationContext context, DirectoryHandle parent)
-			=> Task.FromResult(DeleteChild(parent, Path.GetFileName(path), path, context));
+		{
+			// Looked up first, so that a folder with a mounted drive in it is not left half deleted
+			string? mount = null;
+			if (FileSystemEntry.GetKindAt(parent.Descriptor, Path.GetFileName(path)) == EntryKind.Directory)
+			{
+				var canonical = FileSystemEntry.CanonicalizeEntry(path);
+				mount = context.Hooks?.MountInside is { } find ? find(canonical) : context.Mounts.FindInside(canonical);
+			}
+
+			return Task.FromResult(mount is null
+				? DeleteChild(parent, Path.GetFileName(path), path, context)
+				: Outcome.FromException(new MountInsideException(mount), mount));
+		}
 
 		/// <summary>
 		/// Deletes <paramref name="name"/> inside <paramref name="parent"/> using descriptor-relative calls with O_NOFOLLOW, so a folder replaced
@@ -276,9 +288,14 @@ namespace Files.Platform.Posix.FileOperations
 					using var directory = DirectoryHandle.TryOpen(parent.Descriptor, name, fullPath, true, out var openErrno);
 					if (directory is not null)
 					{
+						parent.ThrowIfOtherMount(directory);
 						var result = Outcome.Success(null);
 						foreach (var childName in directory.ListNames())
+						{
 							result = result.Combine(DeleteChild(directory, childName, Path.Combine(fullPath, childName), context), null);
+							if (result.ErrorKind is FileOperationErrorKind.MountInside)
+								break;
+						}
 
 						if (result.Status == FileOperationStatus.Succeeded)
 						{

@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Abstractions.FileOperations;
+
 namespace Files.Platform.Abstractions.Trash
 {
 	/// <summary>
@@ -26,6 +28,9 @@ namespace Files.Platform.Abstractions.Trash
 		/// permanently is the only way to remove it.
 		/// </summary>
 		public bool TrashUnavailable { get; init; }
+
+		/// <summary>The failure category, where the user can be told more than that it failed.</summary>
+		public FileOperationErrorKind? ErrorKind { get; init; }
 
 		/// <summary>
 		/// Creates a successful result.

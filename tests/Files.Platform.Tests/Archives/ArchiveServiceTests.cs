@@ -808,15 +808,52 @@ namespace Files.Platform.Tests.Archives
 		[TestMethod]
 		[DataRow(false)]
 		[DataRow(true)]
-		public async Task ExtractionRejectsSymlinkedDestinationAncestors(bool linkIsRoot)
+		public async Task ExtractionThroughALinkedFolderWorks(bool linkIsRoot)
+		{
+			// Such as ~/Downloads on another drive
+			var other = Path.Combine(root, "other-drive");
+			Directory.CreateDirectory(other);
+			var link = Path.Combine(Out, "link");
+			Directory.CreateSymbolicLink(link, other);
+			var destination = linkIsRoot ? link : Path.Combine(link, "nested");
+
+			var result = await service.ExtractAsync(await ArchiveWithAText("incoming"), destination);
+
+			Assert.IsTrue(result.Succeeded, result.Error);
+			Assert.AreEqual(destination, result.Output, "The folder keeps the path the user knows it by");
+			Assert.AreEqual("incoming", File.ReadAllText(Path.Combine(linkIsRoot ? other : Path.Combine(other, "nested"), "dir", "a.txt")));
+			Assert.AreEqual(other, new DirectoryInfo(link).LinkTarget);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task DestinationReplacedByALinkMeanwhileIsRejected(bool parentIsReplaced)
 		{
 			var outside = Path.Combine(root, "outside");
-			Directory.CreateDirectory(outside);
-			var link = Path.Combine(Out, "link");
-			Directory.CreateSymbolicLink(link, outside);
-			var result = await service.ExtractAsync(await ArchiveWithAText("incoming"), linkIsRoot ? link : Path.Combine(link, "nested"));
+			Directory.CreateDirectory(Path.Combine(outside, "nested"));
+			var parent = Path.Combine(Out, "parent");
+			var destination = Path.Combine(parent, "nested");
+			Directory.CreateDirectory(destination);
+			var swapped = false;
+			var extracting = new PosixArchiveService
+			{
+				PublicationCheckpoint = phase =>
+				{
+					if (swapped)
+						return;
+					swapped = true;
+					var replaced = parentIsReplaced ? parent : destination;
+					Directory.Move(replaced, Path.Combine(root, "moved"));
+					Directory.CreateSymbolicLink(replaced, parentIsReplaced ? outside : Path.Combine(outside, "nested"));
+				},
+			};
+
+			var result = await extracting.ExtractAsync(await ArchiveWithAText("incoming"), destination);
+
+			Assert.IsTrue(swapped);
 			Assert.IsFalse(result.Succeeded);
-			Assert.AreEqual(0, Directory.GetFileSystemEntries(outside).Length);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Path.Combine(outside, "nested")));
 		}
 
 		[TestMethod]

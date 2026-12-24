@@ -14,6 +14,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate a rename failure, or null to invoke libc. Names are fd-relative.</summary>
 		public Func<string, string, bool, int?>? RenameError { get; init; }
 
+		/// <summary>Overrides the search for a drive mounted in a folder that is to be deleted; null means there is none.</summary>
+		public Func<string, string?>? MountInside { get; init; }
+
 		internal ConcurrentDictionary<ulong, long> UnsupportedRenameMounts { get; } = new();
 
 		/// <summary>Overrides the mount identity used by the rename compatibility cache; null disables caching.</summary>

@@ -86,6 +86,9 @@ namespace Files.App.Utils.Storage
 				case FileOperationErrorKind.AccessDenied:
 					await DialogDisplayHelper.ShowDialogAsync(Strings.AccessDenied.GetLocalizedResource(), Strings.AccessDeniedCreateDialogText.GetLocalizedResource());
 					break;
+				case FileOperationErrorKind.MountInside:
+					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogMountInside.GetLocalizedResource());
+					break;
 				case FileOperationErrorKind.InvalidName:
 				case FileOperationErrorKind.NameTooLong:
 					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogNameNotAllowed.GetLocalizedResource());
@@ -460,9 +463,14 @@ namespace Files.App.Utils.Storage
 					{
 						App.Logger.LogWarning("Trash failed: {Message}", result.ErrorMessage);
 						if (result.TrashUnavailable)
+						{
 							refusedByTrash.Add(result.Source);
+						}
 						else
+						{
 							failed = true;
+							failureKind ??= result.ErrorKind;
+						}
 					}
 				}
 			}
@@ -493,7 +501,10 @@ namespace Files.App.Utils.Storage
 						succeeded.Add((src, null));
 					}
 					else if (!result.Succeeded)
+					{
 						failed = true;
+						failureKind ??= result.ErrorKind;
+					}
 				}
 			}
 

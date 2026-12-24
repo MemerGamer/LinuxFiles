@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using Files.Platform.Abstractions.FileOperations;
+using Files.Platform.Posix.Native;
 
 namespace Files.Platform.Posix.FileOperations
 {
@@ -77,6 +78,8 @@ namespace Files.Platform.Posix.FileOperations
 		{
 			switch (exception)
 			{
+				case MountInsideException:
+					return FileOperationErrorKind.MountInside;
 				case UnauthorizedAccessException:
 					return FileOperationErrorKind.AccessDenied;
 				case FileNotFoundException:

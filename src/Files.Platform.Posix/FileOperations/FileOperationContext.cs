@@ -33,6 +33,11 @@ namespace Files.Platform.Posix.FileOperations
 
 		public CancellationToken CancellationToken { get; }
 
+		/// <summary>The mounts when the operation first needed them.</summary>
+		public MountTable Mounts => _mounts ??= MountTable.Load();
+
+		private MountTable? _mounts;
+
 		public bool FollowSymlinks => _options.FollowSymlinks;
 
 		public bool UserCancelled { get; private set; }

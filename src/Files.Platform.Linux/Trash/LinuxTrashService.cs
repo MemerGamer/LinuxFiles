@@ -387,6 +387,10 @@ namespace Files.Platform.Linux.Trash
 			if (location is null)
 				return TrashOperationResult.Failure(path, "No usable trash directory was found.") with { TrashUnavailable = true };
 
+			// The system would call this an invalid name
+			if (MountInfoMountResolver.IsUnder(RealPath(location.Root), realPath))
+				return TrashOperationResult.Failure(path, "The trash is inside this folder.") with { ErrorKind = FileOperationErrorKind.InvalidDestination };
+
 			var storedPath = topDir is null ? full : Path.GetRelativePath(topDir, realPath);
 			var isDirectory = IsDirectoryEntry(full);
 			var size = isDirectory ? ComputeDirectorySize(full) : GetFileLength(full);

@@ -2397,7 +2397,7 @@
     <value>The drive is read-only, so nothing on it can be changed. It may be write-protected, or the system may have locked it after an error.</value>
   </data>
   <data name="ErrorDialogLinksNotSupported" xml:space="preserve">
-    <value>Links to other files or folders cannot be stored on this drive or network location, so they were left out. Copy the files that they point to instead.</value>
+    <value>Links to other files or folders cannot be stored on this drive or network location. Copy the files that they point to instead.</value>
   </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>

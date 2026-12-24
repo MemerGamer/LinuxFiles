@@ -102,6 +102,20 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task Trash_FolderThatHoldsTheTrash_IsRefusedWithoutAWrongReason()
+		{
+			var folder = Path.Combine(_home, ".local");
+			WriteFile(folder, "a.txt");
+
+			var result = Single(await _service.TrashAsync([folder]));
+
+			// The system calls it an invalid name (EINVAL)
+			Assert.AreEqual(FileOperationErrorKind.InvalidDestination, result.ErrorKind, result.ErrorMessage);
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "a.txt")));
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Path.Combine(HomeTrash, "info")));
+		}
+
+		[TestMethod]
 		public async Task Trash_File_MovesToHomeTrashAndWritesTrashInfo()
 		{
 			var file = WriteFile(Path.Combine(_home, "docs"), "a.txt");

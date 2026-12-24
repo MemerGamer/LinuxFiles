@@ -192,7 +192,7 @@ namespace Files.App.ViewModels.Settings
 
 		public Task SupportUs()
 		{
-			return Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.ActiveSupportUsUrl)).AsTask();
+			return Launcher.LaunchUriAsync(new Uri(Constants.ExternalUrl.SupportUsUrl)).AsTask();
 		}
 
 		public string GetAppVersion()

@@ -62,11 +62,12 @@
 			Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
 			BackgroundSizing="OuterBorderEdge"
 			BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-			BorderThickness="0,1,0,0">
+			BorderThickness="0,1,0,0"
+			Visibility="{x:Bind ViewModel.IsSupportUsVisible, Mode=OneTime}">
 			<HyperlinkButton
 				HorizontalAlignment="Left"
 				Content="{helpers:ResourceString Key=SponsorUsOnGitHub}"
-				NavigateUri="{x:Bind ViewModel.SupportUsUrl, Mode=OneTime}" />
+				NavigateUri="{x:Bind ViewModel.SupportUsUri, Mode=OneTime}" />
 		</Border>
 	</Grid>
 

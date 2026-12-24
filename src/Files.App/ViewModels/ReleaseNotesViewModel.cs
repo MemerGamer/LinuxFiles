@@ -11,8 +11,11 @@ namespace Files.App.ViewModels
 		public string BlogPostUrl =>
 			Constants.ExternalUrl.ReleaseNotesUrl;
 
-		public string SupportUsUrl =>
-			Constants.ExternalUrl.SupportUsUrl;
+		public bool IsSupportUsVisible =>
+			Constants.ExternalUrl.IsSupportUsAvailable;
+
+		public Uri? SupportUsUri =>
+			IsSupportUsVisible ? new Uri(Constants.ExternalUrl.SupportUsUrl) : null;
 
 		public ReleaseNotesViewModel()
 		{

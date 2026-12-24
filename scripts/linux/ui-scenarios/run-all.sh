@@ -93,7 +93,7 @@ done
 # Closing the app while files are copied, and emptying the trash
 about+=(
 	[s7a]="close the last tab during a copy and keep working: the copy is completed"
-	[s7b]="close the window during a copy and stop it: the app ends and nothing is left behind"
+	[s7b]="close the window during a copy and stop it: the incomplete folder is named, the app ends and no part of a file is left behind"
 	[s7c]="the session ends during a copy: the app ends and nothing is left behind"
 	[s8a]="empty the trash with an item that cannot be deleted: the others go, a message names it"
 )

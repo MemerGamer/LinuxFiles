@@ -4,12 +4,12 @@ The commands to publish the rename, in order. The rename pull request is [#344](
 
 **Never create a new repository called `MemerGamer/LinuxFiles`.** GitHub sends the old address to the new one only as long as nothing else has that name. Installed LinuxFiles versions load their release notes from the old address, and the AUR recipe and the Nix flake of alpha17 download from it.
 
-The release is more than the new name. The most important news for users is that it fixes several ways to lose or damage files (#347, #348 and #349), in alpha17 and earlier versions. That comes first in the notes, and the announcements below say it too.
+The release is more than the new name. The most important news for users is that it fixes several ways to lose or damage files (#347 to #357), in alpha17 and earlier versions. That comes first in the notes, and the announcements below say it too.
 
 ## 0. Before
 
 - [ ] #344 is green and reviewed.
-- [ ] Nothing was merged to `main` after #350. Otherwise merge `main` into #344, wait for CI, and add what users notice to `CHANGELOG.md` and to `docs/linux-port/release-notes/0.1.0-alpha18.md`.
+- [ ] Nothing was merged to `main` after #357. Otherwise merge `main` into #344, wait for CI, and add what users notice to `CHANGELOG.md` and to `docs/linux-port/release-notes/0.1.0-alpha18.md`.
 - [ ] Try the packages of the pull request by hand (artifacts of its "Nightly" and "Package Linux" runs): start with real LinuxFiles settings, check settings, tags, a saved FTP password, and that folders still open in the app. Then copy, move, extract with "Replace", delete and restore a few files you do not need.
 - [ ] Set the release date. It is in one place only: `date="..."` of the first `<release>` in `packaging/linux/io.github.memergamer.Creel.metainfo.xml` (software centers show it). The changelog has no date for this release.
 

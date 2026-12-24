@@ -63,7 +63,7 @@ scenario() { # name
 about+=(
 	[s6a]="open a folder in Columns, then switch to Details: every item must be listed"
 	[s6b]="open a subfolder in a second column: each folder is read only once"
-	[s6c]="make the window smaller and back in Grid: the list must look the same"
+	[s6c]="make the window smaller and back in Grid: the list keeps its place, its look and the focused file"
 )
 seed+=([s6a]="$dir/seed-columns.sh" [s6b]="$dir/seed-columns.sh" [s6c]="$dir/seed-grid.sh")
 drives+=([s6a]="" [s6b]="" [s6c]="")

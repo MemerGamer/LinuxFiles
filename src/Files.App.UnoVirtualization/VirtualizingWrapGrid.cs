@@ -4,6 +4,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 
 namespace Files.App.UnoVirtualization
@@ -225,12 +226,24 @@ namespace Files.App.UnoVirtualization
 				if (GetFirstMaterializedLine() is null || ScrollViewer is null || _cellExtent <= 0)
 					return -1;
 
-				var count = ItemsControl?.NumberOfItems ?? 0;
+				var lastItem = Math.Max(0, (ItemsControl?.NumberOfItems ?? 0) - 1);
+
+				// Taken from the offset again at every step of a resize, the anchor would move up by the items cut off at the start of its row
+				if (_anchor is { } anchor && (_pendingOffset is not null || Math.Abs(ScrollOffset - anchor.Offset) < 1))
+					return Math.Min(anchor.Item, lastItem);
+
 				var row = (int)(ScrollOffset / _cellExtent);
-				return Math.Clamp(row * _itemsPerRow, 0, Math.Max(0, count - 1));
+				return Math.Clamp(row * _itemsPerRow, 0, lastItem);
 			}
 
 			private double? _pendingOffset;
+
+			// The item kept at the top by the last resize and the offset that shows it there; valid until the list is scrolled
+			private (int Item, double Offset)? _anchor;
+
+			// The item that had the focus before its container was taken away by a resize
+			private (int Item, FocusState State)? _lostFocus;
+			private bool _restoreFocusPending;
 
 			/// <summary>
 			/// Rebuilds the realized lines around the current scroll offset (a plain refresh would realize items from the start up to the
@@ -239,6 +252,8 @@ namespace Files.App.UnoVirtualization
 			private void Reanchor(int anchorItem)
 			{
 				_pendingOffset = anchorItem / _itemsPerRow * _cellExtent;
+				_anchor = (anchorItem, _pendingOffset.Value);
+				RememberFocus();
 
 				var count = ItemsControl?.NumberOfItems ?? 0;
 				var currentRow = Math.Min((int)(ScrollOffset / _cellExtent), Math.Max(0, (count - 1) / _itemsPerRow));
@@ -285,7 +300,51 @@ namespace Files.App.UnoVirtualization
 
 				_pendingOffset = null;
 				var clamped = Math.Clamp(target, 0, Math.Max(0, extent - viewport));
+				if (Math.Abs(clamped - target) >= 1)
+					_anchor = null;
+
 				scroller.ChangeView(vertical ? null : clamped, vertical ? clamped : null, null, disableAnimation: true);
+				OwnerPanel.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RestoreFocus);
+			}
+
+			private object? GetFocusedElement() => OwnerPanel.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+
+			private void RememberFocus()
+			{
+				var focused = GetFocusedElement();
+				if (focused is Control container && container.Parent == OwnerPanel)
+					_lostFocus = (ItemsControl!.IndexFromContainer(container), container.FocusState is FocusState.Unfocused ? FocusState.Programmatic : container.FocusState);
+				else if (!_restoreFocusPending && focused != ItemsControl)
+					_lostFocus = null;
+
+				_restoreFocusPending = true;
+			}
+
+			/// <summary>
+			/// Gives the focus back to the item that had it before the resize. Its container can be recycled while the lines are rebuilt, and
+			/// the focus would then go to a button outside the list.
+			/// </summary>
+			private void RestoreFocus()
+			{
+				// Another resize step is on its way
+				if (_pendingOffset is not null)
+					return;
+
+				_restoreFocusPending = false;
+				if (_lostFocus is not { } lost)
+					return;
+
+				if (ItemsControl?.ContainerFromIndex(lost.Item) is Control container)
+				{
+					_lostFocus = null;
+					if (container != GetFocusedElement())
+						container.Focus(lost.State);
+				}
+				else
+				{
+					// The item is out of view in the smaller window: the list holds the focus until a later step shows the item again
+					ItemsControl?.Focus(FocusState.Programmatic);
+				}
 			}
 
 			/// <summary>

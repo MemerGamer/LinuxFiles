@@ -187,10 +187,19 @@ namespace Files.Platform.Posix.FileOperations
 					: DirectoryHandle.OpenChild(staging.Descriptor, ".", destination);
 
 				var result = Outcome.Success(destination);
-				foreach (var name in handle.ListNames())
+				try
 				{
-					var childOutcome = await CopyEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), context, verifySource, destinationHandle, context.FollowSymlinks ? null : handle).ConfigureAwait(false);
-					result = result.Combine(childOutcome, destination);
+					foreach (var name in handle.ListNames())
+					{
+						var childOutcome = await CopyEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), context, verifySource, destinationHandle, context.FollowSymlinks ? null : handle).ConfigureAwait(false);
+						result = result.Combine(childOutcome, destination);
+					}
+				}
+				catch (OperationCanceledException)
+				{
+					// The outermost folder is the last one to get here
+					context.IncompleteFolder = destination;
+					throw;
 				}
 
 				if (created || staging is not null)

@@ -19,12 +19,18 @@ namespace Files.Platform.Tests.StatusCenter
 		private readonly PendingOperations _operations = new();
 		private readonly List<(CloseQuestion Question, TaskCompletionSource<bool> Answer)> _asked = [];
 		private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly List<IReadOnlyList<string>> _told = [];
+		private readonly TaskCompletionSource _read = new();
 		private readonly ManualTime _time = new();
 		private readonly CloseGuard _guard;
 		private int _closeCount;
 
 		public CloseGuardTests()
-			=> _guard = new CloseGuard(_operations, AskAsync, Patience, _time);
+			=> _guard = new CloseGuard(_operations, AskAsync, Patience, _time, folders =>
+			{
+				_told.Add(folders);
+				return _read.Task;
+			});
 
 		private sealed class ManualTime : TimeProvider
 		{
@@ -102,6 +108,31 @@ namespace Files.Platform.Tests.StatusCenter
 			await _closed.Task.WaitAsync(Timeout);
 			Assert.AreEqual(1, _closeCount);
 			Assert.HasCount(1, _asked);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Stop_NamesIncompleteFoldersBeforeClosing(bool closesAgain)
+		{
+			var copy = _operations.Begin();
+			Close();
+			_asked[0].Answer.SetResult(true);
+			_operations.AddIncompleteFolders(["/usb/album"]);
+			copy.Dispose();
+
+			for (var i = 0; i < 100 && _told.Count == 0; i++)
+				await Task.Delay(20);
+			Assert.HasCount(1, _told);
+			Assert.AreEqual("/usb/album", _told[0][0]);
+			Assert.AreEqual(0, _closeCount, "The message was not read yet");
+
+			if (closesAgain)
+				Close();
+			_read.SetResult();
+			await _closed.Task.WaitAsync(Timeout);
+			await Task.Delay(50);
+			Assert.AreEqual(1, _closeCount);
 		}
 
 		[TestMethod]

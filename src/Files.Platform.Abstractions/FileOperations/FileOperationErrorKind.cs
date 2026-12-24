@@ -43,5 +43,11 @@ namespace Files.Platform.Abstractions.FileOperations
 
 		/// <summary>FIFOs, sockets and device files are never copied.</summary>
 		UnsupportedFileType,
+
+		/// <summary>The file system of the destination cannot hold a file of this size, such as 4 GB on FAT32.</summary>
+		FileTooLarge,
+
+		/// <summary>The drive or server is gone, does not answer or reports errors.</summary>
+		DriveUnavailable,
 	}
 }

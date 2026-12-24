@@ -16,6 +16,7 @@ namespace Files.App.Utils.StatusCenter
 	{
 		private readonly Lock gate = new();
 		private readonly HashSet<PendingOperation> operations = [];
+		private readonly List<string> incompleteFolders = [];
 		private TaskCompletionSource? finished;
 
 		/// <summary>Whether any operation is running.</summary>
@@ -62,6 +63,24 @@ namespace Files.App.Utils.StatusCenter
 
 			foreach (var operation in running)
 				operation.Cancel();
+		}
+
+		/// <summary>Remembers folders that an operation left incomplete because the app is closing, to name them when all have stopped.</summary>
+		public void AddIncompleteFolders(IEnumerable<string> folders)
+		{
+			lock (gate)
+				incompleteFolders.AddRange(folders);
+		}
+
+		/// <summary>Returns the folders of <see cref="AddIncompleteFolders"/> and forgets them.</summary>
+		public IReadOnlyList<string> TakeIncompleteFolders()
+		{
+			lock (gate)
+			{
+				var folders = incompleteFolders.ToArray();
+				incompleteFolders.Clear();
+				return folders;
+			}
 		}
 
 		/// <summary>The app stays open: operations that start from now on run again.</summary>

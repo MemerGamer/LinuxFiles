@@ -72,6 +72,7 @@ namespace Files.Platform.Posix.FileOperations
 		private const int EROFS = 30;
 		private const int ENAMETOOLONG = 36;
 		private const int EDQUOT = 122;
+		private const int EFBIG = 27;
 
 		public static FileOperationErrorKind Classify(Exception exception)
 		{
@@ -82,6 +83,9 @@ namespace Files.Platform.Posix.FileOperations
 				case FileNotFoundException:
 				case DirectoryNotFoundException:
 					return FileOperationErrorKind.NotFound;
+				case ArgumentOutOfRangeException:
+					// What .NET makes of EFBIG when a stream is written or resized
+					return FileOperationErrorKind.FileTooLarge;
 				case PathTooLongException:
 					return FileOperationErrorKind.NameTooLong;
 				case IOException io:
@@ -96,11 +100,18 @@ namespace Files.Platform.Posix.FileOperations
 						EBUSY or ETXTBSY => FileOperationErrorKind.InUse,
 						ENOENT => FileOperationErrorKind.NotFound,
 						EEXIST => FileOperationErrorKind.AlreadyExists,
-						_ => FileOperationErrorKind.Unknown,
+						EFBIG => FileOperationErrorKind.FileTooLarge,
+						_ => IsDriveUnavailable(io.HResult) ? FileOperationErrorKind.DriveUnavailable : FileOperationErrorKind.Unknown,
 					};
 				default:
 					return FileOperationErrorKind.Unknown;
 			}
 		}
+
+		// EIO, ENXIO and ENODEV; the network errors have other numbers on macOS
+		private static bool IsDriveUnavailable(int errno)
+			=> errno is 5 or 6 or 19 || (OperatingSystem.IsMacOS()
+				? errno is 53 or 54 or 57 or 60 or 64 or 65 or 70 // ECONNABORTED, ECONNRESET, ENOTCONN, ETIMEDOUT, EHOSTDOWN, EHOSTUNREACH, ESTALE
+				: errno is 103 or 104 or 107 or 108 or 110 or 112 or 113 or 116 or 121); // The same, ESHUTDOWN and EREMOTEIO
 	}
 }

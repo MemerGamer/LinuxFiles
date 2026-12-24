@@ -84,7 +84,7 @@ namespace Files.App
 				}
 
 				var pendingOperations = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations;
-				CloseGuard = new CloseGuard(pendingOperations, DynamicDialogFactory.ShowFor_CloseQuestion, OperationCleanupTime);
+				CloseGuard = new CloseGuard(pendingOperations, DynamicDialogFactory.ShowFor_CloseQuestion, OperationCleanupTime, tellIncomplete: DynamicDialogFactory.ShowFor_IncompleteFoldersOnClose);
 				foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT })
 					_terminationSignals.Add(PosixSignalRegistration.Create(signal, context => OnTerminationSignal(context, pendingOperations)));
 

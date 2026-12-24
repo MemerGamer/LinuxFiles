@@ -272,13 +272,14 @@ namespace Files.Platform.Posix.FileOperations
 					}
 
 					Outcome outcome;
+					context.IncompleteFolder = null;
 					try
 					{
 						outcome = preparationFailures[i] ?? await operation(original, path, context, sourceParents[i]!, destinationParent).ConfigureAwait(false);
 					}
 					catch (OperationCanceledException)
 					{
-						outcome = new Outcome(FileOperationStatus.Cancelled);
+						outcome = new Outcome(FileOperationStatus.Cancelled, context.IncompleteFolder);
 					}
 					catch (Exception ex) when (ex is not OutOfMemoryException)
 					{

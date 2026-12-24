@@ -466,6 +466,50 @@ namespace Files.Platform.Tests.FileOperations
 		}
 
 		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task CancelledInsideAFolder_NamesTheIncompleteFolder(bool move, bool merge)
+		{
+			var file = Write(Path.Combine(Src, "first"));
+			var folder = Path.Combine(Src, "album");
+			for (var i = 0; i < 4; i++)
+				Write(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "sub" + i)).FullName, "photo"));
+			var untouched = Directory.CreateDirectory(Path.Combine(Src, "later")).FullName;
+			if (merge)
+				Write(Path.Combine(Directory.CreateDirectory(Path.Combine(Dst, "album")).FullName, "old"));
+
+			using var cts = new CancellationTokenSource();
+			var options = new FileOperationOptions
+			{
+				ConflictResolver = merge ? Resolver(ConflictAction.Overwrite) : null,
+				Progress = new SyncProgress(p =>
+				{
+					if (p.ItemsProcessed >= 3)
+						cts.Cancel();
+				}),
+			};
+			var service = new PosixFileOperationsService((_, _) => false);
+
+			var results = move
+				? await service.MoveAsync([file, folder, untouched], Dst, options, cts.Token)
+				: await service.CopyAsync([file, folder, untouched], Dst, options, cts.Token);
+
+			Assert.AreEqual(FileOperationStatus.Succeeded, results[0].Status);
+			Assert.AreEqual(FileOperationStatus.Cancelled, results[1].Status);
+			Assert.AreEqual(Path.Combine(Dst, "album"), results[1].ResultPath);
+			Assert.IsTrue(Directory.Exists(results[1].ResultPath));
+			Assert.AreEqual(FileOperationStatus.Cancelled, results[2].Status);
+			Assert.IsNull(results[2].ResultPath, "Nothing of it was copied");
+			Assert.AreEqual(merge, File.Exists(Path.Combine(Dst, "album", "old")));
+
+			// Every file is complete in at least one of the two places
+			for (var i = 0; i < 4; i++)
+				Assert.IsTrue(File.Exists(Path.Combine(folder, "sub" + i, "photo")) || File.Exists(Path.Combine(Dst, "album", "sub" + i, "photo")));
+		}
+
+		[TestMethod]
 		public async Task Copy_CancelledBeforeStart_ReportsCancelledForEverything()
 		{
 			var a = Write(Path.Combine(Src, "a"));

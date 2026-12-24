@@ -34,9 +34,7 @@ namespace Files.App.ViewModels
 		private readonly List<Files.Platform.Abstractions.Watching.IFolderWatcher> _desktopRepositoryWatchers = [];
 		private Action? _desktopTrashUnsubscribe;
 		private CancellationTokenSource? _desktopGitDebounce;
-		private readonly FolderChangeBatch _desktopChangeBatch = new();
-		private CancellationTokenSource? _desktopChangeCts;
-		private int _desktopChangePending;
+		private FolderChangeQueue? _desktopChanges;
 
 		// Max per-item changes the incremental display update accepts before falling back to a Reset republish
 		private const int MaxIncrementalChanges = 64;
@@ -909,35 +907,35 @@ namespace Files.App.ViewModels
 
 				var folder = path.Length > 1 ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
 
+				var changes = new FolderChangeQueue(
+					TimeSpan.FromMilliseconds(150),
+					(snapshot, token) => ApplyDesktopChangesAsync(folder, snapshot, token),
+					ex =>
+					{
+						App.Logger.LogWarning(ex, "Could not apply the changes of {Path}", folder);
+						_ = dispatcherQueue.EnqueueOrInvokeAsync(() => RefreshItems(null));
+					});
+				_desktopChanges = changes;
+
 				void OnPath(object? s, FolderChangeEventArgs e)
 				{
 					if (string.Equals(e.FullPath, folder, StringComparison.Ordinal))
-						_desktopChangeBatch.RequestFullRefresh();
+						changes.RequestFullRefresh();
 					else
-						_desktopChangeBatch.Add(e.FullPath);
-
-					ScheduleDesktopChanges(folder);
+						changes.Add(e.FullPath);
 				}
 
 				watcherInstance.Created += OnPath;
 				watcherInstance.Deleted += OnPath;
 				watcherInstance.Changed += OnPath;
-				watcherInstance.Renamed += (_, e) =>
-				{
-					_desktopChangeBatch.AddRename(e.OldFullPath, e.FullPath);
-					ScheduleDesktopChanges(folder);
-				};
-				watcherInstance.RescanRequired += (_, _) =>
-				{
-					_desktopChangeBatch.RequestFullRefresh();
-					ScheduleDesktopChanges(folder);
-				};
+				watcherInstance.Renamed += (_, e) => changes.AddRename(e.OldFullPath, e.FullPath);
+				watcherInstance.RescanRequired += (_, _) => changes.RequestFullRefresh();
 				watcherInstance.Start();
 
 				_desktopWatcher = watcherInstance;
 
-				// The watcher arms after the enumeration, so items added in between raise no notification
-				_ = Task.Run(() => QueueItemsAddedWhileLoading(folder));
+				// The watcher arms after the enumeration, so changes made in between raise no notification
+				_ = Task.Run(() => QueueChangesMadeWhileLoading(folder, changes));
 			}
 			catch (Exception ex)
 			{
@@ -945,34 +943,24 @@ namespace Files.App.ViewModels
 			}
 		}
 
-		// Items added between the enumeration and the watcher arm are listed through the same reconciled change batch as live events,
-		// so paths the freshly armed watcher also reports converge instead of doubling
-		private void QueueItemsAddedWhileLoading(string path)
+		// Items added, removed or renamed between the enumeration and the watcher arm are listed through the same reconciled change
+		// queue as live events, so paths the freshly armed watcher also reports converge instead of doubling
+		private void QueueChangesMadeWhileLoading(string folder, FolderChangeQueue changes)
 		{
 			// A slow share shouldn't be listed a second time
-			if (DriveHelpers.IsNetworkPath(path))
+			if (DriveHelpers.IsNetworkPath(folder))
 				return;
 
 			SafetyExtensions.IgnoreExceptions(() =>
 			{
-				var loadedPaths = filesAndFolders.ToList().Select(x => x.GetRequiredPath()).ToHashSet(StringComparer.Ordinal);
 				var folders = Ioc.Default.GetRequiredService<IUserSettingsService>().FoldersSettingsService;
 				var includeHidden = folders.ShowHiddenItems || folders.ShowDotFiles;
 
-				var addedPaths = new DirectoryInfo(path)
-					.EnumerateFileSystemInfos()
-					.Where(x => includeHidden || !x.Name.StartsWith('.'))
-					.Select(x => Path.Combine(path, x.Name))
-					.Where(x => !loadedPaths.Contains(x))
-					.ToList();
-
-				if (addedPaths.Count == 0 || isDisposed)
-					return;
-
-				foreach (var addedPath in addedPaths)
-					_desktopChangeBatch.Add(addedPath);
-
-				ScheduleDesktopChanges(path);
+				changes.AddRange(FolderListingDiff.GetChangedPaths(
+					folder,
+					filesAndFolders.ToList().Select(x => x.GetRequiredPath()),
+					x => (includeHidden || !x.Name.StartsWith('.')) &&
+						!Files.App.Utils.FileChooser.PickerSession.IsHiddenByFilter(x is DirectoryInfo, x.Name)));
 			}, App.Logger);
 		}
 
@@ -990,34 +978,6 @@ namespace Files.App.ViewModels
 			catch (OperationCanceledException)
 			{
 			}
-		}
-
-		// The first event of a burst opens a short window; everything arriving inside it is applied together
-		private void ScheduleDesktopChanges(string folder)
-		{
-			if (Interlocked.Exchange(ref _desktopChangePending, 1) == 1)
-				return;
-
-			var cts = new CancellationTokenSource();
-			Interlocked.Exchange(ref _desktopChangeCts, cts)?.Cancel();
-
-			_ = Task.Run(async () =>
-			{
-				try
-				{
-					await Task.Delay(150, cts.Token);
-					Interlocked.Exchange(ref _desktopChangePending, 0);
-					await ApplyDesktopChangesAsync(folder, cts.Token);
-				}
-				catch (OperationCanceledException)
-				{
-				}
-				catch (Exception ex)
-				{
-					App.Logger.LogWarning(ex, "Could not apply the changes of {Path}", folder);
-					await dispatcherQueue.EnqueueOrInvokeAsync(() => RefreshItems(null));
-				}
-			});
 		}
 
 		/// <summary>
@@ -1061,9 +1021,8 @@ namespace Files.App.ViewModels
 		/// Applies a burst of watcher events as add, remove, rename and update operations on the existing items. Falls back to a
 		/// full reload when events were lost or the burst was too large.
 		/// </summary>
-		private async Task ApplyDesktopChangesAsync(string folder, CancellationToken cancellationToken)
+		private async Task ApplyDesktopChangesAsync(string folder, FolderChangeSnapshot snapshot, CancellationToken cancellationToken)
 		{
-			var snapshot = _desktopChangeBatch.Drain();
 			if (cancellationToken.IsCancellationRequested || isDisposed)
 				return;
 
@@ -1085,15 +1044,6 @@ namespace Files.App.ViewModels
 					entries[path] = entry;
 			}
 
-			var items = filesAndFolders.ToList().Where(i => i.ItemPath is not null).GroupBy(i => i.ItemPath!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-			var ops = FolderChangeReconciler.Plan(
-				new FolderChangeSnapshot(false, paths, snapshot.Renames.Where(r => paths.Contains(r.Key) && paths.Contains(r.Value)).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal)),
-				items.ContainsKey,
-				entries.ContainsKey);
-
-			if (ops.Count == 0)
-				return;
-
 			var iconCache = Ioc.Default.GetRequiredService<IIconCacheService>();
 			var iconSize = GetPreloadIconSize();
 			var added = new List<ListedItem>();
@@ -1110,6 +1060,13 @@ namespace Files.App.ViewModels
 
 			try
 			{
+				// The listing is compared inside the semaphore, so no other change to it can come between the comparison and the result
+				var items = filesAndFolders.ToList().Where(i => i.ItemPath is not null).GroupBy(i => i.ItemPath!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+				var ops = FolderChangeReconciler.Plan(
+					new FolderChangeSnapshot(false, paths, snapshot.Renames.Where(r => paths.Contains(r.Key) && paths.Contains(r.Value)).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal)),
+					items.ContainsKey,
+					entries.ContainsKey);
+
 				foreach (var op in ops)
 				{
 					if (cancellationToken.IsCancellationRequested)
@@ -1184,8 +1141,16 @@ namespace Files.App.ViewModels
 					}
 				}
 
+				// The folder was left meanwhile: its items must not reach the next listing
+				if (cancellationToken.IsCancellationRequested)
+					return;
+
 				if (added.Count > 0)
 					filesAndFolders.AddRange(added);
+
+				// Sorting replaces the item list, so it must not overlap loading another folder
+				if (added.Count > 0 || removedAny)
+					await OrderFilesAndFoldersAsync();
 			}
 			finally
 			{
@@ -1194,7 +1159,6 @@ namespace Files.App.ViewModels
 
 			if (added.Count > 0 || removedAny)
 			{
-				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
 
 				if (added.Count == 1)
@@ -1339,9 +1303,7 @@ namespace Files.App.ViewModels
 			DisposeDesktopRepositoryWatchers();
 			Interlocked.Exchange(ref _desktopGitDebounce, null)?.Cancel();
 			_desktopRefreshDebounce?.Cancel();
-			Interlocked.Exchange(ref _desktopChangeCts, null)?.Cancel();
-			Interlocked.Exchange(ref _desktopChangePending, 0);
-			_desktopChangeBatch.Drain();
+			Interlocked.Exchange(ref _desktopChanges, null)?.Dispose();
 			_desktopWatcher?.Dispose();
 			_desktopWatcher = null;
 			Interlocked.Exchange(ref _desktopTrashUnsubscribe, null)?.Invoke();

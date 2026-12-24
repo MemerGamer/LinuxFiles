@@ -45,7 +45,7 @@ namespace Files.App.Services.Desktop
 
 		public bool IsUnderTrashBin(string? path) => _trash.IsUnderTrash(path);
 
-		public Task<bool> CanGoTrashBin(string? path) => Task.FromResult(_trash.IsSupported(path));
+		public Task<bool> CanGoTrashBin(string? path) => Task.Run(() => _trash.IsSupported(path));
 
 		public async Task<IReadOnlyList<string>> EmptyTrashBinAsync(CancellationToken cancellationToken)
 		{

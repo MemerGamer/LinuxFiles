@@ -284,7 +284,7 @@ namespace Files.App.Utils.Storage
 					return inTrash;
 				}
 
-				var leaving = entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList();
+				var leaving = await Task.Run(() => entries.Where(e => IsInTrash(e.Src.Path) && !IsInTrash(e.Dest)).ToList());
 				if (leaving.Count > 0)
 				{
 					var trashed = (await _trash.ListAsync()).ToDictionary(i => i.TrashedPath, StringComparer.Ordinal);
@@ -436,8 +436,8 @@ namespace Files.App.Utils.Storage
 
 			var distinct = source.Where(s => !string.IsNullOrWhiteSpace(s.Path)).DistinctBy(s => s.Path).ToList();
 			var paths = distinct.Select(s => s.Path).ToList();
-			permanently |= DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash);
-			var trashedPaths = permanently ? paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal) : [];
+			permanently |= await Task.Run(() => DeleteConfirmation.IsInTrash(paths, _trash.IsUnderTrash));
+			var trashedPaths = permanently ? await Task.Run(() => paths.Where(_trash.IsUnderTrash).ToHashSet(StringComparer.Ordinal)) : [];
 			paths.RemoveAll(trashedPaths.Contains);
 
 			var succeeded = new List<(IStorageItemWithPath Src, string? ResultPath)>();

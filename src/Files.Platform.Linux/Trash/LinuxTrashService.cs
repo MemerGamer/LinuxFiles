@@ -7,6 +7,7 @@
 using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Posix.FileOperations;
+using Files.Platform.Posix.Volumes;
 using Files.Platform.Linux.Native;
 using System;
 using System.Collections.Generic;
@@ -37,6 +38,11 @@ namespace Files.Platform.Linux.Trash
 			"proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securityfs", "debugfs", "tracefs", "configfs",
 			"pstore", "bpf", "autofs", "mqueue", "hugetlbfs", "fusectl", "binfmt_misc", "efivarfs", "selinuxfs", "nsfs",
 		};
+
+		/// <summary>How long a drive may take to tell something about its trash; without an answer it is left out.</summary>
+		private static readonly TimeSpan DriveAnswerLimit = TimeSpan.FromSeconds(1);
+
+		private static readonly TimeSpan LinkAnswerLimit = TimeSpan.FromMilliseconds(300);
 
 		private readonly LinuxTrashOptions _options;
 		private readonly TrashWatcher _watcher;
@@ -92,16 +98,26 @@ namespace Files.Platform.Linux.Trash
 
 			try
 			{
+				// Asked on the UI thread for every folder that comes into view: no drive but the one of the path may be touched
 				var full = Path.GetFullPath(path);
-				var real = RealPath(full);
-				var roots = GetLocations().Select(l => l.Root).ToList();
+				if (IsInTrashLocation(full))
+					return true;
 
-				return roots.Any(r => MountInfoMountResolver.IsUnder(full, r) || MountInfoMountResolver.IsUnder(real, r));
+				return DriveAccess.TryRunFor(full, LinkAnswerLimit, () => RealPath(full), out var real) && real != full && IsInTrashLocation(real);
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 			{
 				return false;
 			}
+		}
+
+		private bool IsInTrashLocation(string path)
+		{
+			if (MountInfoMountResolver.IsUnder(path, HomeRoot))
+				return Directory.Exists(HomeRoot) && IsTrusted(new TrashLocation(HomeRoot, null));
+
+			return path.Contains("/.Trash", StringComparison.Ordinal) &&
+				GetLocations(path).Any(location => MountInfoMountResolver.IsUnder(path, location.Root));
 		}
 
 		/// <inheritdoc/>
@@ -837,9 +853,10 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		/// <summary>
-		/// Gets the existing trash folders: the home trash plus any valid per-mount trash of this user.
+		/// Gets the existing trash folders: the home trash plus any valid per-mount trash of this user, without drives that do not
+		/// answer. With <paramref name="path"/>, only drives that can contain it are asked.
 		/// </summary>
-		private List<TrashLocation> GetLocations()
+		private List<TrashLocation> GetLocations(string? path = null)
 		{
 			var locations = new List<TrashLocation>();
 
@@ -860,26 +877,35 @@ namespace Files.Platform.Linux.Trash
 			var seen = new HashSet<string>(StringComparer.Ordinal) { homeMount };
 			foreach (var mount in _options.MountResolver.GetMounts())
 			{
-				if (PseudoFileSystems.Contains(mount.FileSystemType) || !seen.Add(mount.MountPoint))
+				if (PseudoFileSystems.Contains(mount.FileSystemType) || !seen.Add(mount.MountPoint) ||
+					(path is not null && !MountInfoMountResolver.IsUnder(path, mount.MountPoint)))
 					continue;
 
 				try
 				{
-					var shared = GetSharedTrashRoot(mount.MountPoint);
-					var sharedLocation = shared is null ? null : new TrashLocation(shared, mount.MountPoint);
-					if (sharedLocation is not null && Directory.Exists(shared) && IsTrusted(sharedLocation))
-						locations.Add(sharedLocation);
-
-					var perUser = GetPerUserTrashRoot(mount.MountPoint);
-					var perUserLocation = new TrashLocation(perUser, mount.MountPoint);
-					if (Directory.Exists(perUser) && IsTrusted(perUserLocation))
-						locations.Add(perUserLocation);
+					if (DriveAccess.TryRunFor(mount.MountPoint, DriveAnswerLimit, () => GetLocationsOnDrive(mount.MountPoint), out var found))
+						locations.AddRange(found);
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
 				}
 			}
 
+			return locations;
+		}
+
+		private List<TrashLocation> GetLocationsOnDrive(string mountPoint)
+		{
+			var locations = new List<TrashLocation>();
+			var shared = GetSharedTrashRoot(mountPoint);
+			var sharedLocation = shared is null ? null : new TrashLocation(shared, mountPoint);
+			if (sharedLocation is not null && Directory.Exists(shared) && IsTrusted(sharedLocation))
+				locations.Add(sharedLocation);
+
+			var perUser = GetPerUserTrashRoot(mountPoint);
+			var perUserLocation = new TrashLocation(perUser, mountPoint);
+			if (Directory.Exists(perUser) && IsTrusted(perUserLocation))
+				locations.Add(perUserLocation);
 			return locations;
 		}
 

@@ -172,6 +172,8 @@ namespace Files.App.ViewModels
 		private static BitmapImage? shieldIcon;
 
 		private CancellationTokenSource addFilesCTS;
+		// Cancelled when the folder is left, even after loading has finished
+		private CancellationTokenSource folderSizesCTS = new();
 		private CancellationTokenSource semaphoreCTS;
 		private CancellationTokenSource loadPropsCTS;
 		private CancellationTokenSource watcherCTS;
@@ -240,7 +242,13 @@ namespace Files.App.ViewModels
 				return;
 			
 			if (value != WorkingDirectory)
+			{
 				FilesAndFoldersFilter = null;
+
+				// Folder sizes of the location that is left are no longer needed
+				folderSizesCTS.Cancel();
+				folderSizesCTS = new CancellationTokenSource();
+			}
 
 			var isLibrary = false;
 			string? name = null;
@@ -790,8 +798,13 @@ namespace Files.App.ViewModels
 
 		public async Task CalculateFolderSizeAsync(ListedItem item, CancellationToken cancellationToken = default)
 		{
+			if (isDisposed)
+				return;
+
+			using var linkedCTS = CancellationTokenSource.CreateLinkedTokenSource(folderSizesCTS.Token, cancellationToken);
+			var token = linkedCTS.Token;
 			item.IsCalculatingSize = true;
-			var updateTask = Task.Run(() => folderSizeProvider.UpdateAsync(item.ItemPath!, cancellationToken));
+			var updateTask = Task.Run(() => folderSizeProvider.UpdateAsync(item.ItemPath!, token));
 
 			try
 			{
@@ -829,6 +842,14 @@ namespace Files.App.ViewModels
 							matchingItem.FileSizeBytes = 0;
 							matchingItem.IsCalculatingSize = true;
 							matchingItem.ShowCalculatingText = true;
+						}
+						else if (e.ValueState is SizeChangedValueState.Canceled)
+						{
+							// Another pane that shows the same folder left it; offer the calculation again
+							matchingItem.FileSizeBytes = 0;
+							matchingItem.FileSize = null;
+							matchingItem.ShowCalculatingText = false;
+							matchingItem.IsCalculatingSize = false;
 						}
 						else if (e.ValueState is SizeChangedValueState.Final || (long)e.NewSize > matchingItem.FileSizeBytes)
 						{
@@ -2895,6 +2916,7 @@ namespace Files.App.ViewModels
 			isDisposed = true;
 			CancelLoadAndClearFiles();
 			StopWatchingForLocationRestoration();
+			folderSizesCTS.Cancel();
 			filterDebounceCS?.Cancel();
 			networkAvailabilityCTS?.Dispose();
 			semaphoreCTS.Cancel();

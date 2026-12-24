@@ -246,6 +246,23 @@ namespace Files.Platform.Posix.Native
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		/// <summary>
+		/// <see cref="SetMetadata"/> for a file this process has just created. FAT and similar drives assign every file to a fixed owner;
+		/// when that is someone else, only the drive's own options decide about access, and the refusal must not fail the copy.
+		/// </summary>
+		public static void SetMetadataOfNewFile(int fd, PosixStat stat, string displayPath)
+		{
+			try
+			{
+				SetMetadata(fd, stat, displayPath);
+			}
+			catch (UnauthorizedAccessException) when (TryStat(fd, out var created) && created.OwnerUserId != EffectiveUserId())
+			{
+				long* times = stackalloc long[4] { 0, 0x3FFFFFFE, stat.ModifiedSeconds, stat.ModifiedNanoseconds };
+				_ = futimens(fd, times);
+			}
+		}
+
 		// Fast-copy primitives (Linux). Failures only pick the next stage of the copy chain (reflink, copy_file_range,
 		// managed loop), so these return errno instead of throwing. macOS short-circuits both stages to "unsupported"
 		// (FICLONE's request code is Linux-only and Darwin's variadic ioctl cannot be invoked through a fixed

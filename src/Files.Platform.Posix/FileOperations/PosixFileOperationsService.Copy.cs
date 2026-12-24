@@ -371,7 +371,7 @@ namespace Files.Platform.Posix.FileOperations
 					var metadata = verifySource
 						? CopyAccess((int)input.SafeFileHandle.DangerousGetHandle(), (int)output.SafeFileHandle.DangerousGetHandle(), sourceStat, source, context)
 						: sourceStat;
-					PosixNative.SetMetadata((int)output.SafeFileHandle.DangerousGetHandle(), metadata, temporary);
+					PosixNative.SetMetadataOfNewFile((int)output.SafeFileHandle.DangerousGetHandle(), metadata, temporary);
 					PosixNative.CloseWritten(output, context.Hooks?.CloseError?.Invoke(source), destination);
 				}
 

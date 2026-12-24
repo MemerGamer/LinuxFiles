@@ -1,0 +1,11 @@
+mousemove 110 222 click 1
+sleep 3
+mousemove 375 315 click 1
+sleep 1
+shot 01-selected
+mousemove 375 315 click 3
+sleep 2
+shot 02-menu
+mousemove 455 508 click 1
+sleep 4
+shot 03-rotated

@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using Windows.Graphics.Imaging;
-
 namespace Files.App.Actions
 {
 	[GeneratedRichCommand]
@@ -17,7 +15,7 @@ namespace Files.App.Actions
 		public override RichGlyph Glyph
 			=> new(themedIconStyle: "App.ThemedIcons.ImageRotate.ACW");
 
-		protected override BitmapRotation Rotation
-			=> BitmapRotation.Clockwise270Degrees;
+		protected override bool IsClockwise
+			=> false;
 	}
 }

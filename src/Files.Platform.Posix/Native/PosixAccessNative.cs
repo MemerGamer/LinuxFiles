@@ -31,6 +31,10 @@ namespace Files.Platform.Posix.Native
 		[LibraryImport("libc", EntryPoint = "fremovexattr", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
 		private static partial int fremovexattr(int fd, string name);
 
+		/// <summary>Gives a new file the owner of the one it replaces, which only root can do for someone else.</summary>
+		public static bool TryKeepOwner(int fd, uint owner)
+			=> TryStat(fd, out var created) && (created.OwnerUserId == owner || fchown(fd, owner, uint.MaxValue) == 0);
+
 		/// <summary>
 		/// Gives the destination the group, access list and user attributes (tags) of the source. Returns <see langword="false"/> when the
 		/// group or an access list could not be made equal, so that the caller must not grant the group anything.

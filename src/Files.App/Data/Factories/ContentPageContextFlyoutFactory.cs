@@ -473,18 +473,8 @@ namespace Files.App.Data.Factories
 					]
 				},
 				state.RootActionsItem,
-				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RotateLeft])
-				{
-					IsVisible = !state.IsPageTypeRecycleBin
-								&& !state.IsPageTypeZipFolder
-								&& state.CompatibleWallpaper
-				}.Build(),
-				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RotateRight])
-				{
-					IsVisible = !state.IsPageTypeRecycleBin
-								&& !state.IsPageTypeZipFolder
-								&& state.CompatibleWallpaper
-				}.Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RotateLeft]).Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RotateRight]).Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RunAsAdmin]).Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.RunAsAnotherUser]).Build(),
 				new ContextMenuFlyoutItemViewModel()

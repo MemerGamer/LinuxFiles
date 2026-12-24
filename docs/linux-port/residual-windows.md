@@ -25,7 +25,7 @@ Audit scope: `src/`, `tests/`, and central package declarations. Reference check
 | Trash naming | `RecycleBinPath`, Recycle Bin strings and `IStorageTrashBinService` are used by Linux trash/navigation/quick-access implementations. They are not dead Windows code. Rename labels/contracts with migration and translation review rather than deleting Linux trash functionality. |
 | Drive letters | `GeneralPage.xaml.cs` still invokes `GetDriveLetterToken`/`RemoveDriveLetterToken` when editing labels; `DrivesViewModel` has legacy drive identification comments. Review Linux volume label behavior before removing branches. |
 | Paths/shortcuts | `TryGetFullPath` launches `where.exe` and is called by `CreateShortcutDialogViewModel`. `NavigationHelpers` trims both separators; `StorageFileExtensions` accepts `~\` as well as `~/`. These can mishandle legal Linux backslash filenames and need focused behavior tests. `FolderSearch` still reads Windows shortcut show commands. |
-| Wallpaper naming | `IsCompatibleToSetAsWindowsWallpaper` remains used by wallpaper and image-rotation actions. Its image-extension predicate has Linux consumers; review the name independently of behavior. |
+| Wallpaper naming | `IsCompatibleToSetAsWindowsWallpaper` remains used by wallpaper actions. Its image-extension predicate has Linux consumers; review the name independently of behavior. |
 | Tests/interop | Tests use `LinuxApplicationRegistry` and `Microsoft.Win32.SafeHandles` for real Linux functionality. MSTest discovers test classes by attributes; do not delete them for lacking explicit references. RESW schema `System.Windows.Forms` reader/writer metadata is format metadata, not an app dependency. |
 
 ## Windows-only resource candidates

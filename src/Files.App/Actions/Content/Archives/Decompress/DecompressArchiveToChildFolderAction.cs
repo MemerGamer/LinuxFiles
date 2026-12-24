@@ -30,12 +30,20 @@ namespace Files.App.Actions
 			if (context.SelectedItems.Count is 0)
 				return;
 
-			foreach (var selectedItem in context.SelectedItems)
+			using var operation = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.Begin();
+
+			// The selection and the folder can change before the last archive is extracted
+			var selectedItems = context.SelectedItems.ToList();
+			var currentFolderPath = context.ShellPage?.ShellViewModel?.CurrentFolder?.ItemPath;
+
+			foreach (var selectedItem in selectedItems)
 			{
+				if (operation.Token.IsCancellationRequested)
+					return;
+
 				var password = string.Empty;
 
 				var archivePath = selectedItem.ItemPath;
-				var currentFolderPath = context.ShellPage?.ShellViewModel?.CurrentFolder?.ItemPath;
 				if (string.IsNullOrEmpty(archivePath) || !SystemIO.File.Exists(archivePath) || string.IsNullOrEmpty(currentFolderPath))
 					return;
 

@@ -1,0 +1,13 @@
+mousemove 95 383 click 1
+sleep 3
+shot 01-trash
+mousemove 693 115 click 1
+sleep 2
+shot 03-confirm
+key Return
+sleep 3
+shot 04-error
+key Return
+sleep 1.5
+shot 05-closed
+run scripts/linux/ui-scenarios/app-state.sh /tmp/lf-ui/s8a/state.txt

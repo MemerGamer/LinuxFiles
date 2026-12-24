@@ -125,7 +125,7 @@ jobs:
       shell: bash
       run: |
         shopt -s nullglob
-        projects=(tests/*.Platform.Tests/*.csproj tests/*.Linux.Tests/*.csproj)
+        projects=(tests/*.Platform.Tests/*.csproj tests/*.Linux.Tests/*.csproj src/Files.App/Utils/Storage/History/Tests/*.csproj)
         if [ ${#projects[@]} -eq 0 ]; then
           echo "No platform test projects found; skipping."
           exit 0

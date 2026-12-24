@@ -68,9 +68,10 @@ namespace Files.Platform.Abstractions.Trash
 		Task<IReadOnlyList<TrashOperationResult>> DeletePermanentlyAsync(IEnumerable<TrashItem> items, CancellationToken cancellationToken = default);
 
 		/// <summary>
-		/// Permanently deletes everything in all trash folders.
+		/// Permanently deletes everything in all trash folders. An item that cannot be deleted does not stop the others.
 		/// </summary>
-		Task EmptyAsync(CancellationToken cancellationToken = default);
+		/// <returns>The failures only, with the trash entry when it is known; empty when everything was deleted.</returns>
+		Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default);
 
 		/// <summary>
 		/// Gets the total size in bytes of all trashed items.

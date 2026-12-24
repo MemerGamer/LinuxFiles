@@ -36,6 +36,49 @@ namespace Files.App.Utils.Storage
 			helpers = new HistoryTestHelpers(operations);
 			historyOperations = new StorageHistoryOperations(helpers, operations, CancellationToken.None);
 			App.HistoryWrapper.Dispose();
+			DialogDisplayHelper.LossQuestions.Clear();
+		}
+
+		// Both folders count as one mount, but a rename from one to the other fails, like for a Btrfs subvolume that is not mounted itself
+		private sealed class SingleMount : Files.Platform.Linux.Trash.IMountResolver
+		{
+			public string GetMountPoint(string path) => "/";
+
+			public IReadOnlyList<MountEntry> GetMounts() => [];
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task FolderTheTrashCannotTakeIsKeptOrDeletedAsTheUserSays(bool deletePermanently)
+		{
+			var folder = Path.Combine("/dev/shm", "files-history-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try
+			{
+				File.WriteAllText(Path.Combine(folder, "inside.txt"), "content");
+				var file = CreateSource();
+				var ownTrash = new LinuxTrashService(new LinuxTrashOptions { DataHome = Path.Combine(root, "data"), MountResolver = new SingleMount() });
+				if ((await ownTrash.TrashAsync([folder]))[0].Succeeded)
+					Assert.Inconclusive("A separate /dev/shm filesystem is required.");
+				DialogDisplayHelper.DeletePermanently = deletePermanently;
+
+				var history = await new DesktopFilesystemOperations(new PosixFileOperationsService(), ownTrash)
+					.DeleteItemsAsync([new StorableWithPath(folder, FilesystemItemType.Directory), file], progress, false, CancellationToken.None);
+
+				Assert.HasCount(1, DialogDisplayHelper.LossQuestions);
+				StringAssert.Contains(DialogDisplayHelper.LossQuestions[0], Path.GetFileName(folder));
+				Assert.AreEqual(!deletePermanently, File.Exists(Path.Combine(folder, "inside.txt")));
+
+				// Only the file can be brought back
+				RequireHistory(history, FileOperationType.Recycle, file.Path, Path.Combine(root, "data", "Trash", "files", "file.txt"));
+				ownTrash.Watcher.Dispose();
+			}
+			finally
+			{
+				if (Directory.Exists(folder))
+					Directory.Delete(folder, true);
+			}
 		}
 
 		[TestCleanup]
@@ -72,7 +115,7 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
-		public async Task UndoCopyDeletesOnlyTheCopyAndRedoCopiesAgain()
+		public async Task UndoCopyTrashesOnlyTheCopyAndRedoCopiesAgain()
 		{
 			var source = CreateSource();
 			var history = RequireHistory(await operations.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None), FileOperationType.Copy, source.Path, Destination());
@@ -80,11 +123,68 @@ namespace Files.App.Utils.Storage
 			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
 			Assert.AreEqual("original content", File.ReadAllText(source.Path));
 			Assert.IsFalse(File.Exists(Destination()));
-			Assert.AreEqual(DeleteConfirmationPolicies.Always, helpers.LastDeleteConfirmation);
+			AssertTrashedOrAsked(Destination());
 			Assert.IsFalse(helpers.RegisteredHistory);
 
 			Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
 			Assert.AreEqual("original content", File.ReadAllText(Destination()));
+		}
+
+		private void AssertTrashedOrAsked(params string[] paths)
+		{
+			// Asks only when the item cannot go to the trash (see DeleteConfirmation)
+			Assert.AreEqual(DeleteConfirmationPolicies.PermanentOnly, helpers.LastDeleteConfirmation);
+			Assert.IsFalse(helpers.LastDeletePermanently);
+			CollectionAssert.AreEquivalent(paths, trash.ListAsync().GetAwaiter().GetResult().Select(item => item.OriginalPath).ToArray());
+		}
+
+		[TestMethod]
+		[DataRow(FilesystemItemType.File)]
+		[DataRow(FilesystemItemType.Directory)]
+		public async Task UndoCreateTrashesTheItemAndRedoBringsBackWhatWasWrittenIntoIt(FilesystemItemType type)
+		{
+			var path = Destination("new");
+			var file = type is FilesystemItemType.File ? path : Path.Combine(path, "inside.txt");
+			var (history, _) = await operations.CreateAsync(new StorableWithPath(path, type), progress, CancellationToken.None);
+			Assert.IsNotNull(history);
+			Assert.AreEqual(FileOperationType.CreateNew, history.OperationType);
+			File.WriteAllText(file, "written later");
+
+			// The second round also checks that the history follows the new place in the trash
+			for (var round = 0; round < 2; round++)
+			{
+				Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+				Assert.IsFalse(Path.Exists(path));
+				AssertTrashedOrAsked(path);
+
+				Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
+				Assert.AreEqual("written later", File.ReadAllText(file));
+				Assert.IsEmpty(await trash.ListAsync());
+			}
+
+			Assert.IsFalse(helpers.RegisteredHistory);
+		}
+
+		[TestMethod]
+		public async Task UndoCreateLinkTrashesTheLinkAndRedoTracksTheNewLink()
+		{
+			var source = CreateSource();
+			var history = await operations.CreateShortcutItemsAsync([source], [Destination("link")], progress, CancellationToken.None);
+
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+			AssertTrashedOrAsked(Destination("link"));
+			Assert.AreEqual("original content", File.ReadAllText(source.Path));
+
+			// Something else took the name in the meantime: the next undo must not touch it
+			File.WriteAllText(Destination("link"), "unrelated content");
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Redo(history));
+			var link = history.Destination![0].Path;
+			Assert.AreNotEqual(Destination("link"), link);
+			Assert.AreEqual(source.Path, File.ResolveLinkTarget(link, false)?.FullName);
+
+			Assert.AreEqual(ReturnResult.Success, await historyOperations.Undo(history));
+			Assert.AreEqual("unrelated content", File.ReadAllText(Destination("link")));
+			Assert.IsFalse(Path.Exists(link));
 		}
 
 		[TestMethod]

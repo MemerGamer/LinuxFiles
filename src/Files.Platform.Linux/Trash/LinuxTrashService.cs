@@ -213,11 +213,11 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		/// <inheritdoc/>
-		public Task EmptyAsync(CancellationToken cancellationToken = default)
+		public Task<IReadOnlyList<TrashOperationResult>> EmptyAsync(CancellationToken cancellationToken = default)
 		{
-			return Task.Run(() =>
+			return Task.Run<IReadOnlyList<TrashOperationResult>>(() =>
 			{
-				var failures = 0;
+				var failures = new List<TrashOperationResult>();
 				foreach (var location in GetLocations())
 				{
 					cancellationToken.ThrowIfCancellationRequested();
@@ -233,7 +233,7 @@ namespace Files.Platform.Linux.Trash
 							if (directory is null)
 							{
 								if (PosixNative.IsNotFound(errno)) continue;
-								failures++;
+								failures.Add(TrashOperationResult.Failure(path, PosixNative.CreateException(errno, path).Message));
 								continue;
 							}
 							ValidateTrustedDirectory(directory);
@@ -252,7 +252,7 @@ namespace Files.Platform.Linux.Trash
 								}
 								catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 								{
-									failures++;
+									failures.Add(TrashOperationResult.Failure(Path.Combine(path, name), ex.Message));
 								}
 							}
 						}
@@ -260,12 +260,16 @@ namespace Files.Platform.Linux.Trash
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 					{
-						failures++;
+						failures.Add(TrashOperationResult.Failure(location.Root, ex.Message));
 					}
 				}
 
-				if (failures > 0)
-					throw new IOException($"Failed to delete {failures} item(s) from the trash.");
+				if (failures.Count == 0)
+					return failures;
+
+				// What is left is still listed, so its original name is known
+				var left = ListCore(CancellationToken.None).ToLookup(item => item.TrashedPath, StringComparer.Ordinal);
+				return failures.Select(failure => failure with { Item = left[failure.Source].FirstOrDefault() }).ToList();
 			}, cancellationToken);
 		}
 
@@ -304,7 +308,7 @@ namespace Files.Platform.Linux.Trash
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 			{
-				return TrashOperationResult.Failure(source, ex.Message);
+				return TrashOperationResult.Failure(source, ex.Message) with { TrashUnavailable = ex is TrashOnOtherFileSystemException };
 			}
 		}
 
@@ -328,7 +332,7 @@ namespace Files.Platform.Linux.Trash
 			var realPath = Path.Combine(RealPath(Path.GetDirectoryName(full)!), Path.GetFileName(full));
 			var location = ResolveLocation(realPath, create: true, out var topDir);
 			if (location is null)
-				return TrashOperationResult.Failure(path, "No usable trash directory was found.");
+				return TrashOperationResult.Failure(path, "No usable trash directory was found.") with { TrashUnavailable = true };
 
 			var storedPath = topDir is null ? full : Path.GetRelativePath(topDir, realPath);
 			var isDirectory = IsDirectoryEntry(full);
@@ -362,7 +366,9 @@ namespace Files.Platform.Linux.Trash
 
 		/// <summary>
 		/// Moves an entry to its reserved name and returns whether it had to be copied, which happens when the trash is on another file
-		/// system. Links stay links, and an incomplete copy never gets the final name. Folders are not copied.
+		/// system. Links stay links, and an incomplete copy never gets the final name.
+		/// Folders are not copied: what is written into one meanwhile would be deleted without being in the trash. A trash at the top of
+		/// a Btrfs subvolume is no way out, because the specification only knows trashes at mount points and no program would list it.
 		/// </summary>
 		private bool MoveIntoTrash(string source, TrashLocation location, string name, bool isDirectory, ref bool copyKept, CancellationToken cancellationToken)
 		{
@@ -374,8 +380,10 @@ namespace Files.Platform.Linux.Trash
 			var stat = PosixNative.StatAt(parent.Descriptor, sourceName, source);
 			if (PosixNative.TryRenameAt(parent.Descriptor, sourceName, files.Descriptor, name, false, out var errno))
 				return false;
-			if (isDirectory || !PosixNative.IsCrossDevice(errno))
+			if (!PosixNative.IsCrossDevice(errno))
 				throw PosixNative.CreateException(errno, source);
+			if (isDirectory)
+				throw new TrashOnOtherFileSystemException(source);
 
 			var operations = new PosixFileOperationsService(null, _options.FileOperationsHooks);
 			var options = new FileOperationOptions { DestinationName = _ => name };
@@ -1191,6 +1199,9 @@ namespace Files.Platform.Linux.Trash
 		}
 
 		#endregion
+
+		private sealed class TrashOnOtherFileSystemException(string path)
+			: IOException($"'{path}' is a folder on another file system than the trash.");
 
 		private sealed record TrashLocation(string Root, string? TopDirectory)
 		{

@@ -1,0 +1,13 @@
+# The trash is emptied, but one of its two items cannot be deleted: the other one goes, and a message names the one that is left. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"; trash="$home/.local/share/Trash"
+echo "--- listing"; find "$trash" -printf '%m %p\n'
+[[ -e "$trash/files/free.txt" || -e "$trash/info/free.txt.trashinfo" ]] && echo "FAIL: free.txt was not deleted"
+[[ -e "$trash/files/locked-folder/inside.txt" && -e "$trash/info/locked-folder.trashinfo" ]] || echo "FAIL: the folder that cannot be deleted is not listed any more"
+[[ "$(cat "$out/state.txt")" == running ]] || echo "FAIL: the app ended"
+shown="$(python3 -I "$dir/same-picture.py" "$out/04-error.png" "$out/05-closed.png")"
+echo "--- message, then closed: $shown"
+# A message dims the whole window; a card that is still in progress only changes a few pixels
+read -r _ changed _ all _ <<<"$shown"
+[[ "$shown" == different:* && $((changed * 2)) -gt $all ]] || echo "FAIL: no message was shown (04-error.png)"
+grep -q "Could not delete an item from the trash" "$out/app.log" "$home"/.local/share/files/*.log 2>/dev/null || echo "--- (no log line about the item)"
+exit 0

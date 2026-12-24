@@ -1,0 +1,6 @@
+# The window is closed during a copy and "Stop and close" is chosen: the app ends and leaves no part of the copy. $1 is the sandbox home.
+home="$1"; . "$(dirname "$0")/lib-copy.sh"
+state state-asked.txt running
+state state.txt ended
+nothing_left
+exit 0

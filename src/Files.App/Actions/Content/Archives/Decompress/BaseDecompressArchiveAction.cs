@@ -54,11 +54,16 @@ namespace Files.App.Actions
 			if (context.SelectedItems.Count is 0)
 				return;
 
+			using var operation = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.Begin();
+
 			var selectedItems = context.SelectedItems.ToList();
 			var currentFolderPath = context.ShellPage?.ShellViewModel?.CurrentFolder?.ItemPath ?? string.Empty;
 
 			foreach (var selectedItem in selectedItems)
 			{
+				if (operation.Token.IsCancellationRequested)
+					return;
+
 				var password = string.Empty;
 				var archivePath = selectedItem.ItemPath;
 				if (string.IsNullOrEmpty(archivePath) || !SystemIO.File.Exists(archivePath))

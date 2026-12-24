@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using System.Runtime.InteropServices;
 
 namespace Files.App
 {
@@ -13,6 +14,16 @@ namespace Files.App
 	/// </summary>
 	public partial class App
 	{
+		// How long stopped operations may take to clean up: before the user is offered to close anyway, and when the session ends
+		private static readonly TimeSpan OperationCleanupTime = TimeSpan.FromSeconds(10);
+
+		/// <summary>Asks before the app closes while file operations are running.</summary>
+		public static CloseGuard CloseGuard { get; private set; } = null!;
+
+		private static readonly List<PosixSignalRegistration> _terminationSignals = [];
+
+		private static int _isTerminating;
+
 		/// <summary>
 		/// Gets invoked when the application is launched. Single instance handling and activation redirection are TODO
 		/// (planned behind <c>ISingleInstanceService</c>).
@@ -71,6 +82,11 @@ namespace Files.App
 					Logger = Ioc.Default.GetRequiredService<ILogger<App>>();
 					AppModel = Ioc.Default.GetRequiredService<AppModel>();
 				}
+
+				var pendingOperations = Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations;
+				CloseGuard = new CloseGuard(pendingOperations, DynamicDialogFactory.ShowFor_CloseQuestion, OperationCleanupTime);
+				foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT })
+					_terminationSignals.Add(PosixSignalRegistration.Create(signal, context => OnTerminationSignal(context, pendingOperations)));
 
 				var mainWindow = MainWindow.Instance;
 				var isPicker = Files.App.Utils.FileChooser.PickerSession.IsActive;
@@ -225,8 +241,31 @@ namespace Files.App
 				AppModel.IsMainWindowClosed = false;
 		}
 
+		/// <summary>
+		/// The session ends, or the app is told to quit: nobody can answer a question now. Running operations are stopped and
+		/// get a moment to clean up. A second signal ends the app at once.
+		/// </summary>
+		private static void OnTerminationSignal(PosixSignalContext context, PendingOperations operations)
+		{
+			if (!operations.Any || Interlocked.Exchange(ref _isTerminating, 1) != 0)
+				return;
+
+			context.Cancel = true;
+			UiDispatcher?.TryEnqueue(operations.StopAll);
+			_ = Task.WhenAny(operations.WaitAsync(), Task.Delay(OperationCleanupTime))
+				.ContinueWith(_ => Environment.Exit(128 + (context.Signal is PosixSignal.SIGINT ? 2 : 15)), TaskScheduler.Default);
+		}
+
 		private async void Window_Closed(object sender, WindowEventArgs args)
 		{
+			if (!CloseGuard.CanClose(MainWindow.Instance.Close))
+			{
+				// Cancels closing; has to be set before this method yields
+				args.Handled = true;
+				MainWindow.Instance.Activate();
+				return;
+			}
+
 			// Stop dispatcher timers before the close handler yields and window teardown begins
 			AppModel.IsMainWindowClosed = true;
 

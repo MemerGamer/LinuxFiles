@@ -1,0 +1,5 @@
+# The session ends (SIGTERM) during a copy: the app ends by itself and leaves no part of the copy. $1 is the sandbox home.
+home="$1"; . "$(dirname "$0")/lib-copy.sh"
+state state.txt ended
+nothing_left
+exit 0

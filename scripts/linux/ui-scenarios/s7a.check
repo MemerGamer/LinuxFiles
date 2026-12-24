@@ -1,0 +1,5 @@
+# The last tab is closed during a copy and the default answer is chosen: the app stays open and the copy is completed. $1 is the sandbox home.
+home="$1"; . "$(dirname "$0")/lib-copy.sh"
+state state.txt running
+[[ "$(sum "$home/Documents/slow/big.bin")" == "$(cat "$home/.big.sha256")" ]] || echo "FAIL: the copy was not completed"
+exit 0

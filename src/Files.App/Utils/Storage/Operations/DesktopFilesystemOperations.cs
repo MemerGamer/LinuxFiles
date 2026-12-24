@@ -96,6 +96,17 @@ namespace Files.App.Utils.Storage
 			}
 		}
 
+		// The trash does not take these items, usually folders on another file system. Keeping them is the default.
+		private static async Task<bool> ConfirmPermanentDeletionAsync(IReadOnlyList<string> paths)
+		{
+			var names = ItemNameList.Format([.. paths.Select(path => Path.GetFileName(path))], count => Strings.AndMoreItems.GetLocalizedFormatResource(count));
+			return await DialogDisplayHelper.ConfirmLossAsync(
+				Strings.TrashUnavailableTitle.GetLocalizedResource(),
+				$"{Strings.TrashUnavailableText.GetLocalizedResource()}\n\n{names}",
+				Strings.KeepItems.GetLocalizedResource(),
+				Strings.DeletePermanently.GetLocalizedResource());
+		}
+
 		// Maps the resolution the user already chose in the conflict dialog onto the service's per-conflict resolver.
 		private static FileOperationOptions OptionsFor(FileNameConflictResolveOptionType collision, IProgress<FileOperationProgress>? progress)
 		{
@@ -430,6 +441,7 @@ namespace Files.App.Utils.Storage
 			paths.RemoveAll(trashedPaths.Contains);
 
 			var succeeded = new List<(IStorageItemWithPath Src, string? ResultPath)>();
+			var refusedByTrash = new List<string>();
 			FileOperationErrorKind? failureKind = null;
 			var failed = false;
 
@@ -446,10 +458,24 @@ namespace Files.App.Utils.Storage
 					}
 					else
 					{
-						failed = true;
 						App.Logger.LogWarning("Trash failed: {Message}", result.ErrorMessage);
+						if (result.TrashUnavailable)
+							refusedByTrash.Add(result.Source);
+						else
+							failed = true;
 					}
 				}
+			}
+
+			// Deleted for good only if the user says so now; these are not part of the history, which could not bring them back
+			var deletePermanently = permanently ? paths : [];
+			var deletedInstead = new List<string>();
+			if (refusedByTrash.Count > 0)
+			{
+				if (!cancellationToken.IsCancellationRequested && await ConfirmPermanentDeletionAsync(refusedByTrash))
+					deletePermanently = refusedByTrash;
+				else
+					failed = true;
 			}
 
 			if (trashedPaths.Count > 0)
@@ -468,15 +494,18 @@ namespace Files.App.Utils.Storage
 				}
 			}
 
-			if (permanently && paths.Count > 0)
+			if (deletePermanently.Count > 0)
 			{
 				var adapter = new ProgressAdapter(fsProgress, 0, 0);
-				var results = await _fileOperations.DeleteAsync(paths, new FileOperationOptions { Progress = adapter, PathChanged = FileTagsHelper.UpdatePath }, cancellationToken);
+				var results = await _fileOperations.DeleteAsync(deletePermanently, new FileOperationOptions { Progress = adapter, PathChanged = FileTagsHelper.UpdatePath }, cancellationToken);
 				foreach (var result in results)
 				{
 					if (result.Succeeded)
 					{
-						succeeded.Add((distinct.First(s => s.Path == result.Source), null));
+						if (permanently)
+							succeeded.Add((distinct.First(s => s.Path == result.Source), null));
+						else
+							deletedInstead.Add(result.Source);
 					}
 					else if (result.Status == FileOperationStatus.Failed)
 					{
@@ -486,8 +515,8 @@ namespace Files.App.Utils.Storage
 				}
 			}
 
-			foreach (var (src, _) in succeeded)
-				await RemoveFromViewAsync(src.Path);
+			foreach (var path in succeeded.Select(s => s.Src.Path).Concat(deletedInstead))
+				await RemoveFromViewAsync(path);
 
 			if (failed)
 			{

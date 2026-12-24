@@ -35,20 +35,14 @@ namespace Files.App.Utils.Storage
 
 			switch (history.OperationType)
 			{
-				case FileOperationType.CreateNew: // Opposite: Delete created items
+				case FileOperationType.CreateNew: // Opposite: Trash created items
 					if (!IsHistoryNull(history.Source))
-					{
-						// Show a dialog regardless of the setting to prevent unexpected deletion
-						return await helpers.DeleteItemsAsync(history.Source, DeleteConfirmationPolicies.Always, true, false);
-					}
+						return await TrashAsync(helpers, history.Source, replayed => UpdateCreatedHistory(history, replayed));
 					break;
-				case FileOperationType.CreateLink: // Opposite: Delete created items
+				case FileOperationType.CreateLink: // Opposite: Trash created items
 					var createdLinks = history.Destination;
 					if (!IsHistoryNull(createdLinks))
-					{
-						// Show a dialog regardless of the setting to prevent unexpected deletion
-						return await helpers.DeleteItemsAsync(createdLinks, DeleteConfirmationPolicies.Always, true, false);
-					}
+						return await TrashAsync(helpers, createdLinks);
 					break;
 				case FileOperationType.Rename: // Opposite: Restore original item names
 					var renamedItems = history.Destination;
@@ -64,13 +58,10 @@ namespace Files.App.Utils.Storage
 						}
 					}
 					break;
-				case FileOperationType.Copy: // Opposite: Delete copied items
+				case FileOperationType.Copy: // Opposite: Trash copied items
 					var copiedItems = history.Destination;
 					if (!IsHistoryNull(copiedItems))
-					{
-						// Show a dialog regardless of the setting to prevent unexpected deletion
-						return await helpers.DeleteItemsAsync(copiedItems, DeleteConfirmationPolicies.Always, true, false);
-					}
+						return await TrashAsync(helpers, copiedItems);
 					break;
 				case FileOperationType.Move: // Opposite: Move the items to original directory
 					var movedItems = history.Destination;
@@ -127,14 +118,16 @@ namespace Files.App.Utils.Storage
 
 			switch (history.OperationType)
 			{
-				case FileOperationType.CreateNew:
+				case FileOperationType.CreateNew: // Undone items are restored from the trash; what was deleted permanently cannot be redone
 					break;
 				case FileOperationType.CreateLink:
 					var linkDestinations = history.Destination;
 					if (!IsHistoryNull(history.Source) && !IsHistoryNull(linkDestinations))
 					{
-						await operations.CreateShortcutItemsAsync(history.Source,
+						var replayed = await operations.CreateShortcutItemsAsync(history.Source,
 							await linkDestinations.Select(item => item.Path).ToListAsync(), progress, cancellationToken);
+						if (replayed is { Source.Count: > 0 })
+							UpdateHistory(history, replayed, false);
 					}
 					break;
 				case FileOperationType.Rename:
@@ -207,6 +200,17 @@ namespace Files.App.Utils.Storage
 
 			operations?.Dispose();
 			operations = null;
+		}
+
+		// The items may have been changed since they were made, so they are not deleted for good without asking
+		private static Task<ReturnResult> TrashAsync(IFilesystemHelpers helpers, IEnumerable<IStorageItemWithPath> items, Action<IStorageHistory?>? historyCallback = null)
+			=> helpers.DeleteItemsAsync(items, DeleteConfirmationPolicies.PermanentOnly, false, false, historyCallback);
+
+		// Redo brings a created item back from the trash, with everything that was written into it
+		private static void UpdateCreatedHistory(IStorageHistory history, IStorageHistory? replayed)
+		{
+			if (replayed is { OperationType: FileOperationType.Recycle, Destination: not null })
+				history.Modify(new StorageHistory(FileOperationType.Restore, replayed.Destination, replayed.Source));
 		}
 
 		private static void UpdateHistory(IStorageHistory history, IStorageHistory? replayed, bool reverse)

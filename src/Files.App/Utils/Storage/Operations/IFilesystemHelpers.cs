@@ -27,8 +27,9 @@ namespace Files.App.Utils.Storage
 		/// <param name="showDialog">Determines whether to show delete confirmation dialog</param>
 		/// <param name="permanently">Determines whether <paramref name="source"/> is be deleted permanently</param>
 		/// <param name="registerHistory">Determines whether <see cref="IStorageHistory"/> is saved</param>
+		/// <param name="historyCallback">Receives what was done, before the operation ends</param>
 		/// <returns><see cref="ReturnResult"/> of performed operation</returns>
-		Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory);
+		Task<ReturnResult> DeleteItemsAsync(IEnumerable<IStorageItemWithPath> source, DeleteConfirmationPolicies showDialog, bool permanently, bool registerHistory, Action<IStorageHistory?>? historyCallback = null);
 
 		/// <summary>
 		/// Deletes provided <paramref name="source"/>

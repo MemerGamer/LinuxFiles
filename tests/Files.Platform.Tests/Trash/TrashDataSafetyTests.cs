@@ -149,6 +149,9 @@ namespace Files.Platform.Tests.Trash
 
 			var result = (await CreateService().TrashAsync([folder]))[0];
 
+			// Tells the app to offer permanent deletion
+			Assert.IsTrue(result.TrashUnavailable);
+
 			Assert.IsFalse(result.Succeeded);
 			Assert.IsTrue(File.Exists(Path.Combine(folder, "a.txt")));
 			Assert.IsEmpty(Directory.GetFileSystemEntries(FilesDirectory));
@@ -219,7 +222,12 @@ namespace Files.Platform.Tests.Trash
 			});
 			Assert.IsTrue((await service.TrashAsync([Write(Path.Combine(Docs, "locked")), Write(Path.Combine(Docs, "free"))])).All(r => r.Succeeded));
 
-			await Assert.ThrowsAsync<IOException>(() => service.EmptyAsync());
+			var failures = await service.EmptyAsync();
+
+			// Named the way the user knows it, not only counted
+			Assert.HasCount(1, failures);
+			Assert.IsFalse(failures[0].Succeeded);
+			Assert.AreEqual(Path.Combine(Docs, "locked"), failures[0].Item?.OriginalPath);
 
 			var left = await service.ListAsync();
 			Assert.HasCount(1, left);

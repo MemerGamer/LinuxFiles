@@ -10,14 +10,17 @@ Eighteenth public alpha. It fixes several ways to lose or damage files, and it i
 
 ### Your files are safer
 
-We went through copy, move, rename, paste, extract and the trash and looked for ways to lose or damage files. The bugs below are in alpha17 and earlier versions, so please update ([#347](https://github.com/MemerGamer/Creel/pull/347), [#348](https://github.com/MemerGamer/Creel/pull/348)).
+We went through copy, move, rename, paste, extract, undo and the trash and looked for ways to lose or damage files. The bugs below are in alpha17 and earlier versions, so please update ([#347](https://github.com/MemerGamer/Creel/pull/347), [#348](https://github.com/MemerGamer/Creel/pull/348), [#349](https://github.com/MemerGamer/Creel/pull/349)).
 
 - **Extracting with "Replace"** could remove the old file without putting the new one in its place when the extraction failed at the wrong moment. The file is now replaced in one step.
 - **"Replace" could overwrite a file that the same copy or move had just put there**, for example two selected files with the same name from different folders, or `Photo.jpg` and `photo.jpg` on a drive that ignores letter case. Both files are kept now, one of them under a free name.
 - **Deleting without a question:** with "never ask to confirm" turned on, a file was deleted for good when the trash could not be used. Creel now asks first.
+- **Closing the app during a copy, move, extraction or delete** cut it off and could leave partial files. Creel now asks whether to keep working or to stop, and cleans up before it closes. It also cleans up when you log out.
+- **Undo deleted files for good:** undoing a copy, a new file or a new link now moves it to the trash, and Creel asks when that is not possible. Redo of a new file works.
 - **A copy could look complete when it was not:** a folder that stopped being readable halfway, for example on a network share, and errors that a network drive reports only at the end. Both are now shown as failed, and a move keeps the original.
-- **Emptying the trash:** an item that could not be deleted disappeared from the list and could not be restored. It stays in the list now.
+- **Emptying the trash:** an item that could not be deleted disappeared from the list and could not be restored. It stays in the list now, and a message names what is left.
 - **Moving a link to the trash** could replace it with a copy of the file it points to, when the trash is on another file system. Links stay links.
+- **Folders that the trash cannot take**, such as a nested Btrfs subvolume, could not be deleted, without a reason. Creel now says why and offers to delete them permanently; keeping them is the default.
 - **Names with a backslash** were pasted, dropped or moved to a wrong place, or failed.
 - **Changing only the letter case of a name** could leave the file under a hidden name when it failed.
 - **Moving files to another drive** lost tags, comments, access lists and the group. They are kept when the other drive can store them.
@@ -32,6 +35,8 @@ We went through copy, move, rename, paste, extract and the trash and looked for 
 
 ### Fixes
 
+- "Rotate left" and "Rotate right" work for JPEG, PNG, TIFF and BMP, without loss of quality. They did nothing before. The original is replaced only when the turned image is complete ([#350](https://github.com/MemerGamer/Creel/pull/350)).
+- Folders whose names differ only in letter case, such as `photos` and `Photos`, are no longer mixed up in the Columns layout, tab names and the Details pane ([#350](https://github.com/MemerGamer/Creel/pull/350)).
 - A second pane opened with the keyboard is the active one. Before, typing, pasting and deleting still went to the first pane when a file was selected there ([#346](https://github.com/MemerGamer/Creel/pull/346)).
 - Items no longer go missing from an open folder after many changes at once ([#345](https://github.com/MemerGamer/Creel/pull/345)).
 - The Grid layout keeps its place and no longer stutters when you resize the window. Columns reads each folder once instead of twice, and icons, tags and file details load without holding up the window ([#346](https://github.com/MemerGamer/Creel/pull/346)).
@@ -43,7 +48,7 @@ We went through copy, move, rename, paste, extract and the trash and looked for 
 ### Known limitations
 
 - The file fixes and the move of the settings were checked by automated tests and in CI, not yet by hand. No real network share or unplugged drive was used; those errors were simulated.
-- A folder on another file system than its trash is still not moved to the trash. It stays where it is.
+- Images: animated PNG, compressed BMP and images above 512 MB are not rotated. Programs that ignore the orientation tag show a turned JPEG or TIFF the old way.
 - The Nix flake pins alpha17 until its update for this release is merged. The limits listed under alpha15 to alpha17 still apply.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha18.md).

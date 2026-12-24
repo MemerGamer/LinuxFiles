@@ -512,6 +512,23 @@ namespace Files.App.Helpers
 				);
 		}
 
+		/// <summary>Asks before the app closes while operations are running. Returns true when they are to be stopped, or not to be waited for any longer.</summary>
+		public static async Task<bool> ShowFor_CloseQuestion(CloseQuestion question, CancellationToken pointless)
+		{
+			var stop = question is CloseQuestion.StopOperations;
+			var dialog = new DynamicDialog(new DynamicDialogViewModel()
+			{
+				TitleText = (stop ? Strings.FileOperationsStillRunning : Strings.FileOperationsStillStopping).GetLocalizedResource(),
+				SubtitleText = (stop ? Strings.FileOperationsStillRunningText : Strings.FileOperationsStillStoppingText).GetLocalizedResource(),
+				PrimaryButtonText = (stop ? Strings.KeepWorking : Strings.KeepWaiting).GetLocalizedResource(),
+				SecondaryButtonText = (stop ? Strings.StopAndClose : Strings.CloseNow).GetLocalizedResource(),
+				DynamicButtons = DynamicDialogButtons.Primary | DynamicDialogButtons.Secondary,
+			});
+
+			await UIHelpers.ShowCloseQuestionAsync(dialog, pointless);
+			return dialog.DynamicResult is DynamicDialogResult.Secondary;
+		}
+
 		public static async Task ShowFor_CannotCloneRepo(string exception)
 		{
 			var dialog = new DynamicDialog(new DynamicDialogViewModel()

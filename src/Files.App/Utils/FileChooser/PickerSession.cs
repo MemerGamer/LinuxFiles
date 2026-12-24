@@ -104,7 +104,12 @@ namespace Files.App.Utils.FileChooser
 			window.UpdateWindowTitle(window.Title);
 			window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 720));
 			window.SetTransientParent(Request.ParentWindow);
-			window.Closed += (_, _) => Cancel();
+			window.Closed += (_, args) =>
+			{
+				// Still here: files are being copied or moved in this window, and the user is asked first
+				Cancel();
+				args.Handled = true;
+			};
 		}
 
 		/// <summary>Tells the service that the window is there; a picker that never says so is ended after a while.</summary>
@@ -345,6 +350,9 @@ namespace Files.App.Utils.FileChooser
 
 		private static void Finish(uint response, IReadOnlyList<string> uris)
 		{
+			if (Volatile.Read(ref finished) != 0 || !App.CloseGuard.CanClose(() => Finish(response, uris)))
+				return;
+
 			if (Interlocked.Exchange(ref finished, 1) != 0)
 				return;
 

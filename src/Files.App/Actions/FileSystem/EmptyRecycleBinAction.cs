@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation.Metadata;
 
@@ -57,13 +58,37 @@ namespace Files.App.Actions
 				await confirmationDialog.TryShowAsync() is ContentDialogResult.Primary)
 			{
 				var banner = StatusCenterHelper.AddCard_EmptyRecycleBin(ReturnResult.InProgress);
+				var result = ReturnResult.Failed;
+				IReadOnlyList<string> notDeleted = [];
 
-				bool result = await Task.Run(StorageTrashBinService.EmptyTrashBin);
+				try
+				{
+					notDeleted = await StorageTrashBinService.EmptyTrashBinAsync(banner.CancellationToken);
+					if (notDeleted.Count == 0)
+						result = ReturnResult.Success;
+				}
+				catch (OperationCanceledException)
+				{
+					result = ReturnResult.Cancelled;
+				}
+				catch (Exception ex)
+				{
+					App.Logger.LogWarning(ex, "Could not empty the trash.");
+				}
 
+				// Whatever happened, the card in progress ends
 				StatusCenterViewModel.RemoveItem(banner);
 
 				// Post a status based on the result
-				StatusCenterHelper.AddCard_EmptyRecycleBin(result ? ReturnResult.Success : ReturnResult.Failed);
+				StatusCenterHelper.AddCard_EmptyRecycleBin(result);
+
+				if (notDeleted.Count > 0)
+				{
+					await DialogDisplayHelper.ShowDialogAsync(
+						Strings.StatusCenter_EmptyRecycleBinFailed_Header.GetLocalizedResource(),
+						Strings.EmptyTrashItemsLeft.GetLocalizedResource() + "\n\n" +
+							ItemNameList.Format(notDeleted, count => Strings.AndMoreItems.GetLocalizedFormatResource(count)));
+				}
 			}
 		}
 

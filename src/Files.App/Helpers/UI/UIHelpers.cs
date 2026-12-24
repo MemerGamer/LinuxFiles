@@ -126,11 +126,66 @@ namespace Files.App.Helpers
 			}
 		}
 
+		/// <summary>Completes when the question asked before closing is answered; null when it is not shown.</summary>
+		private static Task? closeQuestion;
+
 		public static async Task<ContentDialogResult> TryShowAsync(this ContentDialog dialog)
 		{
-			if (!canShowDialog)
+			// The dialogs of running operations wait until the user has chosen whether to stop them
+			while (closeQuestion is { } question)
+				await question;
+
+			if (!canShowDialog || Ioc.Default.GetRequiredService<StatusCenterViewModel>().PendingOperations.IsStopping)
 				return ContentDialogResult.None;
 
+			return await ShowCoreAsync(dialog);
+		}
+
+		/// <summary>
+		/// Shows the question asked before closing while operations are running. An open dialog is answered first.
+		/// <paramref name="pointless"/> takes the question away again.
+		/// </summary>
+		public static async Task ShowCloseQuestionAsync(ContentDialog dialog, CancellationToken pointless)
+		{
+			while (!canShowDialog && !pointless.IsCancellationRequested)
+				await WaitForDialogAsync(pointless);
+
+			if (pointless.IsCancellationRequested)
+				return;
+
+			var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			closeQuestion = answered.Task;
+			try
+			{
+				using var registration = pointless.Register(dialog.Hide);
+				await ShowCoreAsync(dialog);
+			}
+			finally
+			{
+				closeQuestion = null;
+				answered.SetResult();
+			}
+		}
+
+		private static async Task WaitForDialogAsync(CancellationToken cancellationToken)
+		{
+			var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			using var registration = cancellationToken.Register(() => closed.TrySetResult());
+			PropertyChanged += OnChanged;
+			try
+			{
+				await closed.Task;
+			}
+			finally
+			{
+				PropertyChanged -= OnChanged;
+			}
+
+			void OnChanged(object? sender, PropertyChangedEventArgs e) => closed.TrySetResult();
+		}
+
+		private static async Task<ContentDialogResult> ShowCoreAsync(ContentDialog dialog)
+		{
 			try
 			{
 				CanShowDialog = false;

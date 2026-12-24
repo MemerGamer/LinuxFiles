@@ -161,6 +161,10 @@ namespace Files.App.UserControls.TabBar
 			if (tabItem is null)
 				return;
 
+			// The window closes with its last tab
+			if (Items.Count == 1 && Items.Contains(tabItem) && !App.CloseGuard.CanClose(() => CloseLastTab(tabItem)))
+				return;
+
 			if (MainWindow.Instance.Content is Frame rootFrame && rootFrame.Content is Files.App.Views.MainPage mainPage)
 				mainPage.DetachTabContent(tabItem);
 
@@ -177,6 +181,16 @@ namespace Files.App.UserControls.TabBar
 
 			if (Items.Count == 0)
 				MainWindow.Instance.Close();
+		}
+
+		private void CloseLastTab(TabBarItem tabItem)
+		{
+			if (Items.Contains(tabItem))
+				CloseTab(tabItem);
+
+			// Another tab was opened while the operations ended, for example by another program, and keeps the window open
+			if (Items.Count > 0)
+				App.CloseGuard.StayOpen();
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(Control))]

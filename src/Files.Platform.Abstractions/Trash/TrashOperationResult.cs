@@ -22,6 +22,12 @@ namespace Files.Platform.Abstractions.Trash
 		public bool XattrStale { get; init; }
 
 		/// <summary>
+		/// Whether the trash cannot take this item at all, although nothing is wrong with the item. It was left alone; deleting it
+		/// permanently is the only way to remove it.
+		/// </summary>
+		public bool TrashUnavailable { get; init; }
+
+		/// <summary>
 		/// Creates a successful result.
 		/// </summary>
 		public static TrashOperationResult Success(string source, string? resultPath = null, TrashItem? item = null)

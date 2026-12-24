@@ -250,7 +250,7 @@ namespace Files.App.Helpers
 			else
 			{
 				var normalizedPath = PathNormalization.NormalizePath(path);
-				var matchingCloudDrive = CloudDrivesManager.Drives.FirstOrDefault(x => normalizedPath.Equals(PathNormalization.NormalizePath(x.Path), StringComparison.OrdinalIgnoreCase));
+				var matchingCloudDrive = CloudDrivesManager.Drives.FirstOrDefault(x => normalizedPath.Equals(PathNormalization.NormalizePath(x.Path), FilePathComparison.Comparison));
 				imageSource = matchingCloudDrive?.Icon;
 
 				if (imageSource is null)
@@ -292,9 +292,9 @@ namespace Files.App.Helpers
 				iconSource = new FontIconSource() { Glyph = "\uE713" };
 				toolTipText = Strings.Settings.GetLocalizedResource();
 			}
-			else if (currentPath.Equals(Constants.UserEnvironmentPaths.DesktopPath, StringComparison.OrdinalIgnoreCase))
+			else if (currentPath.Equals(Constants.UserEnvironmentPaths.DesktopPath, FilePathComparison.Comparison))
 				tabLocationHeader = Strings.Desktop.GetLocalizedResource();
-			else if (currentPath.Equals(Constants.UserEnvironmentPaths.DownloadsPath, StringComparison.OrdinalIgnoreCase))
+			else if (currentPath.Equals(Constants.UserEnvironmentPaths.DownloadsPath, FilePathComparison.Comparison))
 				tabLocationHeader = Strings.Downloads.GetLocalizedResource();
 			else if (Constants.UserEnvironmentPaths.IsRecycleBinPath(currentPath))
 			{
@@ -328,7 +328,7 @@ namespace Files.App.Helpers
 			else
 			{
 				var normalizedCurrentPath = PathNormalization.NormalizePath(currentPath);
-				var matchingCloudDrive = CloudDrivesManager.Drives.FirstOrDefault(x => normalizedCurrentPath.Equals(PathNormalization.NormalizePath(x.Path), StringComparison.OrdinalIgnoreCase));
+				var matchingCloudDrive = CloudDrivesManager.Drives.FirstOrDefault(x => normalizedCurrentPath.Equals(PathNormalization.NormalizePath(x.Path), FilePathComparison.Comparison));
 				if (matchingCloudDrive is not null)
 				{
 					((ImageIconSource)iconSource).ImageSource = matchingCloudDrive.Icon;
@@ -338,10 +338,10 @@ namespace Files.App.Helpers
 				{
 					var matchingDrive = NetworkService.Computers.Cast<DriveItem>().FirstOrDefault(netDrive => normalizedCurrentPath.Contains(
 						PathNormalization.NormalizePath(netDrive.GetRequiredPath()),
-						StringComparison.OrdinalIgnoreCase));
+						FilePathComparison.Comparison));
 					matchingDrive ??= DrivesViewModel.Drives.Cast<DriveItem>().FirstOrDefault(drive => normalizedCurrentPath.Contains(
 						PathNormalization.NormalizePath(drive.GetRequiredPath()),
-						StringComparison.OrdinalIgnoreCase));
+						FilePathComparison.Comparison));
 					tabLocationHeader = matchingDrive is not null ? matchingDrive.Text : normalizedCurrentPath;
 				}
 				else

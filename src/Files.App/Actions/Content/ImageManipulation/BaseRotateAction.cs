@@ -68,6 +68,7 @@ namespace Files.App.Actions
 					var reason = ex switch
 					{
 						ImageNotRotatableException => Strings.RotateImageUnsupported.GetLocalizedResource(),
+						_ when FileOperationErrorText.IsReadOnlyDrive(ex) => Strings.ErrorDialogReadOnlyDrive.GetLocalizedResource(),
 						UnauthorizedAccessException => Strings.AccessDenied.GetLocalizedResource(),
 						_ => ex.Message,
 					};

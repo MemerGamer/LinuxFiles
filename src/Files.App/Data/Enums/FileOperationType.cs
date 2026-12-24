@@ -72,5 +72,10 @@ namespace Files.App.Data.Enums
 		/// A font has been installed
 		/// </summary>
 		InstallFont = 13,
+
+		/// <summary>
+		/// Items have been replaced or changed in a way that cannot be undone. In the history it keeps undo from reaching older operations
+		/// </summary>
+		Irreversible = 14,
 	}
 }

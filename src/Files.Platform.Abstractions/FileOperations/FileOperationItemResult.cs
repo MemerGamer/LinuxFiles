@@ -22,5 +22,8 @@ namespace Files.Platform.Abstractions.FileOperations
 	{
 		/// <summary>Gets whether the item was processed successfully.</summary>
 		public bool Succeeded => Status == FileOperationStatus.Succeeded;
+
+		/// <summary>Gets whether existing files were replaced, which can also be so for an item that failed or was cancelled after that.</summary>
+		public bool ReplacedFiles { get; init; }
 	}
 }

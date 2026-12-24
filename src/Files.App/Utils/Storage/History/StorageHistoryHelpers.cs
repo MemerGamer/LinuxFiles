@@ -54,7 +54,12 @@ namespace Files.App.Utils.Storage
 				try
 				{
 					App.HistoryWrapper.IncreaseIndex();
-					return await operations.Redo(App.HistoryWrapper.GetCurrentHistory());
+					ReturnResult result = await operations.Redo(App.HistoryWrapper.GetCurrentHistory());
+
+					// Nothing was redone. Undo would otherwise act on the item that was in the way
+					if (result is ReturnResult.Cancelled)
+						App.HistoryWrapper.DecreaseIndex();
+					return result;
 				}
 				finally
 				{

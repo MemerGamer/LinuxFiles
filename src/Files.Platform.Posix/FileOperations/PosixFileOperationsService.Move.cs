@@ -59,6 +59,7 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					if (PosixNative.TryRenameAt(sourceParent.Descriptor, name, destinationParent.Descriptor, destinationName, resolved.Replace, out var errno, context.Hooks))
 					{
+						context.ReplacedFiles |= resolved.Replace;
 						context.PathChanged(source, destination, stat.IsDirectory);
 						context.AddBytes(stat.IsRegularFile ? (long)stat.Size : 0, source);
 						context.ItemDone(source);

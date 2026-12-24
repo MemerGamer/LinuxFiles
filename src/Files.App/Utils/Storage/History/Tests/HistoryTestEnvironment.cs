@@ -112,6 +112,13 @@ namespace Files.App.Utils.Storage
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
 		public const string ErrorDialogMountInside = "ErrorDialogMountInside";
+		public const string ErrorDialogLinksNotSupported = "ErrorDialogLinksNotSupported";
+		public const string ErrorDialogReadOnlyDrive = "ErrorDialogReadOnlyDrive";
+		public const string AccessDeniedDeleteDialogText = "AccessDeniedDeleteDialogText";
+		public const string CannotUndoText = "CannotUndoText";
+		public const string CannotUndoTitle = "CannotUndoTitle";
+		public const string FailedToRestore = "FailedToRestore";
+		public const string FailedToRestoreText = "FailedToRestoreText";
 		public const string FileNotFoundDialogText = "FileNotFoundDialogText";
 		public const string FileNotFoundDialogTitle = "FileNotFoundDialogTitle";
 		public const string ItemAlreadyExistsDialogContent = "ItemAlreadyExistsDialogContent";

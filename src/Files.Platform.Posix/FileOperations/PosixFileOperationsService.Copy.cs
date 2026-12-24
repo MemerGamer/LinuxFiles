@@ -44,7 +44,7 @@ namespace Files.Platform.Posix.FileOperations
 			{
 				var entry = await CopyEntryAsync(source, destination, context, verifySource: true, destinationParent, sourceParent).ConfigureAwait(false);
 				if (entry.Status != FileOperationStatus.Succeeded)
-					throw new IOException(entry.ErrorMessage ?? "The trashed item could not be copied.");
+					throw new FailedOperationException(entry.ErrorKind, entry.ErrorMessage ?? "The trashed item could not be copied.");
 				return;
 			}
 
@@ -61,7 +61,7 @@ namespace Files.Platform.Posix.FileOperations
 				_hooks?.DirectoryCreated?.Invoke(temporary);
 				var result = await CopyDirectoryAsync(source, temporary, context, verifySource: true, sourceParent, destinationParent, merge: true, staging).ConfigureAwait(false);
 				if (result.Status != FileOperationStatus.Succeeded)
-					throw new IOException(result.ErrorMessage ?? "The trashed folder could not be copied.");
+					throw new FailedOperationException(result.ErrorKind, result.ErrorMessage ?? "The trashed folder could not be copied.");
 				cancellationToken.ThrowIfCancellationRequested();
 				if (!PosixNative.SameEntry(temporaryStat, PosixNative.StatAt(destinationParent.Descriptor, temporaryName, temporary)))
 					throw new IOException("The restore staging folder changed.");
@@ -298,13 +298,14 @@ namespace Files.Platform.Posix.FileOperations
 			// Copied byte for byte: a target that is not valid UTF-8 would not survive a string
 			var target = PosixNative.ReadLinkBytesAt(parent?.Descriptor ?? PosixNative.AtFdCwd, parent is null ? source : Path.GetFileName(source), source);
 			var name = replace ? Path.GetFileName(TemporaryPathNextTo(destination)) : Path.GetFileName(destination);
-			PosixNative.SymlinkAt(target, destinationParent.Descriptor, name, destination);
+			PosixNative.SymlinkAt(target, destinationParent.Descriptor, name, destination, context.Hooks?.SymlinkError?.Invoke(destination));
 			if (replace)
 			{
 				try
 				{
 					context.CancellationToken.ThrowIfCancellationRequested();
 					PosixNative.RenameAt(destinationParent.Descriptor, name, destinationParent.Descriptor, Path.GetFileName(destination), true, destination, context.Hooks);
+					context.ReplacedFiles = true;
 				}
 				finally
 				{
@@ -391,6 +392,7 @@ namespace Files.Platform.Posix.FileOperations
 					VerifyStoredSize(destinationParent, Path.GetFileName(temporary), destination, copied);
 				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
 				completed = true;
+				context.ReplacedFiles |= replace;
 				// Again, and for certain now: GVfs may close the file only when it is renamed
 				VerifyStoredSize(destinationParent, Path.GetFileName(destination), destination, copied);
 				if (afterPublish is not null)

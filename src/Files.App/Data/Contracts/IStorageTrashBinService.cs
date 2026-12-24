@@ -61,7 +61,7 @@ namespace Files.App.Data.Contracts
 		/// <summary>
 		/// Restores files and folders in Recycle Bin to original paths.
 		/// </summary>
-		/// <returns>True if succeeded; otherwise, false</returns>
-		Task<bool> RestoreAllTrashesAsync();
+		/// <returns>Null if everything was restored; otherwise what was not and why, or an empty text if it was stopped.</returns>
+		Task<string?> RestoreAllTrashesAsync();
 	}
 }

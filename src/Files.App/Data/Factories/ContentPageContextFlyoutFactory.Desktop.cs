@@ -160,7 +160,10 @@ namespace Files.App.Data.Factories
 			catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
 			{
 				App.Logger.LogWarning(ex, "Failed to create an item from a template");
-				await DialogDisplayHelper.ShowDialogAsync(Strings.AccessDenied.GetLocalizedResource(), Strings.AccessDeniedCreateDialogText.GetLocalizedResource());
+				if (FileOperationErrorText.IsReadOnlyDrive(ex))
+					await DialogDisplayHelper.ShowDialogAsync(Strings.ErrorDialogThisActionCannotBeDone.GetLocalizedResource(), Strings.ErrorDialogReadOnlyDrive.GetLocalizedResource());
+				else
+					await DialogDisplayHelper.ShowDialogAsync(Strings.AccessDenied.GetLocalizedResource(), Strings.AccessDeniedCreateDialogText.GetLocalizedResource());
 			}
 		}
 	}

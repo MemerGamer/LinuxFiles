@@ -190,7 +190,7 @@ namespace Files.Platform.Linux.Trash
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 					{
-						results.Add(TrashOperationResult.Failure(item.TrashedPath, ex.Message));
+						results.Add(Failure(item.TrashedPath, ex));
 					}
 				}
 
@@ -219,7 +219,7 @@ namespace Files.Platform.Linux.Trash
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 				{
-					return TrashOperationResult.Failure(item.TrashedPath, ex.Message);
+					return Failure(item.TrashedPath, ex);
 				}
 			}, cancellationToken);
 		}
@@ -291,10 +291,7 @@ namespace Files.Platform.Linux.Trash
 								}
 								catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 								{
-									failures.Add(TrashOperationResult.Failure(Path.Combine(path, name), ex.Message) with
-									{
-										ErrorKind = ex is MountInsideException ? FileOperationErrorKind.MountInside : null,
-									});
+									failures.Add(Failure(Path.Combine(path, name), ex));
 								}
 							}
 						}
@@ -302,7 +299,7 @@ namespace Files.Platform.Linux.Trash
 					}
 					catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 					{
-						failures.Add(TrashOperationResult.Failure(location.Root, ex.Message));
+						failures.Add(Failure(location.Root, ex));
 					}
 				}
 
@@ -350,13 +347,12 @@ namespace Files.Platform.Linux.Trash
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 			{
-				return TrashOperationResult.Failure(source, ex.Message) with
-				{
-					TrashUnavailable = ex is TrashOnOtherFileSystemException,
-					ErrorKind = ex is MountInsideException ? FileOperationErrorKind.MountInside : null,
-				};
+				return Failure(source, ex) with { TrashUnavailable = ex is TrashOnOtherFileSystemException };
 			}
 		}
+
+		private static TrashOperationResult Failure(string source, Exception exception)
+			=> TrashOperationResult.Failure(source, exception.Message) with { ErrorKind = FileOperationErrors.Classify(exception) };
 
 		private static void ThrowIfMountInside(IReadOnlyList<MountEntry> mounts, string realPath)
 		{
@@ -390,6 +386,10 @@ namespace Files.Platform.Linux.Trash
 			var location = ResolveLocation(realPath, create: true, out var topDir);
 			if (location is null)
 				return TrashOperationResult.Failure(path, "No usable trash directory was found.") with { TrashUnavailable = true };
+
+			// The system would call this an invalid name
+			if (MountInfoMountResolver.IsUnder(RealPath(location.Root), realPath))
+				return TrashOperationResult.Failure(path, "The trash is inside this folder.") with { ErrorKind = FileOperationErrorKind.InvalidDestination };
 
 			var storedPath = topDir is null ? full : Path.GetRelativePath(topDir, realPath);
 			var isDirectory = IsDirectoryEntry(full);
@@ -465,7 +465,7 @@ namespace Files.Platform.Linux.Trash
 			{
 				FileOperationStatus.Succeeded => true,
 				FileOperationStatus.Cancelled => throw new OperationCanceledException(cancellationToken),
-				_ => throw new IOException(result.ErrorMessage ?? $"'{destination}' could not be created."),
+				_ => throw new FailedOperationException(result.ErrorKind, result.ErrorMessage ?? $"'{destination}' could not be created."),
 			};
 		}
 
@@ -645,7 +645,7 @@ namespace Files.Platform.Linux.Trash
 			using var files = OpenTrustedChild(trashRoot.Descriptor, FilesDirectoryName, location.FilesDirectory);
 			using var info = OpenTrustedChild(trashRoot.Descriptor, InfoDirectoryName, location.InfoDirectory);
 			if (!files.EntryExists(name))
-				return TrashOperationResult.Failure(item.TrashedPath, "The trashed item no longer exists.");
+				return TrashOperationResult.Failure(item.TrashedPath, "The trashed item no longer exists.") with { ErrorKind = FileOperationErrorKind.NotFound };
 
 			// A destination chosen by the user needs no metadata; the volume containment below only guards stored paths.
 			var destination = chosenDestination;
@@ -700,7 +700,7 @@ namespace Files.Platform.Linux.Trash
 						destinationName = Path.GetFileName(destination);
 						break;
 					default:
-						return TrashOperationResult.Failure(item.TrashedPath, "The destination already exists.");
+						return TrashOperationResult.Failure(item.TrashedPath, "The destination already exists.") with { ErrorKind = FileOperationErrorKind.AlreadyExists };
 				}
 			}
 

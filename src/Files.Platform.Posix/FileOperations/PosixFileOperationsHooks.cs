@@ -43,6 +43,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns true to simulate that the group or access list of a moved item could not be carried over. Receives the source path.</summary>
 		public Func<string, bool>? AccessCopyFails { get; init; }
 
+		/// <summary>Returns an errno to simulate that a symbolic link cannot be created, or null to invoke libc. Receives the destination path.</summary>
+		public Func<string, int?>? SymlinkError { get; init; }
+
 		/// <summary>Overrides the owner of an image that is about to be replaced by a turned one.</summary>
 		public Func<uint>? SourceOwner { get; init; }
 

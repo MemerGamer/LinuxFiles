@@ -193,18 +193,27 @@ namespace Files.Platform.Posix.Native
 		public static void SymlinkAt(string target, int dirfd, string name, string displayPath)
 		{
 			if (symlinkat(target, dirfd, name) != 0)
-				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+				throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		// FAT and exFAT answer EPERM, shares and servers one of the others; a missing permission is EACCES
+		private static Exception CreateLinkException(int errno, string displayPath)
+			=> errno == 1 || (s_isMacOS ? errno is 45 or 78 or 102 : errno is 38 or 95) // ENOTSUP, ENOSYS, EOPNOTSUPP
+				? new LinksNotSupportedException(displayPath)
+				: CreateException(errno, displayPath);
+
 		/// <summary>Creates a link with exactly the given target bytes (without the terminating NUL).</summary>
-		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath)
+		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath, int? injectedError = null)
 		{
+			if (injectedError is { } injected)
+				throw CreateLinkException(injected, displayPath);
+
 			var terminated = new byte[target.Length + 1];
 			target.CopyTo(terminated);
 			fixed (byte* pointer = terminated)
 			{
 				if (symlinkat(pointer, dirfd, name) != 0)
-					throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
+					throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
 			}
 		}
 

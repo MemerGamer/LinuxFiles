@@ -211,7 +211,7 @@ namespace Files.Platform.MacOS
 						switch (conflictBehavior)
 						{
 							case TrashRestoreConflictBehavior.Fail:
-								results.Add(TrashOperationResult.Failure(item.TrashedPath, $"'{destination}' already exists."));
+								results.Add(TrashOperationResult.Failure(item.TrashedPath, $"'{destination}' already exists.") with { ErrorKind = Files.Platform.Abstractions.FileOperations.FileOperationErrorKind.AlreadyExists });
 								continue;
 							case TrashRestoreConflictBehavior.Replace:
 								Delete(destination);

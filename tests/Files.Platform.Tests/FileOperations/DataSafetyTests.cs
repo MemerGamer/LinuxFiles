@@ -152,6 +152,8 @@ namespace Files.Platform.Tests.FileOperations
 		[TestMethod]
 		[DataRow(28, FileOperationErrorKind.NoSpace)]
 		[DataRow(27, FileOperationErrorKind.FileTooLarge)]
+		[DataRow(30, FileOperationErrorKind.ReadOnlyDrive)]
+		[DataRow(13, FileOperationErrorKind.AccessDenied)]
 		[DataRow(5, FileOperationErrorKind.DriveUnavailable)]
 		[DataRow(107, FileOperationErrorKind.DriveUnavailable)]
 		[DataRow(116, FileOperationErrorKind.DriveUnavailable)]
@@ -162,6 +164,57 @@ namespace Files.Platform.Tests.FileOperations
 
 			Assert.AreEqual(expected, (await service.CopyAsync([source], Dst))[0].ErrorKind);
 			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+		}
+
+		[TestMethod]
+		[DataRow(1, FileOperationErrorKind.LinksNotSupported)] // FAT
+		[DataRow(95, FileOperationErrorKind.LinksNotSupported)] // SMB
+		[DataRow(38, FileOperationErrorKind.LinksNotSupported)] // FUSE
+		[DataRow(13, FileOperationErrorKind.AccessDenied)]
+		[DataRow(30, FileOperationErrorKind.ReadOnlyDrive)]
+		public async Task CopyOrMove_LinkThatCannotBeStored_NamesTheReasonAndCopiesTheRest(int errno, FileOperationErrorKind expected)
+		{
+			foreach (var move in new[] { false, true })
+			{
+				var folder = Path.Combine(Src, "folder" + move);
+				Write(Path.Combine(folder, "a.txt"), "content");
+				var link = Path.Combine(folder, "link");
+				File.CreateSymbolicLink(link, "target");
+				var service = new PosixFileOperationsService((_, _) => false, new PosixFileOperationsHooks { SymlinkError = _ => errno });
+
+				var result = (move ? await service.MoveAsync([folder], Dst) : await service.CopyAsync([folder], Dst))[0];
+
+				Assert.AreEqual(expected, result.ErrorKind, result.ErrorMessage);
+				Assert.AreEqual("target", new FileInfo(link).LinkTarget);
+				Assert.AreEqual("content", File.ReadAllText(Path.Combine(Dst, Path.GetFileName(folder), "a.txt")));
+			}
+		}
+
+		// CI mounts such a drive (see ci-linux.yml)
+		[TestMethod]
+		public async Task ReadOnlyDrive_IsNamedAsTheReason()
+		{
+			var drive = Environment.GetEnvironmentVariable("FILES_TEST_READ_ONLY_DIR");
+			if (string.IsNullOrEmpty(drive))
+				Assert.Inconclusive("FILES_TEST_READ_ONLY_DIR is not set");
+			var file = Write(Path.Combine(Src, "a.txt"));
+			var onDrive = Path.Combine(drive, "kept.txt");
+			var service = new PosixFileOperationsService();
+
+			FileOperationItemResult[] results =
+			[
+				(await service.CopyAsync([file], drive))[0],
+				(await service.CopyAsync([Src], drive))[0],
+				(await service.MoveAsync([onDrive], Dst))[0],
+				(await service.DeleteAsync([onDrive]))[0],
+				await service.RenameAsync(onDrive, "other.txt"),
+				await service.CreateFolderAsync(drive, "new"),
+				await service.CreateFileAsync(drive, "new"),
+			];
+
+			foreach (var result in results)
+				Assert.AreEqual(FileOperationErrorKind.ReadOnlyDrive, result.ErrorKind, result.ErrorMessage);
+			Assert.IsTrue(File.Exists(onDrive));
 		}
 
 		[TestMethod]

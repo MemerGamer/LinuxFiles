@@ -364,7 +364,7 @@ namespace Files.App.Utils.Storage
 				{
 					foreach (var conflictItem in itemsResult)
 					{
-						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.SourcePath == histSrcItem.Path && Path.GetFileName(conflictItem.SourcePath) != conflictItem.CustomName)
+						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.ConflictResolveOption is not FileNameConflictResolveOptionType.ReplaceExisting && conflictItem.SourcePath == histSrcItem.Path && Path.GetFileName(conflictItem.SourcePath) != conflictItem.CustomName)
 						{
 							var renameHistory = await filesystemOperations.RenameAsync(histDestItem, conflictItem.CustomName, NameCollisionOption.FailIfExists, banner.ProgressEventSource, token);
 							if (renameHistory?.Destination is { Count: > 0 } renameDestinations)
@@ -489,7 +489,7 @@ namespace Files.App.Utils.Storage
 				{
 					foreach (var conflictItem in itemsResult)
 					{
-						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.SourcePath == histSrcItem.Path)
+						if (!string.IsNullOrEmpty(conflictItem.CustomName) && conflictItem.ConflictResolveOption is not FileNameConflictResolveOptionType.ReplaceExisting && conflictItem.SourcePath == histSrcItem.Path)
 						{
 							var renameHistory = await filesystemOperations.RenameAsync(histDestItem, conflictItem.CustomName, NameCollisionOption.FailIfExists, banner.ProgressEventSource, token);
 							if (renameHistory?.Destination is { Count: > 0 } renameDestinations)

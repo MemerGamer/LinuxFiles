@@ -109,6 +109,7 @@ jobs:
         fi
 
     # MountedDriveTests: folders with another folder mounted in them, one of them in a trash, and a Btrfs drive for subvolumes.
+    # DataSafetyTests: a read-only drive.
     # ForeignDriveTests: a FAT drive of the user, one that everyone may write to but that belongs to root, and a folder that is also mounted elsewhere.
     - name: Mount drives for the file operation tests
       run: |
@@ -132,6 +133,11 @@ jobs:
         mkdir "$RUNNER_TEMP/btrfs"
         sudo mount -o loop "$RUNNER_TEMP/btrfs.img" "$RUNNER_TEMP/btrfs"
         sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/btrfs"
+        mkdir "$RUNNER_TEMP/read-only"
+        echo content > "$RUNNER_TEMP/read-only/kept.txt"
+        sudo mount --bind "$RUNNER_TEMP/read-only" "$RUNNER_TEMP/read-only"
+        sudo mount -o remount,bind,ro "$RUNNER_TEMP/read-only"
+        echo "FILES_TEST_READ_ONLY_DIR=$RUNNER_TEMP/read-only" >> "$GITHUB_ENV"
         echo "FILES_TEST_MOUNTED_DIR=$mounted" >> "$GITHUB_ENV"
         echo "FILES_TEST_BTRFS_DIR=$RUNNER_TEMP/btrfs" >> "$GITHUB_ENV"
         echo "FILES_TEST_SAME_FOLDER_DIRS=$RUNNER_TEMP/folder:$RUNNER_TEMP/share" >> "$GITHUB_ENV"

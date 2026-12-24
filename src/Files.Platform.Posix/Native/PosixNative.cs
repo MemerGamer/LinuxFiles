@@ -73,6 +73,7 @@ namespace Files.Platform.Posix.Native
 		private const int ELOOP = 40;
 		private const int ELOOP_MACOS = 62;
 		private const int ENOTDIR = 20;
+		private const int EROFS = 30;
 		private const int MaxEintrAttempts = 4;
 
 		private static readonly bool s_armLayout = RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm;
@@ -386,7 +387,8 @@ namespace Files.Platform.Posix.Native
 			=> errno switch
 			{
 				ENOENT => new FileNotFoundException("The item does not exist.", path),
-				1 or 13 or 30 => new UnauthorizedAccessException($"Access to '{path}' is denied."),
+				1 or 13 => new UnauthorizedAccessException($"Access to '{path}' is denied."),
+				EROFS => new UnauthorizedAccessException($"The drive of '{path}' is read-only.") { HResult = EROFS },
 				_ => new IOException($"The operation on '{path}' failed with errno {errno}.", errno),
 			};
 
@@ -436,6 +438,10 @@ namespace Files.Platform.Posix.Native
 	/// <summary>A folder that is to be deleted or moved is or holds a mounted drive. Nothing on that drive was touched.</summary>
 	internal sealed class MountInsideException(string path)
 		: IOException($"'{path}' is on another drive that is mounted there. Unmount it first.");
+
+	/// <summary>The drive or server of a new symbolic link cannot store links.</summary>
+	internal sealed class LinksNotSupportedException(string path)
+		: IOException($"The drive of '{path}' cannot store symbolic links.");
 
 	/// <summary>
 	/// An open directory descriptor that child operations are performed relative to.

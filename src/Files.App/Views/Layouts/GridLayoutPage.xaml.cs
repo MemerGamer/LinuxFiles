@@ -896,13 +896,12 @@ namespace Files.App.Views.Layouts
 				.ToHashSet() ?? [];
 			var filesAndFolders = shellViewModel.FilesAndFolders.ToList();
 			foreach (ListedItem listedItem in filesAndFolders)
-			{
-				if (request != iconReloadRequest)
-					return;
 				listedItem.ItemPropertiesInitialized = false;
-				if (realizedItems.Contains(listedItem))
-					await shellViewModel.LoadExtendedItemPropertiesAsync(listedItem);
-			}
+
+			// Items that aren't realized load when they're realized
+			await Task.WhenAll(realizedItems.Select(shellViewModel.LoadExtendedItemPropertiesAsync));
+			if (request != iconReloadRequest)
+				return;
 
 			if (shellViewModel.EnabledGitProperties is not GitProperties.None)
 			{

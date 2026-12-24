@@ -660,6 +660,7 @@ namespace Files.Platform.Linux.Trash
 					await CopyOverFileAsync(operations, item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
 				else
 					await operations.CopyRestoreEntryAsync(item.TrashedPath, destination, files, parent, cancellationToken).ConfigureAwait(false);
+				PosixNative.SyncFileSystem(parent.Descriptor, destination, _options.FileOperationsHooks?.SyncError?.Invoke(destination));
 				copiedSource = sourceStat;
 			}
 

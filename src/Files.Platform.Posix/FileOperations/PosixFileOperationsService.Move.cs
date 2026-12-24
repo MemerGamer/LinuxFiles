@@ -68,11 +68,23 @@ namespace Files.Platform.Posix.FileOperations
 						throw PosixNative.CreateException(errno, destination);
 				}
 
+				if (!sameDevice && !context.DestinationFolderSynced)
+				{
+					PosixNative.SyncFolderAndParents(destinationParent.Descriptor);
+					context.DestinationFolderSynced = true;
+				}
+
 				if (stat.IsDirectory)
 					return await MoveDirectoryContentsAsync(source, destination, stat, resolved.Replace, sourceParent, destinationParent, context, isSameDevice).ConfigureAwait(false);
 
 				if (stat.IsSpecial)
 					throw new FileOperationException(FileOperationErrorKind.UnsupportedFileType, "FIFOs, sockets and device files cannot be moved across file systems.", source);
+
+				if (sourceKind == EntryKind.Symlink && resolved.Replace && IsSameFolder(sourceParent, destinationParent, Path.GetDirectoryName(destination)!))
+				{
+					context.ItemDone(source);
+					return AlreadyInPlace(source, destination);
+				}
 
 				using var moveSourceHandle = sourceKind == EntryKind.Symlink ? OpenMoveSource(sourceParent, name, source) : null;
 				VerifyMoveSource(sourceParent, name, stat, source);
@@ -88,6 +100,7 @@ namespace Files.Platform.Posix.FileOperations
 						}, stat).ConfigureAwait(false);
 				if (sourceKind == EntryKind.Symlink && copy.Status == FileOperationStatus.Succeeded)
 				{
+					SyncPublished(destinationParent, destination, context);
 					context.Hooks?.BeforeDeleteEntry?.Invoke(source);
 					context.CancellationToken.ThrowIfCancellationRequested();
 					DeleteMoveSource(sourceParent, name, stat, source, (int)moveSourceHandle!.DangerousGetHandle(), context);
@@ -121,6 +134,13 @@ namespace Files.Platform.Posix.FileOperations
 				context.Hooks?.DirectoryCreated?.Invoke(destination);
 			}
 			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
+			if (!created && IsSameFolder(sourceDirectory, destinationDirectory, destination))
+			{
+				context.ItemDone(source);
+				return AlreadyInPlace(source, destination);
+			}
+			if (created || !isSameDevice(source, destination))
+				SyncPublished(destinationParent, destination, context);
 
 			var result = Outcome.Success(destination);
 			foreach (var name in sourceDirectory.ListNames())

@@ -28,7 +28,7 @@ namespace Files.App.Utils.StatusCenter
 			}
 		}
 
-		/// <summary>Whether the operations were told to stop because the app is closing. This is final: an operation that starts later is stopped too.</summary>
+		/// <summary>Whether the operations were told to stop because the app is closing. An operation that starts later is stopped too, until <see cref="Resume"/>.</summary>
 		public bool IsStopping { get; private set; }
 
 		/// <summary>Adds an operation that is cancelled with <paramref name="cancel"/>. It counts until it is disposed.</summary>
@@ -62,6 +62,13 @@ namespace Files.App.Utils.StatusCenter
 
 			foreach (var operation in running)
 				operation.Cancel();
+		}
+
+		/// <summary>The app stays open: operations that start from now on run again.</summary>
+		public void Resume()
+		{
+			lock (gate)
+				IsStopping = false;
 		}
 
 		/// <summary>Completes as soon as no operation is running.</summary>

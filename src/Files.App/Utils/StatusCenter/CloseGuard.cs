@@ -54,6 +54,17 @@ namespace Files.App.Utils.StatusCenter
 			return false;
 		}
 
+		/// <summary>
+		/// Has to be called when <c>close</c> did not end the app after all. Without it, everything started later would be stopped at
+		/// once, and the next request to close would not ask.
+		/// </summary>
+		public void StayOpen()
+		{
+			mayClose = false;
+			stoppingSince = null;
+			operations.Resume();
+		}
+
 		private async Task AskToStopAsync(Action close)
 		{
 			var (confirmed, finished) = await AskAsync(CloseQuestion.StopOperations);

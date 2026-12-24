@@ -158,6 +158,33 @@ namespace Files.Platform.Tests.StatusCenter
 		}
 
 		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task WindowThatStaysOpen_WorksAndAsksAsBefore(bool stop)
+		{
+			// The last tab closes, but another one was opened while the operations ended
+			var tabClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var copy = _operations.Begin();
+			_guard.CanClose(() =>
+			{
+				_guard.StayOpen();
+				tabClosed.SetResult();
+			});
+			if (stop)
+				_asked[0].Answer.SetResult(true);
+			copy.Dispose();
+			await tabClosed.Task.WaitAsync(Timeout);
+
+			using var next = _operations.Begin();
+			Assert.IsFalse(_operations.IsStopping);
+			Assert.IsFalse(next.Token.IsCancellationRequested);
+			Close();
+			Assert.AreEqual(0, _closeCount);
+			Assert.HasCount(2, _asked);
+			Assert.AreEqual(CloseQuestion.StopOperations, _asked[1].Question);
+		}
+
+		[TestMethod]
 		public void Scope_FollowsTheTokenOfItsCaller()
 		{
 			using var caller = new CancellationTokenSource();

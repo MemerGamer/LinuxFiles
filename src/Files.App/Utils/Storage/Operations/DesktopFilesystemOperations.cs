@@ -96,6 +96,23 @@ namespace Files.App.Utils.Storage
 		private static Task ShowRestoreFailedAsync(IReadOnlyList<TrashOperationResult> failures, IEnumerable<TrashItem> items)
 			=> DialogDisplayHelper.ShowDialogAsync(Strings.FailedToRestore.GetLocalizedResource(), FileOperationErrorText.ForRestore(failures, items));
 
+		/// <summary>Says why a copy or move failed, and names what it left at the destination.</summary>
+		private static async Task ShowTransferErrorAsync(FileOperationItemResult failure, IReadOnlyList<string> copies, IReadOnlyList<string> incomplete)
+		{
+			if (copies.Count == 0 && incomplete.Count == 0)
+			{
+				await ShowErrorAsync(failure.ErrorKind, failure.ErrorPath ?? failure.Source);
+				return;
+			}
+
+			var reason = failure switch
+			{
+				{ ErrorKind: FileOperationErrorKind.AccessDenied, CopiedTo: not null } => Strings.AccessDeniedDeleteDialogText.GetLocalizedResource(),
+				_ => FileOperationErrorText.Get(failure.ErrorKind),
+			};
+			await DialogDisplayHelper.ShowDialogAsync(Strings.IncompleteFoldersTitle.GetLocalizedResource(), FileOperationErrorText.ForTransfer(reason, copies, incomplete));
+		}
+
 		private static async Task ShowIncompleteFoldersAsync(IReadOnlyList<string> folders)
 		{
 			// While the app closes, they are named together when all operations have stopped
@@ -312,6 +329,7 @@ namespace Files.App.Utils.Storage
 			FileOperationItemResult? firstFailure = null;
 			var cancelled = false;
 			var incomplete = new List<string>();
+			var copies = new List<string>();
 			var restoreFailures = new List<TrashOperationResult>();
 			var trashed = new Dictionary<string, TrashItem>(StringComparer.Ordinal);
 			long baseItems = 0, baseBytes = 0;
@@ -449,6 +467,10 @@ namespace Files.App.Utils.Storage
 					{
 						if (result.Status == FileOperationStatus.Failed)
 							firstFailure ??= result;
+						if (result.CopiedTo is { } copy)
+							copies.Add(copy);
+						if (result.IncompleteFolder is { } folder)
+							incomplete.Add(folder);
 						// An error inside the folder: files next to it may already have been replaced
 						overwritten |= entry.Collision == FileNameConflictResolveOptionType.ReplaceExisting &&
 							result.ErrorKind is not FileOperationErrorKind.MountInside && result.ErrorPath is { } inside &&
@@ -482,6 +504,8 @@ namespace Files.App.Utils.Storage
 				fsProgress.ReportStatus(FileSystemStatusCode.Generic);
 				if (incomplete.Count > 0)
 					await ShowIncompleteFoldersAsync(incomplete);
+				if (firstFailure is not null && copies.Count > 0)
+					await ShowTransferErrorAsync(firstFailure, copies, []);
 			}
 			else if (firstFailure is not null || restoreFailures.Count > 0)
 			{
@@ -489,7 +513,7 @@ namespace Files.App.Utils.Storage
 				if (restoreFailures.Count > 0)
 					await ShowRestoreFailedAsync(restoreFailures, trashed.Values);
 				if (firstFailure is not null)
-					await ShowErrorAsync(firstFailure.ErrorKind, firstFailure.ErrorPath ?? firstFailure.Source);
+					await ShowTransferErrorAsync(firstFailure, copies, incomplete);
 			}
 			else
 			{

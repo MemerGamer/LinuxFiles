@@ -31,5 +31,15 @@ namespace Files.Platform.Tests.StatusCenter
 
 			Assert.AreEqual("a\uFFFDb\n" + new string('x', 79) + "\u2026", result);
 		}
+
+		[TestMethod]
+		public void Format_KeepsTheEndOfALongPath()
+		{
+			var end = new string('x', 70) + "/photo.jpg";
+
+			var result = ItemNameList.Format(["/home/" + end[1..], "/\U0001F600" + end[1..]], _ => "");
+
+			Assert.AreEqual($"\u2026/{end[1..]}\n\u2026{end[1..]}", result);
+		}
 	}
 }

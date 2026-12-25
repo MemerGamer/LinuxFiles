@@ -37,6 +37,7 @@ namespace Files.Platform.Posix.FileOperations
 		private async Task<Outcome> MoveEntryAsync(string source, string destination, DirectoryHandle sourceParent, DirectoryHandle destinationParent, FileOperationContext context, Func<string, string, bool> isSameDevice, bool topLevel = false)
 		{
 			context.CancellationToken.ThrowIfCancellationRequested();
+			var copied = false;
 			try
 			{
 				var name = Path.GetFileName(source);
@@ -98,6 +99,7 @@ namespace Files.Platform.Posix.FileOperations
 					: await CopyFileAsync(source, destination, resolved.Replace, context, verifySource: true, sourceParent, destinationParent,
 						(input, openedStat) =>
 						{
+							copied = true;
 							context.Hooks?.BeforeDeleteEntry?.Invoke(source);
 							context.CancellationToken.ThrowIfCancellationRequested();
 							DeleteMoveSource(sourceParent, name, openedStat, source, (int)input.SafeFileHandle.DangerousGetHandle(), context);
@@ -106,6 +108,7 @@ namespace Files.Platform.Posix.FileOperations
 				if (sourceKind == EntryKind.Symlink && copy.Status == FileOperationStatus.Succeeded)
 				{
 					SyncPublished(destinationParent, destination, context);
+					copied = true;
 					context.Hooks?.BeforeDeleteEntry?.Invoke(source);
 					context.CancellationToken.ThrowIfCancellationRequested();
 					DeleteMoveSource(sourceParent, name, stat, source, (int)moveSourceHandle!.DangerousGetHandle(), context);
@@ -119,7 +122,7 @@ namespace Files.Platform.Posix.FileOperations
 			}
 			catch (Exception ex) when (ex is not OutOfMemoryException)
 			{
-				return Outcome.FromException(ex, ex is FileOperationException ? destination : source);
+				return Outcome.FromException(ex, ex is FileOperationException ? destination : source) with { LeftAt = copied ? destination : null, IsComplete = copied };
 			}
 		}
 
@@ -135,60 +138,71 @@ namespace Files.Platform.Posix.FileOperations
 			if (!created && !merge)
 				throw PosixNative.CreateException(17, destination);
 			if (created)
-			{
 				PosixNative.MkdirAt(destinationParent.Descriptor, destinationName, 0x1C0, destination); // 0700
-				context.Hooks?.DirectoryCreated?.Invoke(destination);
-			}
-			using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
-			if (!created && IsSameFolder(sourceDirectory, destinationDirectory, destination))
-			{
-				context.ItemDone(source);
-				return AlreadyInPlace(source, destination);
-			}
-			if (created || !isSameDevice(source, destination))
-				SyncPublished(destinationParent, destination, context);
 
+			var left = created;
 			var result = Outcome.Success(destination);
+			var finished = false;
 			try
 			{
-				foreach (var name in sourceDirectory.ListNames())
+				if (created)
+					context.Hooks?.DirectoryCreated?.Invoke(destination);
+				using var destinationDirectory = DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination);
+				left = true;
+				if (!created && IsSameFolder(sourceDirectory, destinationDirectory, destination))
 				{
-					var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
-					result = result.Combine(childOutcome, destination);
-					if (result.ErrorKind is FileOperationErrorKind.MountInside)
-						break;
+					context.ItemDone(source);
+					return AlreadyInPlace(source, destination);
 				}
-			}
-			catch (OperationCanceledException)
-			{
-				// The outermost folder is the last one to get here
-				context.IncompleteFolder = destination;
-				throw;
-			}
+				if (created || !isSameDevice(source, destination))
+					SyncPublished(destinationParent, destination, context);
 
-			if (created)
-				ApplyDirectoryMetadata(destinationDirectory, CopyAccess(sourceDirectory.Descriptor, destinationDirectory.Descriptor, stat, source, context), destination);
-
-			if (result.Status == FileOperationStatus.Succeeded)
-			{
-				if (!PosixNative.TryStat(sourceDirectory.Descriptor, out var removalStat))
-					throw PosixNative.CreateException(5, source);
-				context.Hooks?.BeforeDeleteEntry?.Invoke(source);
-				context.CancellationToken.ThrowIfCancellationRequested();
-				VerifyMoveSource(sourceParent, Path.GetFileName(source), stat, source);
 				try
 				{
-					DeleteMoveSource(sourceParent, Path.GetFileName(source), removalStat, source, sourceDirectory.Descriptor, context);
-					context.PathChanged(source, created ? destination : null, xattrStale: created);
+					foreach (var name in sourceDirectory.ListNames())
+					{
+						var childOutcome = await MoveEntryAsync(Path.Combine(source, name), Path.Combine(destination, name), sourceDirectory, destinationDirectory, context, isSameDevice).ConfigureAwait(false);
+						result = result.Combine(childOutcome, destination);
+						if (result.ErrorKind is FileOperationErrorKind.MountInside)
+							break;
+					}
+					finished = true;
 				}
-				catch (IOException ex) when (ex.HResult == 39 && sourceDirectory.ListNames().Count > 0)
+				catch (OperationCanceledException)
 				{
-					// Items the user chose to skip remain in the source folder.
+					// The outermost folder is the last one to get here
+					context.IncompleteFolder = destination;
+					throw;
 				}
-			}
 
-			context.ItemDone(source);
-			return result;
+				if (created)
+					ApplyDirectoryMetadata(destinationDirectory, CopyAccess(sourceDirectory.Descriptor, destinationDirectory.Descriptor, stat, source, context), destination);
+
+				if (result.Status == FileOperationStatus.Succeeded)
+				{
+					if (!PosixNative.TryStat(sourceDirectory.Descriptor, out var removalStat))
+						throw PosixNative.CreateException(5, source);
+					context.Hooks?.BeforeDeleteEntry?.Invoke(source);
+					context.CancellationToken.ThrowIfCancellationRequested();
+					VerifyMoveSource(sourceParent, Path.GetFileName(source), stat, source);
+					try
+					{
+						DeleteMoveSource(sourceParent, Path.GetFileName(source), removalStat, source, sourceDirectory.Descriptor, context);
+						context.PathChanged(source, created ? destination : null, xattrStale: created);
+					}
+					catch (IOException ex) when (ex.HResult == 39 && sourceDirectory.ListNames().Count > 0)
+					{
+						// Items the user chose to skip remain in the source folder.
+					}
+				}
+
+				context.ItemDone(source);
+				return result.In(destination);
+			}
+			catch (Exception ex) when (left && ex is not (OperationCanceledException or OutOfMemoryException))
+			{
+				return Outcome.FromException(ex, ex is FileOperationException ? destination : source).In(destination) with { IsComplete = finished && result.IsComplete };
+			}
 		}
 
 		private static Microsoft.Win32.SafeHandles.SafeFileHandle OpenMoveSource(DirectoryHandle parent, string name, string source)

@@ -966,6 +966,48 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		public async Task MoveWhoseOriginalsCannotBeRemovedNamesTheCopies()
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var file = CreateSource();
+			var hooks = new PosixFileOperationsHooks { BeforeDeleteEntry = _ => throw new IOException("read-only", 30) };
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var status = new StatusProgress();
+
+			var history = await failing.MoveItemsAsync([file, new StorableWithPath(folder, FilesystemItemType.Directory)], [Destination(), Destination("album")],
+				[FileNameConflictResolveOptionType.GenerateNewName, FileNameConflictResolveOptionType.GenerateNewName], status, CancellationToken.None);
+
+			Assert.IsNull(history);
+			CollectionAssert.AreEqual(new[] { $"ErrorDialogReadOnlyDrive\n\nCopiesLeftText\n\n{Destination()}\n{Destination("album")}" }, DialogDisplayHelper.Messages);
+			Assert.AreNotEqual(FileSystemStatusCode.Success, status.Last);
+			Assert.IsTrue(File.Exists(file.Path));
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "photo")));
+			Assert.IsTrue(File.Exists(Path.Combine(Destination("album"), "photo")));
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task FailedCopyOrMoveNamesTheIncompleteFolder(bool move)
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var hooks = new PosixFileOperationsHooks { CloseError = _ => 28 };
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var source = new StorableWithPath(folder, FilesystemItemType.Directory);
+
+			_ = move
+				? await failing.MoveAsync(source, Destination("album"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None)
+				: await failing.CopyAsync(source, Destination("album"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			CollectionAssert.AreEqual(new[] { $"ErrorDialogNoSpace\n\nFoldersLeftIncompleteText\n\n{Destination("album")}" }, DialogDisplayHelper.Messages);
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "photo")));
+		}
+
+		[TestMethod]
 		public async Task PartialCopyFailureRecordsOnlyTheSuccessfulPair()
 		{
 			var source = CreateSource();

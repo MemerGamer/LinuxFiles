@@ -25,5 +25,11 @@ namespace Files.Platform.Abstractions.FileOperations
 
 		/// <summary>Gets whether existing files were replaced, which can also be so for an item that failed or was cancelled after that.</summary>
 		public bool ReplacedFiles { get; init; }
+
+		/// <summary>Gets where a failed move left a complete copy, because the original could not be removed.</summary>
+		public string? CopiedTo { get; init; }
+
+		/// <summary>Gets the folder at the destination that is incomplete because an error stopped the copy or move of something in it.</summary>
+		public string? IncompleteFolder { get; init; }
 	}
 }

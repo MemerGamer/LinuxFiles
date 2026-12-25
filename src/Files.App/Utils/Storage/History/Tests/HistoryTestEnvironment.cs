@@ -115,6 +115,8 @@ namespace Files.App.Utils.Storage
 		public const string ErrorDialogDriveUnavailable = "ErrorDialogDriveUnavailable";
 		public const string ErrorDialogFileTooLarge = "ErrorDialogFileTooLarge";
 		public const string ErrorDialogNoSpace = "ErrorDialogNoSpace";
+		public const string ErrorDialogNotStored = "ErrorDialogNotStored";
+		public const string ErrorDialogOldFileRenamed = "ErrorDialogOldFileRenamed";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
 		public const string ErrorDialogMountInside = "ErrorDialogMountInside";

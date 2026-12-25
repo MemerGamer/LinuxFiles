@@ -299,17 +299,19 @@ namespace Files.Platform.Posix.FileOperations
 			var target = PosixNative.ReadLinkBytesAt(parent?.Descriptor ?? PosixNative.AtFdCwd, parent is null ? source : Path.GetFileName(source), source);
 			var name = replace ? Path.GetFileName(TemporaryPathNextTo(destination)) : Path.GetFileName(destination);
 			PosixNative.SymlinkAt(target, destinationParent.Descriptor, name, destination, context.Hooks?.SymlinkError?.Invoke(destination));
+			var published = !replace;
 			if (replace)
 			{
 				try
 				{
 					context.CancellationToken.ThrowIfCancellationRequested();
 					PosixNative.RenameAt(destinationParent.Descriptor, name, destinationParent.Descriptor, Path.GetFileName(destination), true, destination, context.Hooks);
-					context.ReplacedFiles = true;
+					context.ReplacedFiles = published = true;
 				}
 				finally
 				{
-					TryUnlinkTemporary(destinationParent, name, destination);
+					if (!published)
+						RemoveTemporary(destinationParent, Path.Combine(Path.GetDirectoryName(destination)!, name), context);
 				}
 			}
 
@@ -324,6 +326,8 @@ namespace Files.Platform.Posix.FileOperations
 			long copied = 0;
 			var completed = false;
 			var temporaryCreated = false;
+			// Written down before the upload, as the app may end while a server does not answer
+			using var note = context.ToServer ? context.NoteTemporary(temporary, TemporaryNames(temporary)) : null;
 
 			try
 			{
@@ -387,14 +391,18 @@ namespace Files.Platform.Posix.FileOperations
 				}
 
 				context.CancellationToken.ThrowIfCancellationRequested();
-				// Before the file it replaces is gone
 				if (replace)
-					VerifyStoredSize(destinationParent, Path.GetFileName(temporary), destination, copied);
-				PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), replace, destination, context.Hooks);
-				completed = true;
-				context.ReplacedFiles |= replace;
-				// Again, and for certain now: GVfs may close the file only when it is renamed
-				VerifyStoredSize(destinationParent, Path.GetFileName(destination), destination, copied);
+				{
+					FileReplacement.Replace(destinationParent, Path.GetFileName(temporary), Path.GetFileName(destination), copied, context.ToServer, destination, context.Hooks);
+					completed = true;
+					context.ReplacedFiles = true;
+				}
+				else
+				{
+					PosixNative.RenameAt(destinationParent.Descriptor, Path.GetFileName(temporary), destinationParent.Descriptor, Path.GetFileName(destination), false, destination, context.Hooks);
+					completed = true;
+					VerifyNewFile(destinationParent, Path.GetFileName(destination), destination, copied);
+				}
 				if (afterPublish is not null)
 				{
 					SyncPublished(destinationParent, destination, context);
@@ -404,8 +412,8 @@ namespace Files.Platform.Posix.FileOperations
 			}
 			finally
 			{
-				if (!completed && temporaryCreated)
-					TryUnlinkTemporary(destinationParent, Path.GetFileName(temporary), temporary);
+				if (completed || !temporaryCreated || RemoveTemporary(destinationParent, temporary, context, note is not null))
+					note?.Forget();
 
 				context.AddBytes(Math.Max(0, length - copied), source);
 				context.ItemDone(source);
@@ -520,20 +528,18 @@ namespace Files.Platform.Posix.FileOperations
 		private static bool IsKernelCopyUnsupported(int errno)
 			=> errno is Eperm or Ebadf or Eacces or Exdev or Einval or Enotty or Enosys or Eopnotsupp;
 
-		/// <summary>
-		/// Checks that the drive really has the whole file. An FTP server that is full says so only after the last byte, and GVfs keeps
-		/// that to itself: every call succeeds, but the file is cut off. It must neither pass as a copy nor cost the original.
-		/// </summary>
-		private static void VerifyStoredSize(DirectoryHandle parent, string name, string destination, long expected)
+		/// <summary>A new file that was cut off must not look like a copy.</summary>
+		private static void VerifyNewFile(DirectoryHandle parent, string name, string destination, long expected)
 		{
-			const int forceSync = 0x2000; // AT_STATX_FORCE_SYNC: ask the server, not the cache
-			if (!PosixNative.TryStat(parent.Descriptor, name, PosixNative.AtSymlinkNofollow | forceSync, out var stat, out var errno))
-				throw PosixNative.CreateException(errno, destination);
-			if ((long)stat.Size >= expected)
-				return;
-
-			TryUnlinkTemporary(parent, name, destination);
-			throw new FileOperationException(FileOperationErrorKind.VerificationFailed, "The drive did not store the whole file.", destination);
+			try
+			{
+				FileReplacement.VerifyStoredSize(parent, name, destination, expected);
+			}
+			catch (FileOperationException)
+			{
+				TryUnlink(parent, name, destination);
+				throw;
+			}
 		}
 
 		/// <summary>Must succeed before the original of a moved item is deleted.</summary>
@@ -573,18 +579,41 @@ namespace Files.Platform.Posix.FileOperations
 			}
 			finally
 			{
-				TryUnlinkTemporary(second, probe, secondPath);
+				TryUnlink(second, probe, secondPath);
 			}
 		}
 
-		private static void TryUnlinkTemporary(DirectoryHandle parent, string name, string displayPath)
+		private static string[] TemporaryNames(string temporary)
+			=> [Path.GetFileName(temporary), FileReplacement.GetStoredName(Path.GetFileName(temporary))];
+
+		/// <summary>Removes a temporary file. When that fails, it is noted, so that the next transfer to this drive or server removes it.</summary>
+		private static bool RemoveTemporary(DirectoryHandle parent, string temporary, FileOperationContext context, bool noted = false)
+		{
+			var names = TemporaryNames(temporary);
+			var removed = context.Hooks?.TemporaryStays?.Invoke(temporary) != true;
+			foreach (var name in names)
+				removed = removed && TryUnlink(parent, name, temporary);
+			if (!removed && !noted)
+				context.NoteTemporary(temporary, names)?.Dispose();
+			return removed;
+		}
+
+		/// <summary>Returns false when the entry may still be there.</summary>
+		private static bool TryUnlink(DirectoryHandle parent, string name, string displayPath)
 		{
 			try
 			{
 				PosixNative.UnlinkAt(parent.Descriptor, name, 0, displayPath);
+				return true;
+			}
+			catch (FileNotFoundException)
+			{
+				// Everything on a drive or server that is gone is not found either
+				return PosixNative.TryStat(parent.Descriptor, ".", 0, out _);
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
+				return false;
 			}
 		}
 	}

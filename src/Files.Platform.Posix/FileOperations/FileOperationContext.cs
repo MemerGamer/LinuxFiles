@@ -38,6 +38,27 @@ namespace Files.Platform.Posix.FileOperations
 
 		private MountTable? _mounts;
 
+		/// <summary>The destination folder as the caller gave it, and without links on the way.</summary>
+		public (string Given, string Canonical)? Destination { get; set; }
+
+		/// <summary>Remembers temporary files that could not be removed; null when nothing is remembered.</summary>
+		public LeftoverFiles? Leftovers { get; init; }
+
+		/// <summary>Whether the destination is on a server, which may notice only at the end that a file does not fit.</summary>
+		public bool ToServer => _toServer ??= Destination is { } destination
+			&& (Hooks?.IsServer is { } isServer ? isServer(destination.Canonical) : Mounts.IsServer(destination.Canonical));
+
+		private bool? _toServer;
+
+		/// <summary>Notes a temporary file at the given path, under all names it may have.</summary>
+		public LeftoverFiles.Note? NoteTemporary(string path, params string[] names)
+		{
+			if (Leftovers is null || Destination is not { } destination)
+				return null;
+			var folder = Path.GetFullPath(Path.GetRelativePath(destination.Given, Path.GetDirectoryName(path)!), destination.Canonical);
+			return Leftovers.Add(Mounts.GetRoot(destination.Canonical), folder, names);
+		}
+
 		public bool FollowSymlinks => _options.FollowSymlinks;
 
 		public bool UserCancelled { get; private set; }

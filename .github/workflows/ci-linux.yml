@@ -52,7 +52,7 @@ jobs:
     - name: Install platform test dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core bubblewrap ffmpeg poppler-utils dbus bindfs mtools btrfs-progs
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core bubblewrap ffmpeg poppler-utils dbus bindfs mtools btrfs-progs gvfs-fuse gvfs-backends libglib2.0-bin
         # Ubuntu 24.04 runners block unprivileged user namespaces, which bubblewrap needs.
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
@@ -158,3 +158,9 @@ jobs:
           dotnet build "$project" -c Release -warnaserror
           dotnet test --project "$project" -c Release --no-build
         done
+
+    - name: Test copying to an FTP server through GVfs
+      run: >
+        tests/Files.Platform.Tests/FileOperations/Ftp/run-with-ftp-server.sh
+        dotnet test --project tests/Files.Platform.Tests/Files.Platform.Tests.csproj -c Release --no-build
+        -- --filter "FullyQualifiedName~FtpServerTests"

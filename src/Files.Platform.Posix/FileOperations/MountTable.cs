@@ -108,6 +108,27 @@ namespace Files.Platform.Posix.FileOperations
 				: mount.Device;
 		}
 
+		/// <summary>
+		/// Returns the folder in which the drive or server of a canonical path appears. A drive that is connected again usually appears
+		/// in the same folder. Never touches the drive itself.
+		/// </summary>
+		public string GetRoot(string canonicalPath)
+		{
+			if (FindMount(canonicalPath) is { } mount)
+				return mount.FileSystem == GvfsFileSystem ? Path.Combine(mount.MountPoint, FirstName(canonicalPath[mount.MountPoint.Length..].TrimStart('/'))) : mount.MountPoint;
+
+			var key = GetDriveKey(canonicalPath); // macOS
+			return key.Length > 0 ? key : "/";
+		}
+
+		/// <summary>
+		/// Whether a canonical path is on a server, as far as the mounts tell. Programs that mount a server through FUSE cannot be told
+		/// from other FUSE programs, so all of them count, except for real drives (fuseblk).
+		/// </summary>
+		public bool IsServer(string canonicalPath)
+			=> FindMount(canonicalPath)?.FileSystem is { } type
+				&& (type == "fuse" || type.StartsWith("fuse.", StringComparison.Ordinal) || type is "nfs" or "nfs4" or "cifs" or "smb3" or "9p" or "afs" or "ceph");
+
 		private static string FirstName(string relativePath)
 		{
 			var end = relativePath.IndexOf('/');

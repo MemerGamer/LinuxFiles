@@ -19,6 +19,7 @@ namespace Files.Platform.Posix.FileOperations
 	{
 		private readonly Func<string, string, bool>? _isSameDevice;
 		private readonly PosixFileOperationsHooks? _hooks;
+		private readonly LeftoverFiles? _leftovers;
 
 		/// <summary>
 		/// Creates the service, detecting mount boundaries from /proc/self/mountinfo.
@@ -38,11 +39,14 @@ namespace Files.Platform.Posix.FileOperations
 
 		/// <summary>
 		/// Creates the service with optional diagnostic hooks (used by tests to observe or interfere between steps).
+		/// <paramref name="getLeftoversFolder"/> gives the folder for notes about temporary files that could not be removed from a drive
+		/// or server; they are removed when something is copied there again.
 		/// </summary>
-		public PosixFileOperationsService(Func<string, string, bool>? isSameDevice, PosixFileOperationsHooks? hooks)
+		public PosixFileOperationsService(Func<string, string, bool>? isSameDevice, PosixFileOperationsHooks? hooks, Func<string>? getLeftoversFolder = null)
 		{
 			_isSameDevice = isSameDevice;
 			_hooks = hooks;
+			_leftovers = getLeftoversFolder is null ? null : new LeftoverFiles(getLeftoversFolder);
 		}
 
 		/// <inheritdoc/>
@@ -172,7 +176,7 @@ namespace Files.Platform.Posix.FileOperations
 			CancellationToken cancellationToken,
 			Func<string, string, FileOperationContext, DirectoryHandle, DirectoryHandle?, Task<Outcome>> operation)
 		{
-			var context = new FileOperationContext(options, cancellationToken, _hooks);
+			var context = new FileOperationContext(options, cancellationToken, _hooks) { Leftovers = _leftovers };
 			var results = new List<FileOperationItemResult>(sources.Count);
 			var normalized = new string?[sources.Count];
 			var scans = new (long Items, long Bytes)[sources.Count];
@@ -203,7 +207,10 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					try
 					{
-						destinationParent = DirectoryHandle.OpenPath(FileSystemEntry.Canonicalize(destinationDirectory));
+						var canonical = FileSystemEntry.Canonicalize(destinationDirectory);
+						destinationParent = DirectoryHandle.OpenPath(canonical);
+						context.Destination = (destinationDirectory, canonical);
+						_leftovers?.RemoveFrom(context.Mounts.GetRoot(canonical));
 					}
 					catch (Exception ex) when (ex is not OutOfMemoryException)
 					{

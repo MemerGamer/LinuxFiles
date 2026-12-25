@@ -56,6 +56,23 @@ namespace Files.App.Utils.StatusCenter
 			}
 		}
 
+		private bool _IsFinishing;
+		/// <summary>Gets or sets whether everything was copied and the drive is still storing it.</summary>
+		public bool IsFinishing
+		{
+			get => _IsFinishing;
+			set
+			{
+				if (_IsFinishing != value)
+					_criticalReport = true;
+
+				SetProperty(ref _IsFinishing, value);
+			}
+		}
+
+		/// <summary>Gets whether the operation itself reports that it is done. Otherwise it counts as done when all items are processed.</summary>
+		public bool ReportsItsEnd { get; init; }
+
 		private string? _FileName;
 		public string? FileName
 		{
@@ -155,7 +172,7 @@ namespace Files.App.Utils.StatusCenter
 		public void Report(double? percentage = null)
 		{
 			// Set the progress state as success
-			if ((EnumerationCompleted &&
+			if (!ReportsItsEnd && (EnumerationCompleted &&
 				ProcessedItemsCount == ItemsCount &&
 				ProcessedSize == TotalSize &&
 				TotalSize is not 0 ||

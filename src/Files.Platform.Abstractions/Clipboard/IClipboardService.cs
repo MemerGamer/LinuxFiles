@@ -35,8 +35,9 @@ namespace Files.Platform.Abstractions.Clipboard
 		Task<ClipboardFileList?> GetFilesAsync(CancellationToken cancellationToken = default);
 
 		/// <summary>
-		/// Releases the clipboard if this application owns it (for example after a cut was pasted).
+		/// Releases the clipboard if this application owns it (for example after a cut was pasted). With <paramref name="expected"/>, it is
+		/// only released while it still offers exactly that: something else may have been copied since.
 		/// </summary>
-		Task ClearAsync(CancellationToken cancellationToken = default);
+		Task ClearAsync(ClipboardFileList? expected = null, CancellationToken cancellationToken = default);
 	}
 }

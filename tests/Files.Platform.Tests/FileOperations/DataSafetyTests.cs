@@ -217,6 +217,22 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.IsTrue(File.Exists(onDrive));
 		}
 
+		// CI locks such a folder with chattr +i (see ci-linux.yml), which only root can do
+		[TestMethod]
+		public async Task Copy_LinkToALockedFolder_DoesNotBlameTheDrive()
+		{
+			var locked = Environment.GetEnvironmentVariable("FILES_TEST_LOCKED_DIR");
+			if (string.IsNullOrEmpty(locked))
+				Assert.Inconclusive("FILES_TEST_LOCKED_DIR is not set");
+			var link = Path.Combine(Src, "link");
+			File.CreateSymbolicLink(link, "target");
+			var file = Write(Path.Combine(Src, "a.txt"));
+
+			foreach (var result in await new PosixFileOperationsService().CopyAsync([link, file], locked))
+				Assert.AreEqual(FileOperationErrorKind.AccessDenied, result.ErrorKind, result.ErrorMessage);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(locked));
+		}
+
 		[TestMethod]
 		public async Task Copy_FileTooLargeWhileWriting_NamesTheReason()
 		{

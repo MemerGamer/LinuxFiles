@@ -379,6 +379,11 @@ namespace Files.Platform.Linux.Trash
 
 			var realPath = Path.Combine(RealPath(Path.GetDirectoryName(full)!), Path.GetFileName(full));
 
+			// Nothing can be taken off such a drive, so the item must neither be copied first nor be offered for permanent deletion
+			var folder = Path.GetDirectoryName(realPath)!;
+			if (PosixNative.IsOnReadOnlyFileSystem(folder))
+				throw PosixNative.CreateException(30, folder); // EROFS
+
 			// The drive would move into the trash with the folder, and could not be unmounted by its usual path any more
 			if (IsDirectoryEntry(full))
 				ThrowIfMountInside(_options.MountResolver.GetMounts(), realPath);

@@ -107,6 +107,9 @@ namespace Files.App.Utils.Storage
 	{
 		public const string AccessDenied = "AccessDenied";
 		public const string AndMoreItems = "AndMoreItems";
+		public const string CopiesLeftText = "CopiesLeftText";
+		public const string FoldersLeftIncompleteText = "FoldersLeftIncompleteText";
+		public const string IncompleteFoldersTitle = "IncompleteFoldersTitle";
 		public const string DeletePermanently = "DeletePermanently";
 		public const string KeepItems = "KeepItems";
 		public const string TrashUnavailableText = "TrashUnavailableText";

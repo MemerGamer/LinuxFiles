@@ -43,7 +43,13 @@ namespace Files.Platform.Posix.FileOperations
 		string? ErrorMessage = null,
 		string? ErrorPath = null)
 	{
-		public static Outcome Success(string? resultPath) => new(FileOperationStatus.Succeeded, resultPath);
+		/// <summary>What a failed item left at the destination: its copy or, when not <see cref="IsComplete"/>, a folder with a part of it.</summary>
+		public string? LeftAt { get; init; }
+
+		/// <summary>Whether everything of the item is at the destination, also when the original could not be removed.</summary>
+		public bool IsComplete { get; init; }
+
+		public static Outcome Success(string? resultPath) => new(FileOperationStatus.Succeeded, resultPath) { IsComplete = true };
 
 		public static Outcome Skipped() => new(FileOperationStatus.Skipped);
 
@@ -61,11 +67,14 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Keeps the first failure; otherwise the item is successful.</summary>
 		public Outcome Combine(Outcome child, string? resultPath)
 		{
-			if (Status == FileOperationStatus.Failed)
-				return this;
-
-			return child.Status == FileOperationStatus.Failed ? child with { ResultPath = null } : Success(resultPath);
+			var combined = Status == FileOperationStatus.Failed ? this
+				: child.Status == FileOperationStatus.Failed ? child with { ResultPath = null, LeftAt = null }
+				: Success(resultPath);
+			return combined with { IsComplete = IsComplete && child.IsComplete };
 		}
+
+		/// <summary>Notes the folder at the destination, when this is a failure.</summary>
+		public Outcome In(string folder) => Status == FileOperationStatus.Failed ? this with { LeftAt = folder } : this;
 	}
 
 	internal static class FileOperationErrors

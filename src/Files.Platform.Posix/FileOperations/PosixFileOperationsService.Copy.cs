@@ -159,6 +159,7 @@ namespace Files.Platform.Posix.FileOperations
 		private async Task<Outcome> CopyDirectoryAsync(string source, string destination, FileOperationContext context, bool verifySource, DirectoryHandle? parent, DirectoryHandle destinationParent, bool merge, DirectoryHandle? staging = null)
 		{
 			string? canonical = null;
+			string? left = null;
 			if (context.FollowSymlinks)
 			{
 				canonical = FileSystemEntry.Canonicalize(source);
@@ -180,11 +181,13 @@ namespace Files.Platform.Posix.FileOperations
 				if (created)
 				{
 					PosixNative.MkdirAt(destinationParent.Descriptor, destinationName, 0x1C0, destination);
+					left = destination;
 					context.Hooks?.DirectoryCreated?.Invoke(destination);
 				}
 				using var destinationHandle = staging is null
 					? DirectoryHandle.OpenChild(destinationParent.Descriptor, destinationName, destination)
 					: DirectoryHandle.OpenChild(staging.Descriptor, ".", destination);
+				left = destination;
 
 				var result = Outcome.Success(destination);
 				try
@@ -210,7 +213,11 @@ namespace Files.Platform.Posix.FileOperations
 				}
 
 				context.ItemDone(source);
-				return result;
+				return result.In(destination);
+			}
+			catch (Exception ex) when (left is not null && ex is not (OperationCanceledException or OutOfMemoryException))
+			{
+				return Outcome.FromException(ex, ex is FileOperationException ? destination : source).In(left);
 			}
 			finally
 			{

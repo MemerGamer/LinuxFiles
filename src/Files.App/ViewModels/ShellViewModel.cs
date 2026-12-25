@@ -1232,19 +1232,17 @@ namespace Files.App.ViewModels
 
 		private Task RequestSelectionAsync(List<ListedItem> itemsToSelect)
 		{
-			// Don't notify if shell page is not the active pane (eg. Dual Pane)
-			// https://github.com/files-community/Files/issues/17427
-			var activeShellViewModel = ContentPageContext.ShellPage?.ShellViewModel
-				?? throw new InvalidOperationException("The active shell page is not available.");
-			if (WorkingDirectory != activeShellViewModel.WorkingDirectory)
-				return Task.CompletedTask;
-
 			// Don't notify if there weren't listed items
 			if (itemsToSelect is null || itemsToSelect.IsEmpty())
 				return Task.CompletedTask;
 
 			return dispatcherQueue.EnqueueOrInvokeAsync(() =>
 			{
+				// Selecting moves the focus, so only the active pane or column may do it. Others can show the same folder.
+				// https://github.com/files-community/Files/issues/17427
+				if (!ReferenceEquals(ContentPageContext.ShellPage?.ShellViewModel, this))
+					return;
+
 				OnSelectionRequestedEvent?.Invoke(this, itemsToSelect);
 			});
 		}

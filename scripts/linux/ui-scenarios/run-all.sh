@@ -118,9 +118,10 @@ about+=(
 	[s11a]="undo a move into the folder that two panes and a tab show: none of them lists the file any more"
 	[s11b]="replace a file by a larger one: the status bar of both panes and of the other tab has the new size"
 	[s11c]="rotate the selected picture: the status bar of both panes has the new size"
+	[s11d]="paste into the second of two panes that show the same folder: it stays the active pane"
 )
-seed+=([s11a]="$dir/seed-refresh.sh" [s11b]="$dir/seed-refresh.sh" [s11c]="$dir/seed-image.sh")
-for name in s11a s11b s11c; do
+seed+=([s11a]="$dir/seed-refresh.sh" [s11b]="$dir/seed-refresh.sh" [s11c]="$dir/seed-image.sh" [s11d]="$dir/seed-refresh.sh")
+for name in s11a s11b s11c s11d; do
 	drives[$name]=""
 	if [[ $# -eq 0 || " $* " == *" $name "* ]]; then scenario "$name"; fi
 done

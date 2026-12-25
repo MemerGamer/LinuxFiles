@@ -31,6 +31,15 @@ namespace Files.App.Utils.Storage
 
 		public static bool IsReadOnlyDrive(Exception exception) => exception.HResult == ReadOnlyDriveError;
 
+		/// <summary>The reason, if known, followed by what a failed copy or move left at the destination.</summary>
+		public static string ForTransfer(string? reason, IReadOnlyList<string> copies, IReadOnlyList<string> incomplete)
+		{
+			return string.Join("\n\n", new[] { reason, List(Strings.CopiesLeftText, copies), List(Strings.FoldersLeftIncompleteText, incomplete) }.OfType<string>());
+
+			static string? List(string text, IReadOnlyList<string> paths)
+				=> paths.Count == 0 ? null : $"{text.GetLocalizedResource()}\n\n{ItemNameList.Format(paths, count => Strings.AndMoreItems.GetLocalizedFormatResource(count))}";
+		}
+
 		/// <summary>Names the items that could not be restored from the trash, and the reasons that are known.</summary>
 		public static string ForRestore(IReadOnlyList<TrashOperationResult> failures, IEnumerable<TrashItem> items)
 		{

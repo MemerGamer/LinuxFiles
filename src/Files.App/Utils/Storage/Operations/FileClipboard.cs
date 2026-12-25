@@ -45,10 +45,15 @@ namespace Files.App.Utils.Storage
 			Changed?.Invoke(null, EventArgs.Empty);
 		}
 
-		public static void Clear()
+		/// <summary>Forgets cut items after they were moved, unless something else was copied or cut since.</summary>
+		public static void ClearCut(IEnumerable<string> paths)
 		{
 			lock (_lock)
+			{
+				if (!_operation.HasFlag(DataPackageOperation.Move) || !_items.SequenceEqual(paths))
+					return;
 				_items = [];
+			}
 
 			Changed?.Invoke(null, EventArgs.Empty);
 		}

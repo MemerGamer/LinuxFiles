@@ -307,7 +307,11 @@ namespace Files.Platform.Posix.FileOperations
 		}
 
 		private static FileOperationItemResult ToResult(string source, Outcome outcome)
-			=> new(source, outcome.Status, outcome.ResultPath, outcome.ErrorKind, outcome.ErrorMessage, outcome.ErrorPath);
+			=> new(source, outcome.Status, outcome.ResultPath, outcome.ErrorKind, outcome.ErrorMessage, outcome.ErrorPath)
+			{
+				CopiedTo = outcome.IsComplete ? outcome.LeftAt : null,
+				IncompleteFolder = outcome.IsComplete ? null : outcome.LeftAt,
+			};
 
 		private static string? TryNormalize(string path)
 		{

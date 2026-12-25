@@ -193,27 +193,34 @@ namespace Files.Platform.Posix.Native
 		public static void SymlinkAt(string target, int dirfd, string name, string displayPath)
 		{
 			if (symlinkat(target, dirfd, name) != 0)
-				throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
+				throw CreateLinkException(Marshal.GetLastPInvokeError(), dirfd, displayPath);
 		}
 
-		// FAT and exFAT answer EPERM, shares and servers one of the others; a missing permission is EACCES
-		private static Exception CreateLinkException(int errno, string displayPath)
-			=> errno == 1 || (s_isMacOS ? errno is 45 or 78 or 102 : errno is 38 or 95) // ENOTSUP, ENOSYS, EOPNOTSUPP
+		// FAT and exFAT answer EPERM, shares and servers one of the others; a missing permission is EACCES. A folder locked with
+		// "chattr +i" also answers EPERM, to everything.
+		private static Exception CreateLinkException(int errno, int dirfd, string displayPath)
+			=> (errno == 1 && !IsLocked(dirfd)) || (s_isMacOS ? errno is 45 or 78 or 102 : errno is 38 or 95) // ENOTSUP, ENOSYS, EOPNOTSUPP
 				? new LinksNotSupportedException(displayPath)
 				: CreateException(errno, displayPath);
+
+		private static bool IsLocked(int dirfd)
+		{
+			const ulong immutable = 0x10; // STATX_ATTR_IMMUTABLE
+			return TryGetMountInfo(dirfd, string.Empty, AtEmptyPath, out var info) && (info.Attributes & immutable) != 0;
+		}
 
 		/// <summary>Creates a link with exactly the given target bytes (without the terminating NUL).</summary>
 		public static void SymlinkAt(ReadOnlySpan<byte> target, int dirfd, string name, string displayPath, int? injectedError = null)
 		{
 			if (injectedError is { } injected)
-				throw CreateLinkException(injected, displayPath);
+				throw CreateLinkException(injected, dirfd, displayPath);
 
 			var terminated = new byte[target.Length + 1];
 			target.CopyTo(terminated);
 			fixed (byte* pointer = terminated)
 			{
 				if (symlinkat(pointer, dirfd, name) != 0)
-					throw CreateLinkException(Marshal.GetLastPInvokeError(), displayPath);
+					throw CreateLinkException(Marshal.GetLastPInvokeError(), dirfd, displayPath);
 			}
 		}
 

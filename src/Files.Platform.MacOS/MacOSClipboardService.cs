@@ -113,10 +113,10 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <inheritdoc/>
-		public Task ClearAsync(CancellationToken cancellationToken = default)
+		public async Task ClearAsync(ClipboardFileList? expected = null, CancellationToken cancellationToken = default)
 		{
-			if (!IsAvailable)
-				return Task.CompletedTask;
+			if (!IsAvailable || (expected is not null && !expected.HasSameContent(await GetFilesAsync(cancellationToken))))
+				return;
 
 			var pool = MacOSObjC.AutoreleasePoolPush();
 			try
@@ -130,7 +130,6 @@ namespace Files.Platform.MacOS
 				}
 
 				_ownedChangeCount = -1;
-				return Task.CompletedTask;
 			}
 			finally
 			{

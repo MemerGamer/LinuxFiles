@@ -77,8 +77,9 @@ namespace Files.App.Services.Desktop
 						() => associatedInstance.FilesystemHelpers.MoveItemsAsync(source, destinations, false, true),
 						() =>
 						{
-							FileClipboard.Clear();
-							return clipboard.ClearAsync();
+							// Something else may have been copied during the move
+							FileClipboard.ClearCut(list.Paths);
+							return clipboard.ClearAsync(list);
 						});
 				}
 				else

@@ -3661,6 +3661,10 @@
   <data name="ProcessingItems" xml:space="preserve">
     <value>Processing items...</value>
   </data>
+  <data name="FinishingOnDrive" xml:space="preserve">
+    <value>Finishing... Do not unplug the drive yet.</value>
+    <comment>Shown in a StatusCenter card when everything was copied and a USB drive or memory card is still storing it.</comment>
+  </data>
   <data name="DiscoveringItems" xml:space="preserve">
     <value>Discovering items...</value>
   </data>

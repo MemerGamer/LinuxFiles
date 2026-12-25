@@ -286,7 +286,7 @@ namespace Files.Platform.Tests.FileOperations
 
 			var result = (move ? await service.MoveAsync([source], Dst, options) : await service.CopyAsync([source], Dst, options))[0];
 
-			Assert.AreEqual(FileOperationErrorKind.VerificationFailed, result.ErrorKind);
+			Assert.AreEqual(FileOperationErrorKind.NotStored, result.ErrorKind);
 			Assert.AreEqual("content", File.ReadAllText(source));
 			CollectionAssert.AreEqual(replace ? new[] { "old" } : [], Directory.GetFileSystemEntries(Dst).Select(File.ReadAllText).ToArray());
 		}

@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 using System;
+using System.IO;
+using Files.Platform.Abstractions;
 using Files.Platform.Abstractions.FileOperations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,7 +19,8 @@ namespace Files.Platform.Posix.FileOperations
 		/// </summary>
 		public static IServiceCollection AddPosixFileOperations(this IServiceCollection services)
 		{
-			return services.AddSingleton<IFileOperationsService>(_ => new PosixFileOperationsService());
+			return services.AddSingleton<IFileOperationsService>(provider =>
+				new PosixFileOperationsService(null, null, () => Path.Combine(provider.GetRequiredService<IAppDataPaths>().StateDirectory, "leftovers")));
 		}
 	}
 }

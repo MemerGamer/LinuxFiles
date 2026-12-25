@@ -2399,6 +2399,13 @@
   <data name="ErrorDialogLinksNotSupported" xml:space="preserve">
     <value>Links to other files or folders cannot be stored on this drive or network location. Copy the files that they point to instead.</value>
   </data>
+  <data name="ErrorDialogNotStored" xml:space="preserve">
+    <value>The drive or network location did not store the whole file. It may be full. The original file and any file that was to be replaced are unchanged.</value>
+  </data>
+  <data name="ErrorDialogOldFileRenamed" xml:space="preserve">
+    <value>The file could not be replaced, because the network location stopped answering halfway. The old file is still there under this name:</value>
+    <comment>Followed by the name of a file.</comment>
+  </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>
   </data>

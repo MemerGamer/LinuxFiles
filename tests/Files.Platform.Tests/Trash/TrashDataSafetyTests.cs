@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Files.App.Data.Enums;
 using Files.App.Utils.Storage;
+using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Abstractions.Trash;
 using Files.Platform.Linux.Trash;
 using Files.Platform.Posix.FileOperations;
@@ -138,6 +139,24 @@ namespace Files.Platform.Tests.Trash
 			Assert.AreEqual("content", File.ReadAllText(file));
 			Assert.IsEmpty(Directory.GetFileSystemEntries(FilesDirectory));
 			Assert.IsEmpty(Directory.GetFileSystemEntries(InfoDirectory));
+		}
+
+		// CI mounts such a drive (see ci-linux.yml)
+		[TestMethod]
+		[DataRow("kept.txt")]
+		[DataRow("folder")]
+		public async Task Trash_ItemOnAReadOnlyDrive_SaysSoAndDoesNotOfferToDeleteItForGood(string name)
+		{
+			var drive = Environment.GetEnvironmentVariable("FILES_TEST_READ_ONLY_DIR");
+			if (string.IsNullOrEmpty(drive))
+				Assert.Inconclusive("FILES_TEST_READ_ONLY_DIR is not set");
+
+			var result = (await CreateService().TrashAsync([Path.Combine(drive, name)]))[0];
+
+			Assert.AreEqual(FileOperationErrorKind.ReadOnlyDrive, result.ErrorKind, result.ErrorMessage);
+			Assert.IsFalse(result.TrashUnavailable);
+			Assert.IsTrue(Path.Exists(Path.Combine(drive, name)));
+			Assert.IsFalse(Directory.Exists(FilesDirectory) && Directory.EnumerateFileSystemEntries(FilesDirectory).Any());
 		}
 
 		[TestMethod]

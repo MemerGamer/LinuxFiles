@@ -19,6 +19,7 @@ namespace Files.Platform.Posix.FileOperations
 	{
 		private readonly Func<string, string, bool>? _isSameDevice;
 		private readonly PosixFileOperationsHooks? _hooks;
+		private readonly LeftoverFiles? _leftovers;
 
 		/// <summary>
 		/// Creates the service, detecting mount boundaries from /proc/self/mountinfo.
@@ -38,11 +39,14 @@ namespace Files.Platform.Posix.FileOperations
 
 		/// <summary>
 		/// Creates the service with optional diagnostic hooks (used by tests to observe or interfere between steps).
+		/// <paramref name="getLeftoversFolder"/> gives the folder for notes about temporary files that could not be removed from a drive
+		/// or server; they are removed when something is copied there again.
 		/// </summary>
-		public PosixFileOperationsService(Func<string, string, bool>? isSameDevice, PosixFileOperationsHooks? hooks)
+		public PosixFileOperationsService(Func<string, string, bool>? isSameDevice, PosixFileOperationsHooks? hooks, Func<string>? getLeftoversFolder = null)
 		{
 			_isSameDevice = isSameDevice;
 			_hooks = hooks;
+			_leftovers = getLeftoversFolder is null ? null : new LeftoverFiles(getLeftoversFolder);
 		}
 
 		/// <inheritdoc/>
@@ -61,7 +65,8 @@ namespace Files.Platform.Posix.FileOperations
 				options?.FollowSymlinks ?? false,
 				destinationDirectory,
 				cancellationToken,
-				(original, source, context, sourceParent, destinationParent) => CopyTopLevelAsync(source, options?.DestinationName?.Invoke(original), destinationDirectory, context, sourceParent, destinationParent!)),
+				(original, source, context, sourceParent, destinationParent) => CopyTopLevelAsync(source, options?.DestinationName?.Invoke(original), destinationDirectory, context, sourceParent, destinationParent!),
+				finishOnDrive: true),
 				CancellationToken.None);
 		}
 
@@ -170,9 +175,10 @@ namespace Files.Platform.Posix.FileOperations
 			bool follow,
 			string? destinationDirectory,
 			CancellationToken cancellationToken,
-			Func<string, string, FileOperationContext, DirectoryHandle, DirectoryHandle?, Task<Outcome>> operation)
+			Func<string, string, FileOperationContext, DirectoryHandle, DirectoryHandle?, Task<Outcome>> operation,
+			bool finishOnDrive = false)
 		{
-			var context = new FileOperationContext(options, cancellationToken, _hooks);
+			var context = new FileOperationContext(options, cancellationToken, _hooks) { Leftovers = _leftovers };
 			var results = new List<FileOperationItemResult>(sources.Count);
 			var normalized = new string?[sources.Count];
 			var scans = new (long Items, long Bytes)[sources.Count];
@@ -194,6 +200,7 @@ namespace Files.Platform.Posix.FileOperations
 			}
 
 			DirectoryHandle? destinationParent = null;
+			DirectoryHandle? removableDrive = null;
 			var sourceParents = new DirectoryHandle?[sources.Count];
 			var openedParents = new Dictionary<string, DirectoryHandle>(StringComparer.Ordinal);
 			var preparationFailures = new Outcome?[sources.Count];
@@ -203,7 +210,10 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					try
 					{
-						destinationParent = DirectoryHandle.OpenPath(FileSystemEntry.Canonicalize(destinationDirectory));
+						var canonical = FileSystemEntry.Canonicalize(destinationDirectory);
+						destinationParent = DirectoryHandle.OpenPath(canonical);
+						context.Destination = (destinationDirectory, canonical);
+						_leftovers?.RemoveFrom(context.Mounts.GetRoot(canonical));
 					}
 					catch (Exception ex) when (ex is not OutOfMemoryException)
 					{
@@ -212,6 +222,11 @@ namespace Files.Platform.Posix.FileOperations
 						return results;
 					}
 				}
+
+				// Opened before anything is copied, so that no write error goes unnoticed
+				if (finishOnDrive && destinationParent is not null && OperatingSystem.IsLinux()
+					&& (_hooks?.IsOnRemovableDrive?.Invoke(destinationParent.Path) ?? context.Mounts.IsOnRemovableDrive(destinationParent.Path)))
+					removableDrive = DirectoryHandle.TryOpen(destinationParent.Descriptor, ".", destinationDirectory!, false, out _);
 
 				// Pin all parents before scanning or reporting progress, which can run caller code.
 				for (var i = 0; i < sources.Count; i++)
@@ -295,19 +310,71 @@ namespace Files.Platform.Posix.FileOperations
 					results.Add(ToResult(original, outcome) with { ReplacedFiles = context.ReplacedFiles });
 				}
 
+				if (removableDrive is not null && !context.IsCancelled && results.Exists(result => result.Succeeded))
+				{
+					var drive = removableDrive;
+					removableDrive = null;
+					await FinishOnDriveAsync(drive, destinationDirectory!, results, context).ConfigureAwait(false);
+				}
+
 				context.Report(null);
 				return results;
 			}
 			finally
 			{
+				removableDrive?.Dispose();
 				destinationParent?.Dispose();
 				foreach (var parent in openedParents.Values)
 					parent.Dispose();
 			}
 		}
 
+		/// <summary>
+		/// Waits until a removable drive has stored what was copied, because people unplug it when the copy is shown as done. Once for
+		/// all files: storing each one on its own takes many times as long with small files. Moves do that anyway, before they delete
+		/// the original.
+		/// </summary>
+		private async Task FinishOnDriveAsync(DirectoryHandle drive, string destinationDirectory, List<FileOperationItemResult> results, FileOperationContext context)
+		{
+			context.IsFinishing = true;
+			context.Report(null);
+
+			// The system call cannot be interrupted. After a cancel it ends by itself, and nothing waits for it.
+			var sync = Task.Factory.StartNew(() =>
+			{
+				using (drive)
+				{
+					_hooks?.BeforeDriveSync?.Invoke(destinationDirectory);
+					PosixNative.SyncFileSystemOf(drive, destinationDirectory, _hooks?.SyncError?.Invoke(destinationDirectory));
+				}
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+			try
+			{
+				await sync.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+			}
+			catch (OperationCanceledException)
+			{
+				_ = sync.ContinueWith(task => task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				// Nobody knows which files are affected
+				var outcome = Outcome.FromException(ex, destinationDirectory);
+				for (var i = 0; i < results.Count; i++)
+				{
+					if (results[i].Succeeded)
+						results[i] = ToResult(results[i].Source, outcome) with { ReplacedFiles = results[i].ReplacedFiles };
+				}
+			}
+		}
+
 		private static FileOperationItemResult ToResult(string source, Outcome outcome)
-			=> new(source, outcome.Status, outcome.ResultPath, outcome.ErrorKind, outcome.ErrorMessage, outcome.ErrorPath);
+			=> new(source, outcome.Status, outcome.ResultPath, outcome.ErrorKind, outcome.ErrorMessage, outcome.ErrorPath)
+			{
+				CopiedTo = outcome.IsComplete ? outcome.LeftAt : null,
+				IncompleteFolder = outcome.IsComplete ? null : outcome.LeftAt,
+			};
 
 		private static string? TryNormalize(string path)
 		{

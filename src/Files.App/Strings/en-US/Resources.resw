@@ -2399,6 +2399,13 @@
   <data name="ErrorDialogLinksNotSupported" xml:space="preserve">
     <value>Links to other files or folders cannot be stored on this drive or network location. Copy the files that they point to instead.</value>
   </data>
+  <data name="ErrorDialogNotStored" xml:space="preserve">
+    <value>The drive or network location did not store the whole file. It may be full. The original file and any file that was to be replaced are unchanged.</value>
+  </data>
+  <data name="ErrorDialogOldFileRenamed" xml:space="preserve">
+    <value>The file could not be replaced, because the network location stopped answering halfway. The old file is still there under this name:</value>
+    <comment>Followed by the name of a file.</comment>
+  </data>
   <data name="ErrorDialogNameNotAllowed" xml:space="preserve">
     <value>The specified item name is invalid</value>
   </data>
@@ -3661,6 +3668,10 @@
   <data name="ProcessingItems" xml:space="preserve">
     <value>Processing items...</value>
   </data>
+  <data name="FinishingOnDrive" xml:space="preserve">
+    <value>Finishing... Do not unplug the drive yet.</value>
+    <comment>Shown in a StatusCenter card when everything was copied and a USB drive or memory card is still storing it.</comment>
+  </data>
   <data name="DiscoveringItems" xml:space="preserve">
     <value>Discovering items...</value>
   </data>
@@ -4011,6 +4022,14 @@
   <data name="IncompleteFoldersTitle" xml:space="preserve">
     <value>Not everything was copied or moved</value>
     <comment>Title of a message about folders whose copy or move was stopped.</comment>
+  </data>
+  <data name="CopiesLeftText" xml:space="preserve">
+    <value>These items were copied completely, but the originals could not all be removed. Nothing was lost, and what could not be removed is still in its original place. The copies are here:</value>
+    <comment>Followed by a list of paths. Shown when items were moved, for example from a read-only drive.</comment>
+  </data>
+  <data name="FoldersLeftIncompleteText" xml:space="preserve">
+    <value>Because of an error, these folders are incomplete. The missing files are still in their original place:</value>
+    <comment>Followed by a list of folders whose copy or move failed in part.</comment>
   </data>
   <data name="IncompleteFoldersText" xml:space="preserve">
     <value>The operation was stopped, so these folders are incomplete. The missing files are still in their original place:</value>

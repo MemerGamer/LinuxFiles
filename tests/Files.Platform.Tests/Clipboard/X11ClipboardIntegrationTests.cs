@@ -64,6 +64,48 @@ namespace Files.Platform.Tests.Clipboard
 		}
 
 		[TestMethod]
+		public async Task Clear_SomethingElseCopiedSince_KeepsIt()
+		{
+			RequireXvfb();
+			using var owner = new LinuxClipboardService();
+			using var reader = new LinuxClipboardService();
+			Assert.IsTrue(await owner.SetFilesAsync(["/tmp/cut"], ClipboardOperation.Cut), Diagnose(owner));
+			var cut = await owner.GetFilesAsync();
+
+			Assert.IsTrue(await owner.SetFilesAsync(["/tmp/copied"], ClipboardOperation.Copy), Diagnose(owner));
+			await owner.ClearAsync(cut);
+
+			var read = await reader.GetFilesAsync();
+			Assert.IsNotNull(read);
+			Assert.AreEqual("/tmp/copied", read.Paths.Single());
+		}
+
+		[TestMethod]
+		public async Task Clear_SameItemsCopiedSince_KeepsThem()
+		{
+			RequireXvfb();
+			using var owner = new LinuxClipboardService();
+			Assert.IsTrue(await owner.SetFilesAsync(["/tmp/x"], ClipboardOperation.Copy), Diagnose(owner));
+
+			await owner.ClearAsync(new ClipboardFileList(["/tmp/x"], ClipboardOperation.Cut));
+
+			Assert.IsNotNull(await owner.GetFilesAsync());
+		}
+
+		[TestMethod]
+		public async Task Clear_CutItemsStillThere_EmptiesTheClipboard()
+		{
+			RequireXvfb();
+			using var owner = new LinuxClipboardService();
+			using var reader = new LinuxClipboardService();
+			Assert.IsTrue(await owner.SetFilesAsync(["/tmp/a", "/tmp/b"], ClipboardOperation.Cut), Diagnose(owner));
+
+			await owner.ClearAsync(await owner.GetFilesAsync());
+
+			Assert.IsNull(await reader.GetFilesAsync());
+		}
+
+		[TestMethod]
 		public async Task LargeLists_UseIncrTransfers()
 		{
 			RequireXvfb();

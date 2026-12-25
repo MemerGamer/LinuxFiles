@@ -73,13 +73,13 @@ namespace Files.Platform.Linux.Clipboard
 		}
 
 		/// <inheritdoc/>
-		public async Task ClearAsync(CancellationToken cancellationToken = default)
+		public async Task ClearAsync(ClipboardFileList? expected = null, CancellationToken cancellationToken = default)
 		{
 			if (!IsAvailable)
 				return;
 
-			await _host.Value!.ClearClipboardAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-			ContentChanged?.Invoke(this, EventArgs.Empty);
+			if (await _host.Value!.ClearClipboardAsync(expected).WaitAsync(cancellationToken).ConfigureAwait(false))
+				ContentChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <inheritdoc/>

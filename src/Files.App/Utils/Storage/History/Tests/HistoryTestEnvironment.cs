@@ -107,6 +107,9 @@ namespace Files.App.Utils.Storage
 	{
 		public const string AccessDenied = "AccessDenied";
 		public const string AndMoreItems = "AndMoreItems";
+		public const string CopiesLeftText = "CopiesLeftText";
+		public const string FoldersLeftIncompleteText = "FoldersLeftIncompleteText";
+		public const string IncompleteFoldersTitle = "IncompleteFoldersTitle";
 		public const string DeletePermanently = "DeletePermanently";
 		public const string KeepItems = "KeepItems";
 		public const string TrashUnavailableText = "TrashUnavailableText";
@@ -115,6 +118,8 @@ namespace Files.App.Utils.Storage
 		public const string ErrorDialogDriveUnavailable = "ErrorDialogDriveUnavailable";
 		public const string ErrorDialogFileTooLarge = "ErrorDialogFileTooLarge";
 		public const string ErrorDialogNoSpace = "ErrorDialogNoSpace";
+		public const string ErrorDialogNotStored = "ErrorDialogNotStored";
+		public const string ErrorDialogOldFileRenamed = "ErrorDialogOldFileRenamed";
 		public const string ErrorDialogNameNotAllowed = "ErrorDialogNameNotAllowed";
 		public const string ErrorDialogThisActionCannotBeDone = "ErrorDialogThisActionCannotBeDone";
 		public const string ErrorDialogMountInside = "ErrorDialogMountInside";

@@ -47,6 +47,12 @@ namespace Files.Platform.Abstractions.FileOperations
 		/// <summary>The copied data did not match the source, so the destination was discarded.</summary>
 		VerificationFailed,
 
+		/// <summary>The drive or server did not store the whole file and gave no reason, as an FTP server that is full.</summary>
+		NotStored,
+
+		/// <summary>The server stopped answering while a file was replaced. The old file is still there, under the name in the error path.</summary>
+		OldFileRenamed,
+
 		/// <summary>FIFOs, sockets and device files are never copied.</summary>
 		UnsupportedFileType,
 

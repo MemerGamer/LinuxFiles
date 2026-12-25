@@ -237,6 +237,44 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		[DataRow(null, false)]
+		[DataRow(5, false)]
+		[DataRow(null, true)]
+		public async Task CopyToARemovableDriveIsNotDoneBeforeTheDriveHasStoredIt(int? syncError, bool stopped)
+		{
+			using var stop = new CancellationTokenSource();
+			var finishing = false;
+			var reported = new List<FileSystemStatusCode?>();
+			var card = new Capture(report =>
+			{
+				finishing = report.IsFinishing;
+				reported.Add(report.Status);
+			});
+			var hooks = new PosixFileOperationsHooks
+			{
+				IsOnRemovableDrive = _ => true,
+				BeforeDriveSync = _ =>
+				{
+					Assert.IsTrue(finishing);
+					CollectionAssert.DoesNotContain(reported, FileSystemStatusCode.Success);
+					if (stopped)
+						stop.Cancel();
+				},
+				SyncError = _ => syncError,
+			};
+			var copying = new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), trash);
+			var source = CreateSource();
+
+			var history = await copying.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, card, stop.Token);
+
+			Assert.AreEqual(syncError is null && !stopped ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic, reported[^1]);
+			// A stopped copy that is there can still be undone; one the drive could not store is not offered as done
+			Assert.AreEqual(syncError is null, history is not null);
+			CollectionAssert.AreEqual(syncError is null ? [] : new[] { "ErrorDialogDriveUnavailable" }, DialogDisplayHelper.Messages);
+			Assert.IsTrue(File.Exists(source.Path));
+		}
+
+		[TestMethod]
 		public async Task UndoCopyTrashesOnlyTheCopyAndRedoCopiesAgain()
 		{
 			var source = CreateSource();
@@ -963,6 +1001,68 @@ namespace Files.App.Utils.Storage
 			await failing.CopyAsync(file, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
 
 			CollectionAssert.AreEqual(new[] { "ErrorDialogLinksNotSupported", "ErrorDialogReadOnlyDrive" }, DialogDisplayHelper.Messages);
+		}
+
+		[TestMethod]
+		public async Task MoveWhoseOriginalsCannotBeRemovedNamesTheCopies()
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var file = CreateSource();
+			var hooks = new PosixFileOperationsHooks { BeforeDeleteEntry = _ => throw new IOException("read-only", 30) };
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var status = new StatusProgress();
+
+			var history = await failing.MoveItemsAsync([file, new StorableWithPath(folder, FilesystemItemType.Directory)], [Destination(), Destination("album")],
+				[FileNameConflictResolveOptionType.GenerateNewName, FileNameConflictResolveOptionType.GenerateNewName], status, CancellationToken.None);
+
+			Assert.IsNull(history);
+			CollectionAssert.AreEqual(new[] { $"ErrorDialogReadOnlyDrive\n\nCopiesLeftText\n\n{Destination()}\n{Destination("album")}" }, DialogDisplayHelper.Messages);
+			Assert.AreNotEqual(FileSystemStatusCode.Success, status.Last);
+			Assert.IsTrue(File.Exists(file.Path));
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "photo")));
+			Assert.IsTrue(File.Exists(Path.Combine(Destination("album"), "photo")));
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task FailedCopyOrMoveNamesTheIncompleteFolder(bool move)
+		{
+			var folder = Path.Combine(root, "source", "album");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, "photo"), "content");
+			var hooks = new PosixFileOperationsHooks { CloseError = _ => 28 };
+			var failing = new DesktopFilesystemOperations(new PosixFileOperationsService((_, _) => false, hooks), trash);
+			var source = new StorableWithPath(folder, FilesystemItemType.Directory);
+
+			_ = move
+				? await failing.MoveAsync(source, Destination("album"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None)
+				: await failing.CopyAsync(source, Destination("album"), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
+
+			CollectionAssert.AreEqual(new[] { $"ErrorDialogNoSpace\n\nFoldersLeftIncompleteText\n\n{Destination("album")}" }, DialogDisplayHelper.Messages);
+			Assert.IsTrue(File.Exists(Path.Combine(folder, "photo")));
+		}
+
+		// CI mounts a FAT drive (see ci-linux.yml)
+		[TestMethod]
+		[DataRow("FILES_TEST_CASE_INSENSITIVE_DIR", "ErrorDialogLinksNotSupported")]
+		[DataRow("FILES_TEST_READ_ONLY_DIR", "ErrorDialogReadOnlyDrive")]
+		public async Task LinkThatCannotBeCreatedSaysWhy(string variable, string reason)
+		{
+			var folder = Environment.GetEnvironmentVariable(variable);
+			if (string.IsNullOrEmpty(folder))
+				Assert.Inconclusive($"{variable} is not set");
+			var link = Path.Combine(folder, "link-" + Guid.NewGuid().ToString("N"));
+			var status = new StatusProgress();
+
+			var history = await operations.CreateShortcutItemsAsync([CreateSource()], [link], status, CancellationToken.None);
+
+			Assert.IsEmpty(history.Destination!);
+			CollectionAssert.AreEqual(new[] { reason }, DialogDisplayHelper.Messages);
+			Assert.AreNotEqual(FileSystemStatusCode.Success, status.Last);
+			Assert.IsFalse(File.Exists(link));
 		}
 
 		[TestMethod]

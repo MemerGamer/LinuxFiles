@@ -65,6 +65,7 @@ namespace Files.Platform.Posix.Imaging
 			var temporary = Path.Combine(parent.Path, temporaryName);
 			var output = PosixNative.OpenFileAt(parent.Descriptor, temporaryName, temporary, true);
 			var published = false;
+			var size = 0L;
 			try
 			{
 				using (output)
@@ -87,6 +88,7 @@ namespace Files.Platform.Posix.Imaging
 					}
 
 					buffered.Flush();
+					size = output.Length;
 
 					CopyMetadata(source, (int)output.SafeFileHandle.DangerousGetHandle(), original, path);
 
@@ -99,13 +101,21 @@ namespace Files.Platform.Posix.Imaging
 				if (!PosixNative.SameFileVersion(original, PosixNative.StatAt(parent.Descriptor, name, path)))
 					throw new IOException("The image was changed by another program.");
 
-				PosixNative.RenameAt(parent.Descriptor, temporaryName, parent.Descriptor, name, true, path, hooks);
+				var onServer = hooks?.IsServer?.Invoke(parent.Path) ?? MountTable.Load().IsServer(parent.Path);
+				FileReplacement.Replace(parent, temporaryName, name, size, onServer, path, hooks);
 				published = true;
+			}
+			catch (FileOperationException ex)
+			{
+				throw new FailedOperationException(ex.Kind, ex.Message);
 			}
 			finally
 			{
 				if (!published)
+				{
 					TryDelete(parent, temporaryName, temporary);
+					TryDelete(parent, FileReplacement.GetStoredName(temporaryName), temporary);
+				}
 			}
 		}
 

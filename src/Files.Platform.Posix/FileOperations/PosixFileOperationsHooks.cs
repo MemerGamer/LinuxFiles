@@ -17,6 +17,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Overrides the search for a drive mounted in a folder that is to be deleted or moved item by item; null means there is none.</summary>
 		public Func<string, string?>? MountInside { get; init; }
 
+		/// <summary>Overrides whether the destination is on a server. Receives the canonical destination folder.</summary>
+		public Func<string, bool>? IsServer { get; init; }
+
 		internal ConcurrentDictionary<ulong, long> UnsupportedRenameMounts { get; } = new();
 
 		/// <summary>Overrides the mount identity used by the rename compatibility cache; null disables caching.</summary>
@@ -48,6 +51,9 @@ namespace Files.Platform.Posix.FileOperations
 
 		/// <summary>Overrides the owner of an image that is about to be replaced by a turned one.</summary>
 		public Func<uint>? SourceOwner { get; init; }
+
+		/// <summary>Returns true to simulate that a temporary file cannot be removed, as when its server is gone. Receives its path.</summary>
+		public Func<string, bool>? TemporaryStays { get; init; }
 
 		/// <summary>Returns an errno to simulate fallback source removal or rollback failure, or null to invoke libc.</summary>
 		public Func<string, int?>? RenameUnlinkError { get; init; }

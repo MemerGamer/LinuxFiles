@@ -25,6 +25,8 @@ namespace Files.App.Utils.Storage
 			FileOperationErrorKind.InvalidName or FileOperationErrorKind.NameTooLong => Strings.ErrorDialogNameNotAllowed.GetLocalizedResource(),
 			FileOperationErrorKind.NoSpace => Strings.ErrorDialogNoSpace.GetLocalizedResource(),
 			FileOperationErrorKind.FileTooLarge => Strings.ErrorDialogFileTooLarge.GetLocalizedResource(),
+			FileOperationErrorKind.NotStored => Strings.ErrorDialogNotStored.GetLocalizedResource(),
+			FileOperationErrorKind.OldFileRenamed => Strings.ErrorDialogOldFileRenamed.GetLocalizedResource(),
 			FileOperationErrorKind.DriveUnavailable => Strings.ErrorDialogDriveUnavailable.GetLocalizedResource(),
 			_ => null,
 		};

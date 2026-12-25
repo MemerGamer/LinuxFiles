@@ -90,6 +90,8 @@ namespace Files.App.Utils.Storage
 			};
 			if (kind is FileOperationErrorKind.AccessDenied)
 				text = deleting ? Strings.AccessDeniedDeleteDialogText.GetLocalizedResource() : Strings.AccessDeniedCreateDialogText.GetLocalizedResource();
+			if (kind is FileOperationErrorKind.OldFileRenamed && path is not null)
+				text = $"{text}\n\n{Path.GetFileName(path)}";
 			await DialogDisplayHelper.ShowDialogAsync(title, text);
 		}
 

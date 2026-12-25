@@ -1,0 +1,12 @@
+# A file is pasted four times into the second of two panes that show the same folder: the second pane must stay the active one, which is the
+# only one with a status bar. $1 is the sandbox home.
+home="$1"; out="$(dirname "$home")"; dir="$(dirname "$0")"; source "$dir/lib-refresh.sh"
+count="$(find "$home/Downloads/to" -type f | wc -l)"
+[[ "$count" == 7 ]] || echo "FAIL: there are $count files instead of 7"
+for shot in 01-pasted 02-pasted 03-pasted 04-pasted; do
+	differs "$shot" 00-panes "the status bar in the second pane" "${second[@]}"
+	r="$(python3 -I "$dir/same-picture.py" "$out/$shot.png" "$out/00-panes.png" "${first[@]}")"
+	echo "--- no status bar in the first pane: $shot and 00-panes: $r"
+	[[ "$r" == same ]] || echo "FAIL: the first pane became the active one ($shot.png)"
+done
+exit 0

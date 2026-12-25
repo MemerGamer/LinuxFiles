@@ -293,15 +293,22 @@ namespace Files.Platform.Posix.Native
 		/// <summary>Waits until everything written to the file system of an open directory is stored (Linux only).</summary>
 		public static void SyncFileSystem(int dirfd, string displayPath, int? injectedError = null)
 		{
-			var fd = OpenAt(dirfd, ".", ReadOnlyFlags | ODirectory, out var errno);
-			if (fd < 0)
-				throw CreateException(errno, displayPath);
+			using var folder = DirectoryHandle.OpenChild(dirfd, ".", displayPath);
+			SyncFileSystemOf(folder, displayPath, injectedError);
+		}
+
+		/// <summary>
+		/// The same for a folder that was opened for reading. The system also reports what it could not store before this call, but only
+		/// since the folder was opened.
+		/// </summary>
+		public static void SyncFileSystemOf(DirectoryHandle folder, string displayPath, int? injectedError = null)
+		{
+			int errno;
 			do
 			{
-				errno = syncfs(fd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+				errno = syncfs(folder.Descriptor) == 0 ? 0 : Marshal.GetLastPInvokeError();
 			}
 			while (errno == EINTR);
-			close(fd);
 			errno = injectedError ?? errno;
 			if (errno is not (0 or EINVAL or ENOSYS or EOPNOTSUPP))
 				throw CreateException(errno, displayPath);

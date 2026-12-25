@@ -16,5 +16,9 @@ namespace Files.Platform.Abstractions.FileOperations
 		long ItemsTotal,
 		long BytesProcessed,
 		long BytesTotal,
-		string? CurrentItem);
+		string? CurrentItem)
+	{
+		/// <summary>Gets whether everything was copied and a removable drive is still storing it. Until then it must not be unplugged.</summary>
+		public bool IsFinishing { get; init; }
+	}
 }

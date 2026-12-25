@@ -50,6 +50,9 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Whether the current item has replaced existing files.</summary>
 		public bool ReplacedFiles { get; set; }
 
+		/// <summary>Whether everything is copied and the drive is still storing it.</summary>
+		public bool IsFinishing { get; set; }
+
 		public long ItemsDone { get; private set; }
 
 		public long BytesDone { get; private set; }
@@ -149,7 +152,10 @@ namespace Files.Platform.Posix.FileOperations
 				Math.Max(_itemsTotal, ItemsDone),
 				BytesDone,
 				Math.Max(_bytesTotal, BytesDone),
-				current));
+				current)
+			{
+				IsFinishing = IsFinishing,
+			});
 		}
 
 		/// <summary>Asks the resolver; returns <see langword="null"/> when there is none.</summary>

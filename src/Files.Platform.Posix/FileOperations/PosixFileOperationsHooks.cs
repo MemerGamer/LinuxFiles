@@ -40,6 +40,12 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate that the drive could not store a published item for good, or null. Receives the destination path.</summary>
 		public Func<string, int?>? SyncError { get; init; }
 
+		/// <summary>Overrides whether the destination of a copy is on a removable drive. Receives the canonical destination folder.</summary>
+		public Func<string, bool>? IsOnRemovableDrive { get; init; }
+
+		/// <summary>Invoked before a removable drive is asked to store everything that was copied to it. Receives the destination folder.</summary>
+		public Action<string>? BeforeDriveSync { get; init; }
+
 		/// <summary>Returns true to simulate that the group or access list of a moved item could not be carried over. Receives the source path.</summary>
 		public Func<string, bool>? AccessCopyFails { get; init; }
 

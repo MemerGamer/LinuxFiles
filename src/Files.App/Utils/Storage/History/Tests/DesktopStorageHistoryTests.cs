@@ -237,6 +237,44 @@ namespace Files.App.Utils.Storage
 		}
 
 		[TestMethod]
+		[DataRow(null, false)]
+		[DataRow(5, false)]
+		[DataRow(null, true)]
+		public async Task CopyToARemovableDriveIsNotDoneBeforeTheDriveHasStoredIt(int? syncError, bool stopped)
+		{
+			using var stop = new CancellationTokenSource();
+			var finishing = false;
+			var reported = new List<FileSystemStatusCode?>();
+			var card = new Capture(report =>
+			{
+				finishing = report.IsFinishing;
+				reported.Add(report.Status);
+			});
+			var hooks = new PosixFileOperationsHooks
+			{
+				IsOnRemovableDrive = _ => true,
+				BeforeDriveSync = _ =>
+				{
+					Assert.IsTrue(finishing);
+					CollectionAssert.DoesNotContain(reported, FileSystemStatusCode.Success);
+					if (stopped)
+						stop.Cancel();
+				},
+				SyncError = _ => syncError,
+			};
+			var copying = new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), trash);
+			var source = CreateSource();
+
+			var history = await copying.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, card, stop.Token);
+
+			Assert.AreEqual(syncError is null && !stopped ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic, reported[^1]);
+			// A stopped copy that is there can still be undone; one the drive could not store is not offered as done
+			Assert.AreEqual(syncError is null, history is not null);
+			CollectionAssert.AreEqual(syncError is null ? [] : new[] { "ErrorDialogDriveUnavailable" }, DialogDisplayHelper.Messages);
+			Assert.IsTrue(File.Exists(source.Path));
+		}
+
+		[TestMethod]
 		public async Task UndoCopyTrashesOnlyTheCopyAndRedoCopiesAgain()
 		{
 			var source = CreateSource();
@@ -963,44 +1001,6 @@ namespace Files.App.Utils.Storage
 			await failing.CopyAsync(file, Destination(), NameCollisionOption.GenerateUniqueName, progress, CancellationToken.None);
 
 			CollectionAssert.AreEqual(new[] { "ErrorDialogLinksNotSupported", "ErrorDialogReadOnlyDrive" }, DialogDisplayHelper.Messages);
-		}
-
-		[TestMethod]
-		[DataRow(null, false)]
-		[DataRow(5, false)]
-		[DataRow(null, true)]
-		public async Task CopyToARemovableDriveIsNotDoneBeforeTheDriveHasStoredIt(int? syncError, bool stopped)
-		{
-			using var stop = new CancellationTokenSource();
-			var finishing = false;
-			var reported = new List<FileSystemStatusCode?>();
-			var card = new Capture(report =>
-			{
-				finishing = report.IsFinishing;
-				reported.Add(report.Status);
-			});
-			var hooks = new PosixFileOperationsHooks
-			{
-				IsOnRemovableDrive = _ => true,
-				BeforeDriveSync = _ =>
-				{
-					Assert.IsTrue(finishing);
-					CollectionAssert.DoesNotContain(reported, FileSystemStatusCode.Success);
-					if (stopped)
-						stop.Cancel();
-				},
-				SyncError = _ => syncError,
-			};
-			var copying = new DesktopFilesystemOperations(new PosixFileOperationsService(null, hooks), trash);
-			var source = CreateSource();
-
-			var history = await copying.CopyAsync(source, Destination(), NameCollisionOption.GenerateUniqueName, card, stop.Token);
-
-			Assert.AreEqual(syncError is null && !stopped ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic, reported[^1]);
-			// A stopped copy that is there can still be undone; one the drive could not store is not offered as done
-			Assert.AreEqual(syncError is null, history is not null);
-			CollectionAssert.AreEqual(syncError is null ? [] : new[] { "ErrorDialogDriveUnavailable" }, DialogDisplayHelper.Messages);
-			Assert.IsTrue(File.Exists(source.Path));
 		}
 
 		[TestMethod]

@@ -206,11 +206,7 @@ namespace Files.Platform.Posix.FileOperations
 				{
 					try
 					{
-						var canonical = FileSystemEntry.Canonicalize(destinationDirectory);
-						destinationParent = DirectoryHandle.OpenPath(canonical);
-						// Opened before anything is copied, so that no write error goes unnoticed
-						if (finishOnDrive && OperatingSystem.IsLinux() && (_hooks?.IsOnRemovableDrive?.Invoke(canonical) ?? context.Mounts.IsOnRemovableDrive(canonical)))
-							removableDrive = DirectoryHandle.TryOpen(destinationParent.Descriptor, ".", destinationDirectory, false, out _);
+						destinationParent = DirectoryHandle.OpenPath(FileSystemEntry.Canonicalize(destinationDirectory));
 					}
 					catch (Exception ex) when (ex is not OutOfMemoryException)
 					{
@@ -219,6 +215,11 @@ namespace Files.Platform.Posix.FileOperations
 						return results;
 					}
 				}
+
+				// Opened before anything is copied, so that no write error goes unnoticed
+				if (finishOnDrive && destinationParent is not null && OperatingSystem.IsLinux()
+					&& (_hooks?.IsOnRemovableDrive?.Invoke(destinationParent.Path) ?? context.Mounts.IsOnRemovableDrive(destinationParent.Path)))
+					removableDrive = DirectoryHandle.TryOpen(destinationParent.Descriptor, ".", destinationDirectory!, false, out _);
 
 				// Pin all parents before scanning or reporting progress, which can run caller code.
 				for (var i = 0; i < sources.Count; i++)

@@ -108,10 +108,6 @@ namespace Files.Platform.Posix.FileOperations
 				: mount.Device;
 		}
 
-		/// <summary>Whether the path is on a USB drive, a memory card or another drive that people unplug.</summary>
-		public bool IsOnRemovableDrive(string canonicalPath)
-			=> FindMount(canonicalPath) is { } mount && RemovableDrives.Contains(mount.Source);
-
 		private static string FirstName(string relativePath)
 		{
 			var end = relativePath.IndexOf('/');
@@ -145,6 +141,10 @@ namespace Files.Platform.Posix.FileOperations
 		}
 
 		private sealed record Mount(string Id, string MountPoint, string FileSystem, string Source, string Device);
+
+		/// <summary>Whether the path is on a USB drive, a memory card or another drive that people unplug.</summary>
+		public bool IsOnRemovableDrive(string canonicalPath)
+			=> FindMount(canonicalPath) is { } mount && RemovableDrives.Contains(mount.Source);
 
 		private static string Unescape(string value)
 		{

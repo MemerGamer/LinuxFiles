@@ -109,7 +109,7 @@ jobs:
         fi
 
     # MountedDriveTests: folders with another folder mounted in them, one of them in a trash, and a Btrfs drive for subvolumes.
-    # DataSafetyTests and LeftAtDestinationTests: a read-only drive.
+    # DataSafetyTests and LeftAtDestinationTests: a read-only drive and a locked folder.
     # ForeignDriveTests: a FAT drive of the user, one that everyone may write to but that belongs to root, and a folder that is also mounted elsewhere.
     - name: Mount drives for the file operation tests
       run: |
@@ -139,6 +139,9 @@ jobs:
         echo content > "$RUNNER_TEMP/read-only/folder/inside.txt"
         sudo mount --bind "$RUNNER_TEMP/read-only" "$RUNNER_TEMP/read-only"
         sudo mount -o remount,bind,ro "$RUNNER_TEMP/read-only"
+        mkdir "$RUNNER_TEMP/locked"
+        sudo chattr +i "$RUNNER_TEMP/locked"
+        echo "FILES_TEST_LOCKED_DIR=$RUNNER_TEMP/locked" >> "$GITHUB_ENV"
         echo "FILES_TEST_READ_ONLY_DIR=$RUNNER_TEMP/read-only" >> "$GITHUB_ENV"
         echo "FILES_TEST_MOUNTED_DIR=$mounted" >> "$GITHUB_ENV"
         echo "FILES_TEST_BTRFS_DIR=$RUNNER_TEMP/btrfs" >> "$GITHUB_ENV"

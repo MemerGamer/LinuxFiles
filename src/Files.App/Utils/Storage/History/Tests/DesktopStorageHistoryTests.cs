@@ -1007,6 +1007,26 @@ namespace Files.App.Utils.Storage
 			Assert.IsTrue(File.Exists(Path.Combine(folder, "photo")));
 		}
 
+		// CI mounts a FAT drive (see ci-linux.yml)
+		[TestMethod]
+		[DataRow("FILES_TEST_CASE_INSENSITIVE_DIR", "ErrorDialogLinksNotSupported")]
+		[DataRow("FILES_TEST_READ_ONLY_DIR", "ErrorDialogReadOnlyDrive")]
+		public async Task LinkThatCannotBeCreatedSaysWhy(string variable, string reason)
+		{
+			var folder = Environment.GetEnvironmentVariable(variable);
+			if (string.IsNullOrEmpty(folder))
+				Assert.Inconclusive($"{variable} is not set");
+			var link = Path.Combine(folder, "link-" + Guid.NewGuid().ToString("N"));
+			var status = new StatusProgress();
+
+			var history = await operations.CreateShortcutItemsAsync([CreateSource()], [link], status, CancellationToken.None);
+
+			Assert.IsEmpty(history.Destination!);
+			CollectionAssert.AreEqual(new[] { reason }, DialogDisplayHelper.Messages);
+			Assert.AreNotEqual(FileSystemStatusCode.Success, status.Last);
+			Assert.IsFalse(File.Exists(link));
+		}
+
 		[TestMethod]
 		public async Task PartialCopyFailureRecordsOnlyTheSuccessfulPair()
 		{

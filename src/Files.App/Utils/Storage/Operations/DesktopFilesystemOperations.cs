@@ -245,6 +245,7 @@ namespace Files.App.Utils.Storage
 		{
 			var createdSources = new List<IStorageItemWithPath>();
 			var createdDestination = new List<IStorageItemWithPath>();
+			FileOperationErrorKind? failure = null;
 
 			StatusCenterItemProgressModel fsProgress = new(progress, true, FileSystemStatusCode.InProgress, source.Count);
 			fsProgress.Report();
@@ -261,7 +262,10 @@ namespace Files.App.Utils.Storage
 					var directory = Path.GetDirectoryName(linkPath)!;
 					var placeholder = await _fileOperations.CreateFileAsync(directory, Path.GetFileName(linkPath), FileCreationCollision.GenerateUniqueName, cancellationToken);
 					if (!placeholder.Succeeded || placeholder.ResultPath is null)
+					{
+						failure ??= placeholder.ErrorKind;
 						continue;
+					}
 
 					File.Delete(placeholder.ResultPath);
 					File.CreateSymbolicLink(placeholder.ResultPath, src.Path);
@@ -271,6 +275,8 @@ namespace Files.App.Utils.Storage
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
 					App.Logger.LogWarning(ex, "Could not create a symbolic link.");
+					// A file could be created there just before
+					failure ??= FileOperationErrorKind.LinksNotSupported;
 				}
 
 				fsProgress.AddProcessedItemsCount(1);
@@ -278,6 +284,8 @@ namespace Files.App.Utils.Storage
 			}
 
 			fsProgress.ReportStatus(createdSources.Count == source.Count ? FileSystemStatusCode.Success : FileSystemStatusCode.Generic);
+			if (failure is not null)
+				await ShowErrorAsync(failure);
 
 			return new StorageHistory(FileOperationType.CreateLink, createdSources, createdDestination);
 		}

@@ -170,6 +170,8 @@ namespace Files.App.Utils.StatusCenter
 
 		private readonly CancellationTokenSource? _operationCancellationToken;
 
+		private bool _isFinishing;
+
 		public readonly ObservableCollection<Vector2> SpeedGraphValues;
 
 		public ICommand CancelCommand { get; }
@@ -344,6 +346,13 @@ namespace Files.App.Utils.StatusCenter
 				Message = Strings.ProcessingItems.GetLocalizedResource();
 			}
 
+			// The bar is full by now, and people would unplug the drive
+			if (value.IsFinishing != _isFinishing)
+			{
+				_isFinishing = value.IsFinishing;
+				Message = _isFinishing ? Strings.FinishingOnDrive.GetLocalizedResource() : Strings.ProcessingItems.GetLocalizedResource();
+			}
+
 			// Update UI for strings
 			StatusCenterHelper.UpdateCardStrings(this, value);
 			OnPropertyChanged(nameof(HeaderTooltip));
@@ -402,6 +411,9 @@ namespace Files.App.Utils.StatusCenter
 					};
 					break;
 			}
+
+			if (_isFinishing)
+				SpeedText = string.Empty;
 
 			// 'debounce' updates a bit so the graph isn't too noisy
 			if (SpeedGraphValues.Count == 0 || (point.X - SpeedGraphValues[^1].X) > 0.5)

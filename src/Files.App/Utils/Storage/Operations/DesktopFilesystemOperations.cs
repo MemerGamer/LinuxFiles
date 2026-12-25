@@ -48,6 +48,7 @@ namespace Files.App.Utils.Storage
 				model.ItemsCount = baseItems + value.ItemsTotal;
 				model.TotalSize = baseBytes + value.BytesTotal;
 				model.EnumerationCompleted = true;
+				model.IsFinishing = value.IsFinishing;
 				if (value.CurrentItem is { } name)
 					model.FileName = Path.GetFileName(name);
 				model.SetProcessedSize(baseBytes + value.BytesProcessed);
@@ -289,7 +290,7 @@ namespace Files.App.Utils.Storage
 			IProgress<StatusCenterItemProgressModel> progress,
 			CancellationToken cancellationToken)
 		{
-			StatusCenterItemProgressModel fsProgress = new(progress, false, FileSystemStatusCode.InProgress, source.Count);
+			StatusCenterItemProgressModel fsProgress = new(progress, false, FileSystemStatusCode.InProgress, source.Count) { ReportsItsEnd = true };
 			fsProgress.Report();
 
 			var entries = new List<(IStorageItemWithPath Src, string Dest, FileNameConflictResolveOptionType Collision)>();

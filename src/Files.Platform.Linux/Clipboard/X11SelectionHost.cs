@@ -193,10 +193,14 @@ namespace Files.Platform.Linux.Clipboard
 		});
 
 		/// <summary>
-		/// Releases the clipboard if it is still owned by this host.
+		/// Releases the clipboard if it is still owned by this host and, when given, still offers <paramref name="expected"/>.
 		/// </summary>
-		public Task ClearClipboardAsync() => Post(() =>
+		/// <returns>Whether the content of this host is gone.</returns>
+		public Task<bool> ClearClipboardAsync(ClipboardFileList? expected) => Post(() =>
 		{
+			if (expected is not null && !expected.HasSameContent(_clipboardContent))
+				return false;
+
 			if (X11Native.XGetSelectionOwner(_display, _clipboard) == _window)
 			{
 				X11Native.XSetSelectionOwner(_display, _clipboard, 0, 0);

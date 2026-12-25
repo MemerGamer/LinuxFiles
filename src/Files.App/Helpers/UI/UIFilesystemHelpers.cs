@@ -25,12 +25,13 @@ namespace Files.App.Helpers
 			{
 				// Fallback when the system clipboard is unavailable (no X selection access)
 				var operation = FileClipboard.Operation;
-				Task<ReturnResult> PasteAsync() => associatedInstance.FilesystemHelpers.PerformOperationTypeAsync(FileClipboard.Items, operation, destinationPath, false, true);
+				var items = FileClipboard.Items;
+				Task<ReturnResult> PasteAsync() => associatedInstance.FilesystemHelpers.PerformOperationTypeAsync(items, operation, destinationPath, false, true);
 				if (operation.HasFlag(DataPackageOperation.Move))
 				{
 					await CutPaste.MoveAsync(PasteAsync, () =>
 					{
-						FileClipboard.Clear();
+						FileClipboard.ClearCut(items);
 						return Task.CompletedTask;
 					});
 				}
